@@ -1,0 +1,19 @@
+# Packages the embed spike on its own, so the "does it still work inside a real .app" question
+# can be answered without the main app:
+#   npx electron-builder --config spikes/youtube/electron-builder.yml --dir
+appId: dev.placeholder.klip.spike
+productName: Klip Embed Spike
+directories:
+  app: spikes/youtube
+  output: release/spike
+files:
+  - main.cjs
+  - package.json
+  - web/**
+asar: true
+npmRebuild: false
+mac:
+  target:
+    - target: dir
+      arch: arm64
+  notarize: false

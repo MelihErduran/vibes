@@ -1,0 +1,28 @@
+# `npm run package` builds an unpacked .app into release/. Installers (dmg/zip), a real signing
+# identity, and notarization belong to M5.
+appId: dev.placeholder.klip
+productName: Klip
+directories:
+  buildResources: build
+  output: release
+files:
+  - out/**
+  - package.json
+asar: true
+# No native modules yet. M2 adds better-sqlite3 and has to revisit this.
+npmRebuild: false
+mac:
+  category: public.app-category.music
+  target:
+    - target: dir
+      arch: arm64
+  # Ad-hoc signature ("-"): enough to run on this Mac and to give macOS a proper identity to
+  # attach the "control Spotify" permission to. Every rebuild changes that identity, so macOS
+  # asks again after each rebuild until M5 introduces a stable certificate.
+  identity: '-'
+  hardenedRuntime: true
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  notarize: false
+  extendInfo:
+    NSAppleEventsUsageDescription: Klip reads the current track and playback position from the Spotify app so it can show the matching music video in sync.

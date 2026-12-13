@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"],
+    "jsx": "react-jsx"
+  },
+  "include": ["src/renderer/src/**/*", "src/player-host/**/*", "src/shared/**/*"],
+  "exclude": ["src/shared/**/*.test.ts"]
+}

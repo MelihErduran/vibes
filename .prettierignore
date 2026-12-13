@@ -1,0 +1,7 @@
+node_modules
+out
+release
+package-lock.json
+spikes/**/results
+# The brief is kept exactly as written.
+docs/BRIEF.md

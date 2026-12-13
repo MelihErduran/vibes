@@ -1,0 +1,42 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Klip embed spike</title>
+    <!-- The same shape of policy the real player page will ship with: our own files plus YouTube. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' https://www.youtube.com; frame-src https://www.youtube.com https://www.youtube-nocookie.com; style-src 'unsafe-inline'; img-src 'self' data:"
+    />
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #0b0b0d;
+        color: #c9c9d1;
+        font:
+          12px/1.4 -apple-system,
+          system-ui,
+          sans-serif;
+      }
+      /* Nothing is ever drawn over the player: the status line sits below it. */
+      #stage {
+        width: 640px;
+        height: 360px;
+        margin: 12px auto 8px;
+        background: #000;
+      }
+      #status {
+        margin: 0 16px;
+        white-space: pre-wrap;
+        font-family: ui-monospace, Menlo, monospace;
+        font-size: 11px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage"><div id="player"></div></div>
+    <pre id="status">loading…</pre>
+    <script src="player.js"></script>
+  </body>
+</html>

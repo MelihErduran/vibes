@@ -1,0 +1,120 @@
+#!/usr/bin/env node
+// Starts the app in smoke mode (see src/main/smoke.ts) and reports whether the real YouTube
+// player played, muted, under our Content-Security-Policy, and paused while the window was
+// off screen.
+//
+//   node scripts/smoke.mjs dev        # electron-vite dev server (UI on http://localhost)
+//   node scripts/smoke.mjs preview    # built bundles, unpackaged (UI on klip://app); run `npm run build` first
+//   node scripts/smoke.mjs packaged   # release/mac-arm64/Klip.app; run `npm run package` first
+//
+// Needs a network connection and a desktop you can see: a small window appears in the
+// top-right corner for about 15 seconds, and is hidden and minimized once along the way. If
+// the window cannot actually be seen (you are in a full-screen app or on another Space, or
+// the screen is locked) the run is inconclusive and is tried again, up to three times.
+//
+// Exit code 0: every check passed. 2: a check failed. 3: still inconclusive.
+
+import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const MAX_ATTEMPTS = 3;
+const EXIT_CODE = { pass: 0, fail: 2, inconclusive: 3 };
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const mode = process.argv[2] ?? 'preview';
+const outDir = mkdtempSync(join(tmpdir(), 'klip-smoke-'));
+const require = createRequire(import.meta.url);
+
+const packagedBinary = join(root, 'release', 'mac-arm64', 'Klip.app', 'Contents', 'MacOS', 'Klip');
+const commands = {
+  dev: () => [join(root, 'node_modules', '.bin', 'electron-vite'), ['dev']],
+  preview: () => [require('electron'), [root]],
+  packaged: () => [packagedBinary, []],
+};
+if (!Object.hasOwn(commands, mode)) {
+  console.error(`usage: smoke.mjs ${Object.keys(commands).join('|')}`);
+  process.exit(64);
+}
+if (mode === 'packaged' && !existsSync(packagedBinary)) {
+  console.error(`No packaged app at ${packagedBinary}. Run: npm run package`);
+  process.exit(1);
+}
+if (mode === 'preview' && !existsSync(join(root, 'out', 'main', 'index.js'))) {
+  console.error('No build output. Run: npm run build');
+  process.exit(1);
+}
+
+/** Runs the app once. Resolves with its result, or null if it wrote none. */
+function runOnce(outFile) {
+  const [bin, args] = commands[mode]();
+  return new Promise((resolve) => {
+    const child = spawn(bin, args, {
+      cwd: root,
+      env: { ...process.env, KLIP_SMOKE_OUT: outFile },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let output = '';
+    child.stdout.on('data', (d) => (output += d));
+    child.stderr.on('data', (d) => (output += d));
+    child.on('close', (code) => {
+      try {
+        resolve(JSON.parse(readFileSync(outFile, 'utf8')));
+      } catch {
+        const lastLines = output.split('\n').slice(-15).join('\n');
+        console.error(
+          `[${mode}] the app wrote no result (exit ${code}). Last output:\n${lastLines}`,
+        );
+        resolve(null);
+      }
+    });
+  });
+}
+
+function summarize(result, outFile) {
+  const status = result.lastReport?.status;
+  return {
+    mode,
+    outcome: result.outcome,
+    failures: result.failures,
+    environment: result.environment,
+    packaged: result.app?.packaged,
+    pageUrl: result.pageUrl,
+    referer: result.app?.youtubeReferer,
+    msToFirstPlaying: result.msToFirstPlaying,
+    muted: { everUnmuted: result.everUnmuted, windowAudible: result.audible },
+    cspBlockedProbeWith: result.csp,
+    offScreen: result.offScreen,
+    last: status
+      ? { state: status.state, videoTime: Number(status.videoTime.toFixed(2)) }
+      : result.lastReport,
+    screenshot: outFile.replace(/\.json$/, '.png'),
+  };
+}
+
+let outcome = 'inconclusive';
+for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+  const outFile = join(outDir, `${mode}-${attempt}.json`);
+  const result = await runOnce(outFile);
+  if (result === null) process.exit(1);
+
+  outcome = result.outcome;
+  console.log(JSON.stringify(summarize(result, outFile), null, 1));
+  if (outcome === 'pass') break;
+
+  // Anything but a pass: show what happened when.
+  for (const [ms, what] of result.timeline ?? []) {
+    console.error(`${String(ms).padStart(7)} ms  ${what}`);
+  }
+  if (outcome === 'fail') break;
+  console.error(
+    attempt < MAX_ATTEMPTS
+      ? `Inconclusive (${result.environment.join(', ')}). Trying again (${attempt + 1}/${MAX_ATTEMPTS}).`
+      : 'Still inconclusive: the smoke window was never really on screen. Run it again from a ' +
+          'normal desktop (not a full-screen app or another Space) with the screen unlocked.',
+  );
+}
+process.exit(EXIT_CODE[outcome] ?? 1);

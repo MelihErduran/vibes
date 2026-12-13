@@ -1,0 +1,25 @@
+# dependencies
+node_modules/
+
+# build output
+out/
+dist/
+release/
+*.tsbuildinfo
+
+# secrets and local config (bring-your-own keys never go in git)
+.env
+.env.*
+!.env.example
+*.local
+.claude/settings.local.json
+
+# spike measurements can contain what was playing at the time
+spikes/**/results/
+
+# OS / editor
+.DS_Store
+*.log
+.vscode/*
+!.vscode/extensions.json
+.idea/

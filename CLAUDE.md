@@ -1,0 +1,71 @@
+# Klip (working title)
+
+macOS desktop app that shows the official YouTube music video for whatever the Spotify desktop app is playing, muted and time-locked to the song. Audio always stays in Spotify.
+
+- Full spec and milestones: `docs/BRIEF.md` (the source of truth; read it before starting a milestone).
+- Decisions and the evidence behind them: `docs/DECISIONS.md`. Append an entry for every notable call.
+
+## Commands
+
+```sh
+npm run dev         # electron-vite dev server + Electron with HMR
+npm run check       # typecheck + lint + test: the gate before calling a milestone done
+npm run typecheck   # tsc for main/preload (node) and renderer (web)
+npm run lint        # eslint
+npm test            # vitest run
+npm run build       # typecheck, then electron-vite build into out/
+npm run package     # build, then electron-builder --dir: ad-hoc signed .app in release/
+npm run smoke -- packaged   # or dev | preview: runs the app against the real YouTube player
+```
+
+`npm run smoke` needs the network and a desktop you can see; it is not part of `check`. Run it (at least `packaged`) after touching the player, the CSP, the Referer hook, window visibility, or packaging.
+
+Spikes (M0 measurements, kept runnable) live in `spikes/`; see the header comment of each script for usage.
+
+## Architecture rules
+
+- Main process pipeline: `NowPlayingSource` (interface; macOS adapter now) → `SongClock` → `Resolver` → `Store` (SQLite in `userData`). Platform-specific code stays behind interfaces so Windows/Linux adapters can be added without touching the core.
+- The song clock and the resolver's scoring core are pure: no I/O, no `Date.now()`, no Electron imports. Time and data come in as arguments. They must stay unit-tested; this is the code people will read.
+- Renderer gets no Node access: `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`. Everything crosses a typed IPC bridge defined once in `src/shared/` and exposed by the preload.
+- Two pages, two origins. `klip://app` is our UI: it has the bridge and runs no remote code. It frames `klip://player` (the "player host", `src/player-host/`), the only place YouTube's script runs: no bridge, and a typed `postMessage` protocol (`src/shared/player-protocol.ts`) validated on both sides. Keep the host small and dumb; decisions belong in code that can be unit tested. Its URL stays exactly `klip://player/`, because YouTube is sent that URL.
+- CSP is strict, per page, sent as response headers, and allowlists only hosts we actually use (`src/main/security/csp.ts`). Adding a host means editing the CSP and saying why in `docs/DECISIONS.md`.
+- No backend server. Bring-your-own API keys, stored with Electron `safeStorage`, never written to the repo, logs, or the renderer.
+- Ask before adding heavy dependencies or changing this architecture.
+
+## Compliance guardrails
+
+YouTube (these shape the UI; do not work around them):
+
+- Official IFrame Player API only. No yt-dlp, scrapers, Invidious/Piped, or other unofficial sources. Never download or store video or audio.
+- Documented player parameters and methods only. `mute` is not a documented parameter: mute with `player.mute()`.
+- The player is always muted.
+- Nothing may overlay or obscure any part of the player: no lyrics on top, no cropping the iframe to fill the screen. Letterbox it; backdrop, lyrics, and track info go outside the player rectangle.
+- Player viewport at least 200x200 (a 16:9 mini player is at least 356x200; 480x270 recommended).
+- Only start playback while the player is visible (more than half on screen). Pause when the window is hidden or minimized: no background playback. One playing player at a time. Cueing the next video without playing is fine.
+  - Anything that starts or resumes playback must go through `usePlayerVisibility` (page visible AND the main process says the window is shown). `document.visibilityState` alone is not enough on macOS; see D-015.
+- Every embed request must carry an HTTP `Referer` identifying this app (`https://<bundle id>`), or YouTube returns Error 153. Verify in a packaged build, not only in dev (`npm run smoke -- packaged`).
+  - The header is added in `src/main/security/youtube-referer.ts`. Electron keeps one `onBeforeSendHeaders` listener per session, so never register another one elsewhere: it would silently replace this one.
+- YouTube Data API: exactly one Google Cloud project, no quota sharding. `search.list` has its own bucket of 100 calls/day; everything else shares 10,000 units/day; both reset at midnight Pacific. Stored API data must be refreshed or deleted within 30 days.
+
+Spotify:
+
+- v1 reads the desktop app through AppleScript/JXA only. No Spotify Web API until M6.
+- Never launch Spotify as a side effect of polling: check that it is running before sending it any Apple event.
+- Skip `spotify:ad:` and `spotify:episode:`. Match `spotify:local:` tracks by title and artist.
+
+Other services (MusicBrainz, LRCLIB, Deezer, TheAudioDB, Wikimedia): respect rate limits, send a descriptive User-Agent, keep attribution where required.
+
+## Working agreement
+
+- Milestones are in `docs/BRIEF.md`. Stop after each one, show Melih, and wait for a go-ahead before starting the next.
+- A milestone is done only when `npm run check` passes. Commit at the end of each milestone.
+- Ask Melih about naming, license, and visual taste. Make other calls yourself and log them in `docs/DECISIONS.md`.
+- If something in the brief turns out to be wrong or outdated, say so and adapt; don't silently follow it.
+- No secrets in git.
+
+## Gotchas
+
+- The repo path contains a space (`Spotify Project`). Quote paths in scripts.
+- Spotify's AppleScript `duration` is in milliseconds (the dictionary says seconds); `player position` is in seconds. With crossfade on, the reported duration is shorter than the catalogue's by the crossfade time. More in D-011.
+- macOS ties the "control Spotify" permission to the code signature. Packaged builds are ad-hoc signed, so every rebuilt `.app` asks again; in `npm run dev` the permission belongs to the terminal that launched Electron.
+- On macOS, window `show`/`hide` events and the page's visibility follow what the window server reports, not what the code just called. Read state (`isVisible()`, `isMinimized()`) instead of trusting an event name.
