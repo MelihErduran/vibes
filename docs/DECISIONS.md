@@ -8,7 +8,7 @@ npm (the version that ships with the installed Node 26). electron-builder and na
 
 ## D-002 · 2026-12-13 · One branch per milestone; `main` holds approved milestones
 
-Each milestone is built on its own branch (`m0-spike-scaffold`, `m1-now-playing`, ...) and committed there. After Melih's go-ahead the branch is fast-forwarded into `main`, so `main` only ever contains work he has seen. Until M0 is approved, `main` does not exist yet.
+Each milestone is built on its own branch (`m0-spike-scaffold`, `m1-now-playing`, ...) and committed there. After Melih's go-ahead the branch is fast-forwarded into `main`, so `main` only ever contains work he has seen. M0 was merged on 2026-12-13, which created `main`.
 
 ## D-003 · 2026-12-13 · TypeScript 6.0, not 7
 

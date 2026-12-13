@@ -4,6 +4,7 @@ macOS desktop app that shows the official YouTube music video for whatever the S
 
 - Full spec and milestones: `docs/BRIEF.md` (the source of truth; read it before starting a milestone).
 - Decisions and the evidence behind them: `docs/DECISIONS.md`. Append an entry for every notable call.
+- Where things stand and what comes next: `docs/NEXT.md`. Read it at the start of a session, and update it whenever work stops.
 
 ## Commands
 
