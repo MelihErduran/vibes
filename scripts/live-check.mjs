@@ -24,8 +24,9 @@
 //   If the script itself dies, `--restore` does the same from restore.json, except that it
 //   cannot check the track: the track's id is never written anywhere.
 //
-// Privacy: what the owner listens to is private. Nothing here prints, logs or writes a track's
-// name, artist, album, artwork or URI. The app's trace numbers tracks per run; the controller
+// Privacy: what the owner listens to is private. The app runs with VIBES_RESOLVER=off, so no
+// video is looked for and no outside service hears what is playing. Nothing here prints, logs
+// or writes a track's name, artist, album, artwork or URI. The app's trace numbers tracks per run; the controller
 // (live-check.control.jxa.js) keeps the original track's id in memory and answers only whether
 // the current track is that one. The app's console lines, which are not trace lines, are
 // redacted before they are written.
@@ -361,7 +362,9 @@ function startApp(traceFile) {
   const child = spawn('npm', ['run', 'dev'], {
     cwd: root,
     detached: true,
-    env: { ...process.env, VIBES_TRACE: '2' },
+    // The resolver is off: this run plays whatever is in the owner's Spotify, and that must not
+    // go into requests to YouTube or the free sources (docs/DECISIONS.md, D-029).
+    env: { ...process.env, VIBES_TRACE: '2', VIBES_RESOLVER: 'off' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const trace = [];

@@ -1,24 +1,27 @@
 /**
- * Developer readout, in two rows under the now-playing strip and never on top of the player.
+ * Developer readout, in two rows under the match controls and never on top of the player.
  *
  *   Sync    what Spotify reports, song time, video time, drift, offset, the last clock event,
- *           and why this video was picked
- *   Player  the video id (a development aid until M2), the player, whether it may play, the
- *           build
+ *           then the match: why this video was picked (kind, score, confidence, rank, pinned,
+ *           cached, sources), the scorer's reasons, today's YouTube quota, and the queue
+ *   Player  the player, whether it may play, the matched video, the build
  *
  * Drift is video time minus (song position + offset), in signed milliseconds (src/renderer/
- * src/sync/drift.ts). In M1 the offset is a constant 0 and the video is not synced to the song
- * (that is M3), so the drift says how far apart two unrelated clocks are.
+ * src/sync/drift.ts). Until M3 the offset is a constant 0 and the video is not synced to the
+ * song, so the drift says how far apart two unrelated clocks are.
+ *
+ * Both rows scroll sideways when they do not fit; a field whose text runs long shows all of it
+ * on hover.
  */
-import { useState } from 'react';
 import type { AppInfo } from '@shared/ipc';
+import type { MatchSnapshot } from '@shared/match';
 import type { NowPlayingSnapshot, Playback } from '@shared/now-playing';
 import type { HostStatus } from '@shared/player-protocol';
+import { readMatch } from './match/match-readout';
 import { formatPreciseClock, formatSignedMs, formatTimeOfDay } from './now-playing/time-format';
 import { useNow } from './now-playing/useNow';
 import type { PlayerError } from './player/usePlayerHost';
 import type { PlayerVisibility } from './player/usePlayerVisibility';
-import { videoIdFromInput } from './player/video-link';
 import { readSync } from './sync/drift';
 
 /** How often the moving numbers are redrawn while the song or the video plays. */
@@ -33,8 +36,9 @@ export interface DebugPanelProps {
   nowPlaying: NowPlayingSnapshot;
   /** Seconds into the video where the song's 0:00 lands. */
   offsetSeconds: number;
-  videoId: string;
-  onVideoId: (videoId: string) => void;
+  match: MatchSnapshot;
+  /** The video on the stage, or null for none. */
+  videoId: string | null;
 }
 
 function describeVisibility({ pageVisible, windowShown }: PlayerVisibility): string {
@@ -61,28 +65,30 @@ export function DebugPanel({
   visibility,
   nowPlaying,
   offsetSeconds,
+  match,
   videoId,
-  onVideoId,
 }: DebugPanelProps) {
   const { playback, lastEvent } = nowPlaying;
   const song =
     playback.status === 'track'
       ? { anchor: playback.anchor, durationSeconds: playback.track.durationSeconds }
       : null;
-  // A player that reported an error is not showing a video, whatever its last status said.
-  const video = error ? null : status;
+  // A player that reported an error, or has no video to show, is not showing a video, whatever
+  // its last status said.
+  const video = error === null && videoId !== null ? status : null;
   const now = useNow(
     song !== null && (song.anchor.playing || video?.state === 'playing'),
     DEBUG_TICK_MS,
   );
   const { songTime, videoTime, driftMs } = readSync({ song, video, offsetSeconds, nowMs: now });
+  const readout = readMatch(match);
 
   const player = error
     ? `error ${error.code}: ${error.message}`
     : status
       ? `${status.state} · length ${formatPreciseClock(status.duration)}`
       : hostReady
-        ? 'host ready, no video yet'
+        ? 'host ready, no video loaded'
         : 'starting';
 
   return (
@@ -99,12 +105,14 @@ export function DebugPanel({
             name="event"
             value={lastEvent ? `${lastEvent.type} at ${formatTimeOfDay(lastEvent.at)}` : 'none yet'}
           />
-          <Field name="match" value="no resolver until M2: video chosen by hand" />
+          <Field name="match" value={readout.match} />
+          <Field name="reasons" value={readout.reasons} />
+          <Field name="quota" value={readout.quota} />
+          <Field name="queued" value={readout.queued} />
         </dl>
       </div>
       <div className="debug-row">
         <span className="debug-title">Player</span>
-        <VideoIdForm videoId={videoId} onVideoId={onVideoId} />
         <dl>
           <Field name="player" value={player} bad={error !== null} />
           <Field name="on screen" value={describeVisibility(visibility)} />
@@ -113,6 +121,7 @@ export function DebugPanel({
             value={status ? (status.muted ? 'muted' : 'NOT MUTED') : '—'}
             bad={status?.muted === false}
           />
+          <Field name="matched" value={readout.video} />
           <Field
             name="build"
             value={info ? `${info.packaged ? 'packaged' : 'dev'} ${info.version}` : '—'}
@@ -141,54 +150,9 @@ function Field({ name, value, bad = false }: FieldProps) {
   return (
     <div>
       <dt>{name}</dt>
-      <dd data-bad={bad}>{value}</dd>
+      <dd data-bad={bad} title={value}>
+        {value}
+      </dd>
     </div>
-  );
-}
-
-interface VideoIdFormProps {
-  videoId: string;
-  onVideoId: (videoId: string) => void;
-}
-
-/**
- * Development aid until the resolver arrives in M2: load any YouTube video by id or link, to
- * get real video times and drift. Loading goes through the player stage like any other video,
- * so it still plays only while the player is on screen. Kept in packaged builds until M2.
- */
-function VideoIdForm({ videoId, onVideoId }: VideoIdFormProps) {
-  const [draft, setDraft] = useState(videoId);
-  const [invalid, setInvalid] = useState(false);
-
-  return (
-    <form
-      className="debug-video"
-      title="Development aid until M2: paste a YouTube video id or link and press Return. The video is not synced to the song."
-      onSubmit={(event) => {
-        event.preventDefault();
-        const id = videoIdFromInput(draft);
-        setInvalid(id === null);
-        if (id === null) return;
-        setDraft(id);
-        onVideoId(id);
-      }}
-    >
-      <label>
-        <span className="debug-key">video (dev aid)</span>
-        <input
-          value={draft}
-          onChange={(event) => {
-            setDraft(event.target.value);
-            setInvalid(false);
-          }}
-          aria-invalid={invalid}
-          placeholder="id or YouTube link"
-          spellCheck={false}
-          autoComplete="off"
-          autoCorrect="off"
-          autoCapitalize="off"
-        />
-      </label>
-    </form>
   );
 }

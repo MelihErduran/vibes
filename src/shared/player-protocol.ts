@@ -34,12 +34,19 @@ export function playerStateFromCode(code: number): PlayerState {
   return STATE_BY_CODE[code] ?? 'unstarted';
 }
 
-/** UI -> host. */
+/**
+ * UI -> host.
+ *
+ * `load` plays the video once it has loaded. `stop` is for when there is no video to show: the
+ * player stops and drops the current video (and any it was about to load), so nothing can
+ * resume it; the next video comes with a new `load`.
+ */
 export type HostCommand =
   | { type: 'hello' }
   | { type: 'load'; videoId: string; startSeconds: number }
   | { type: 'play' }
   | { type: 'pause' }
+  | { type: 'stop' }
   | { type: 'seek'; seconds: number };
 
 export interface HostStatus {
@@ -97,6 +104,7 @@ export function parseHostCommand(data: unknown): HostCommand | null {
     case 'hello':
     case 'play':
     case 'pause':
+    case 'stop':
       return { type: message.type };
     case 'load':
       return isVideoId(message.videoId) && isSeconds(message.startSeconds)

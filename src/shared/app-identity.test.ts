@@ -3,9 +3,11 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   APP_BUNDLE_ID,
+  APP_CONTACT_URL,
   APP_UI_ORIGIN,
   PLAYER_HOST_ORIGIN,
   appReferer,
+  appUserAgent,
   originOf,
 } from './app-identity';
 
@@ -17,6 +19,18 @@ describe('appReferer', () => {
 
   it('is a valid URL whose host is exactly the bundle id', () => {
     expect(new URL(appReferer()).host).toBe(APP_BUNDLE_ID);
+  });
+});
+
+describe('appUserAgent', () => {
+  it('is name/version (contact), the form MusicBrainz and Wikimedia ask for', () => {
+    expect(appUserAgent('1.2.3')).toBe(`vibes/1.2.3 (${APP_CONTACT_URL})`);
+  });
+
+  it('carries a contact that is an https URL and nothing but printable ASCII', () => {
+    expect(new URL(APP_CONTACT_URL).protocol).toBe('https:');
+    // A header value: no line breaks, nothing outside ASCII.
+    expect(appUserAgent('0.0.0')).toMatch(/^[\x20-\x7e]+$/);
   });
 });
 

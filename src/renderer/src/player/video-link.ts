@@ -1,10 +1,10 @@
 /**
  * Turns what someone typed or pasted into a YouTube video id.
  *
- * Used by the debug panel's development aid (there is no resolver until M2, so the video is
- * chosen by hand), and meant for M2's "paste a link to pin a match". Only the id leaves this
+ * Used by "paste a link to pin a match" (src/renderer/src/match/MatchControls.tsx), to answer
+ * at once when the text names no video; the main process checks again. Only the id leaves this
  * function, and only after `isVideoId` accepts it: the rest of the link (timestamps, playlist,
- * tracking parameters) is dropped, because the player host is only ever sent an id.
+ * tracking parameters) is dropped, because only an id is ever sent on.
  *
  * Pure (video-link.test.ts).
  */

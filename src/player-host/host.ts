@@ -27,8 +27,12 @@ const uiOrigin = location.ancestorOrigins[0];
 let apiRequested = false;
 let player: YT.Player | undefined;
 let playerReady = false;
-/** The most recent video asked for while the player was not ready yet. */
-let pendingLoad: LoadCommand | undefined;
+/**
+ * The most recent video asked for while the player was not ready yet, and whether it is to
+ * play once the player is ready: a `pause` that arrives in the meantime (the window went off
+ * screen) means cue it and wait. A `stop` drops it.
+ */
+let pendingLoad: (LoadCommand & { play: boolean }) | undefined;
 
 function post(event: HostEvent): void {
   if (uiOrigin === undefined) return;
@@ -52,12 +56,13 @@ function postStatus(): void {
   });
 }
 
-function playPending(): void {
+function startPending(): void {
   if (!player || !playerReady || !pendingLoad) return;
-  const { videoId, startSeconds } = pendingLoad;
+  const { videoId, startSeconds, play } = pendingLoad;
   pendingLoad = undefined;
   player.mute();
-  player.loadVideoById({ videoId, startSeconds });
+  if (play) player.loadVideoById({ videoId, startSeconds });
+  else player.cueVideoById({ videoId, startSeconds });
 }
 
 function createPlayer(videoId: string): void {
@@ -81,7 +86,7 @@ function createPlayer(videoId: string): void {
       onReady: () => {
         player?.mute();
         playerReady = true;
-        playPending();
+        startPending();
       },
       onStateChange: postStatus,
       onError: (event) => {
@@ -92,12 +97,12 @@ function createPlayer(videoId: string): void {
 }
 
 function load(command: LoadCommand): void {
-  pendingLoad = command;
+  pendingLoad = { ...command, play: true };
   if (playerReady) {
-    playPending();
+    startPending();
     return;
   }
-  if (apiRequested) return; // the player is on its way; onReady plays the latest request
+  if (apiRequested) return; // the player is on its way; onReady starts the latest request
   apiRequested = true;
   window.onYouTubeIframeAPIReady = () => {
     createPlayer((pendingLoad ?? command).videoId);
@@ -118,9 +123,18 @@ function handle(command: HostCommand): void {
       break;
     case 'play':
       if (playerReady) player?.playVideo();
+      else if (pendingLoad) pendingLoad.play = true;
       break;
     case 'pause':
       if (playerReady) player?.pauseVideo();
+      else if (pendingLoad) pendingLoad.play = false;
+      break;
+    case 'stop':
+      // The reference reserves stopVideo() for when no more video will be watched in this
+      // player for now, which is the case here: the song has no video. Unlike a pause, it also
+      // stops the video loading.
+      pendingLoad = undefined;
+      if (playerReady) player?.stopVideo();
       break;
     case 'seek':
       if (playerReady) player?.seekTo(command.seconds, true);

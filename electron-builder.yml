@@ -8,8 +8,20 @@ directories:
 files:
   - out/**
   - package.json
+  # better-sqlite3 (the store, D-016) ships SQLite's C sources and a prebuilt binary for eight
+  # platforms. At run time it needs lib/ and the one binary for this build's target (mac, arm64
+  # only, below); node-addon-api is C++ headers for compiling it, which nothing here does.
+  - '!node_modules/better-sqlite3/{deps,src}/**'
+  - '!node_modules/better-sqlite3/binding.gyp'
+  - '!node_modules/better-sqlite3/prebuilds/{darwin-x64,linux-*,linuxmusl-*,win32-*}.node'
+  - '!node_modules/node-addon-api/**'
 asar: true
-# No native modules yet. M2 adds better-sqlite3 and has to revisit this.
+# A native module cannot be loaded from inside the asar: Electron loads it from
+# app.asar.unpacked instead, so it has to be there.
+asarUnpack:
+  - node_modules/better-sqlite3/prebuilds/*.node
+# better-sqlite3's prebuilt binaries use N-API, so the same file loads in Node and in Electron
+# 45 without rebuilding (D-016). A rebuild would need a compiler toolchain and gain nothing.
 npmRebuild: false
 mac:
   category: public.app-category.music

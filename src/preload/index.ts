@@ -3,11 +3,55 @@
  * Runs sandboxed, with context isolation, in the top-level UI frame only.
  *
  * Whatever the main process sends is checked here before the UI sees it, and the IPC event
- * itself is never passed on (it would hand the page a way to send arbitrary messages).
+ * itself is never passed on (it would hand the page a way to send arbitrary messages). What
+ * the UI sends is checked again by the main process (src/main/ipc.ts). Warnings about dropped
+ * messages say what was dropped, never what was in it.
  */
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { IPC, type AppInfo, type VibesBridge } from '@shared/ipc';
+import {
+  parseMatchSnapshot,
+  parsePinResult,
+  parseSetApiKeyResult,
+  type MatchSnapshot,
+  type PinResult,
+  type SetApiKeyResult,
+} from '@shared/match';
 import { parseNowPlayingSnapshot, type NowPlayingSnapshot } from '@shared/now-playing';
+
+/**
+ * Subscribes `listener` to pushes on `channel`, passing on only what `parse` accepts. Returns a
+ * function that stops listening.
+ */
+function subscribe<T>(
+  channel: string,
+  parse: (value: unknown) => T | null,
+  listener: (value: T) => void,
+  what: string,
+): () => void {
+  const onMessage = (_event: IpcRendererEvent, value: unknown): void => {
+    const parsed = parse(value);
+    if (parsed !== null) listener(parsed);
+    else console.warn(`Dropped an invalid ${what} from the main process`);
+  };
+  ipcRenderer.on(channel, onMessage);
+  return () => {
+    ipcRenderer.removeListener(channel, onMessage);
+  };
+}
+
+/** Asks the main process and checks its answer; an invalid answer rejects. */
+async function request<T>(
+  parse: (value: unknown) => T | null,
+  what: string,
+  channel: string,
+  ...args: unknown[]
+): Promise<T> {
+  const value: unknown = await ipcRenderer.invoke(channel, ...args);
+  const parsed = parse(value);
+  if (parsed === null) throw new Error(`invalid ${what}`);
+  return parsed;
+}
 
 const bridge: VibesBridge = {
   getAppInfo: () => ipcRenderer.invoke(IPC.getAppInfo) as Promise<AppInfo>,
@@ -24,22 +68,32 @@ const bridge: VibesBridge = {
       ipcRenderer.removeListener(IPC.windowShown, onMessage);
     };
   },
-  getNowPlaying: async (): Promise<NowPlayingSnapshot> => {
-    const value: unknown = await ipcRenderer.invoke(IPC.getNowPlaying);
-    const snapshot = parseNowPlayingSnapshot(value);
-    if (!snapshot) throw new Error('invalid now-playing snapshot');
-    return snapshot;
+  getNowPlaying: (): Promise<NowPlayingSnapshot> =>
+    request(parseNowPlayingSnapshot, 'now-playing snapshot', IPC.getNowPlaying),
+  onNowPlaying: (listener) =>
+    subscribe(IPC.nowPlaying, parseNowPlayingSnapshot, listener, 'now-playing snapshot'),
+
+  getMatch: (): Promise<MatchSnapshot> =>
+    request(parseMatchSnapshot, 'match snapshot', IPC.getMatch),
+  onMatch: (listener) => subscribe(IPC.match, parseMatchSnapshot, listener, 'match snapshot'),
+  wrongVideo: (trackUri, videoId) => {
+    ipcRenderer.send(IPC.wrongVideo, trackUri, videoId);
   },
-  onNowPlaying: (listener) => {
-    const onMessage = (_event: IpcRendererEvent, value: unknown): void => {
-      const snapshot = parseNowPlayingSnapshot(value);
-      if (snapshot) listener(snapshot);
-      else console.warn('Dropped an invalid now-playing snapshot from the main process');
-    };
-    ipcRenderer.on(IPC.nowPlaying, onMessage);
-    return () => {
-      ipcRenderer.removeListener(IPC.nowPlaying, onMessage);
-    };
+  pinVideo: (trackUri, input): Promise<PinResult> =>
+    request(parsePinResult, 'answer to a pin request', IPC.pinVideo, trackUri, input),
+  unpinVideo: (trackUri) => {
+    ipcRenderer.send(IPC.unpinVideo, trackUri);
+  },
+  retryMatch: (trackUri) => {
+    ipcRenderer.send(IPC.retryMatch, trackUri);
+  },
+  setApiKey: (key): Promise<SetApiKeyResult> =>
+    request(parseSetApiKeyResult, 'answer to an API key request', IPC.setApiKey, key),
+  clearApiKey: () => {
+    ipcRenderer.send(IPC.clearApiKey);
+  },
+  reportUnplayable: (videoId, code) => {
+    ipcRenderer.send(IPC.videoUnplayable, videoId, code);
   },
 };
 

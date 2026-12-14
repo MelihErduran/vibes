@@ -103,6 +103,7 @@ function recordingTracer() {
     clock: record('clock'),
     push: record('push'),
     notification: record('notification'),
+    resolver: record('resolver'),
   };
   return { tracer, calls, kinds: () => calls.map(([kind]) => kind) };
 }
@@ -158,6 +159,36 @@ describe('startNowPlaying', () => {
     expect(open.sent).toEqual([[IPC.nowPlaying, snapshot]]);
     expect(closing.sent).toEqual([]);
     expect(kinds()).toEqual(['sample', 'clock', 'clock', 'push']);
+  });
+
+  it('tells the listener which track to find a video for, before the snapshot goes out', () => {
+    const open = fakeWindow();
+    fakes.state.windows = [open.window];
+    const order: string[] = [];
+    const tracks: (string | null)[] = [];
+    open.window.webContents.send = () => order.push('snapshot');
+    running = startNowPlaying(recordingTracer().tracer, {
+      onTrack: (track) => {
+        order.push('track');
+        tracks.push(track?.uri ?? null);
+      },
+    });
+
+    fakes.state.onSample?.(READING);
+    expect(tracks).toEqual(['spotify:track:A']);
+    expect(order).toEqual(['track', 'snapshot']);
+
+    // The same song goes on: no news for the listener.
+    fakes.state.onSample?.({ ...READING, position: 11, at: T0 + 1_000 });
+    expect(tracks).toEqual(['spotify:track:A']);
+
+    // Spotify can no longer be read: no song to follow, so no video.
+    fakes.state.onSample?.({ kind: 'unavailable', reason: 'not-running', at: T0 + 2_000 });
+    expect(tracks).toEqual(['spotify:track:A', null]);
+
+    // Found again with the same song: the listener hears of it again.
+    fakes.state.onSample?.({ ...READING, position: 13, at: T0 + 3_000 });
+    expect(tracks).toEqual(['spotify:track:A', null, 'spotify:track:A']);
   });
 
   it('asks for a reading now when Spotify posts its notification, and traces it', () => {

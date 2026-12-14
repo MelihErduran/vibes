@@ -3,7 +3,8 @@
  * Spotify from a terminal with nobody reading the window.
  *
  *   VIBES_TRACE=1 npm run dev    clock events, snapshots sent, Spotify's notifications, the
- *                                window's shown state, the source's log, start and quit
+ *                                window's shown state, the source's log, the resolver's steps,
+ *                                start and quit
  *   VIBES_TRACE=2 npm run dev    all of that, and every reading (about 4 a second)
  *
  * One JSON object per line on stdout, each starting with `"trace"` (what kind of line) and `"t"`
@@ -20,6 +21,7 @@
  */
 import type { NowPlayingSnapshot, Playback, TrackInfo } from '@shared/now-playing';
 import type { SpotifyNotice } from './now-playing/macos/spotify-notification';
+import type { ResolverTraceEvent } from './resolver/controller';
 import type { ClockEvent } from './now-playing/song-clock';
 import type { NowPlayingSample } from './now-playing/source';
 
@@ -32,7 +34,8 @@ export function traceLevelOf(value: string | undefined): TraceLevel {
   return 0;
 }
 
-export type TraceKind = 'app' | 'window' | 'source' | 'notification' | 'sample' | 'clock' | 'push';
+export type TraceKind =
+  'app' | 'window' | 'source' | 'notification' | 'sample' | 'clock' | 'push' | 'resolver';
 
 /** A line's fields after `trace` and `t`. JSON values only. */
 export type TraceFields = Record<string, unknown>;
@@ -130,6 +133,40 @@ export function notificationFields(notice: SpotifyNotice, ordinal: TrackOrdinal)
   };
 }
 
+/** The longest step name or string value a `resolver` line carries: they are short codes. */
+export const MAX_RESOLVER_CODE_LENGTH = 40;
+
+/**
+ * A resolver event as a line: its step, its track as a number, and its details. The details
+ * are numbers, booleans and short codes by contract (`ResolverTraceEvent`); as a second line of
+ * defence, a string is redacted like a log message and cut to MAX_RESOLVER_CODE_LENGTH, and any
+ * other kind of value is left out. The details are nested, so no key in them can stand in for
+ * `trace`, `t` or `track`.
+ */
+export function resolverFields(
+  event: ResolverTraceEvent,
+  ordinal: TrackOrdinal,
+  secrets: Iterable<string> = [],
+): TraceFields {
+  const known = [...secrets];
+  const code = (text: string): string =>
+    redactMessage(text, ordinal, known).slice(0, MAX_RESOLVER_CODE_LENGTH);
+  const fields: TraceFields = {
+    step: code(event.step),
+    track: event.trackUri === null ? null : ordinal(event.trackUri),
+  };
+  if (event.detail !== undefined) {
+    const detail: TraceFields = {};
+    for (const [key, value] of Object.entries(event.detail)) {
+      if (typeof value === 'string') detail[code(key)] = code(value);
+      else if (value === null || typeof value === 'boolean') detail[code(key)] = value;
+      else if (Number.isFinite(value)) detail[code(key)] = value;
+    }
+    fields.detail = detail;
+  }
+  return fields;
+}
+
 /** The longest message a `source` line carries. */
 export const MAX_MESSAGE_LENGTH = 300;
 
@@ -208,6 +245,8 @@ export interface Tracer {
   /** A snapshot sent to the UI. */
   push(snapshot: NowPlayingSnapshot): void;
   notification(notice: SpotifyNotice): void;
+  /** A step of the resolver service, its track given as a number (src/main/resolver/). */
+  resolver(event: ResolverTraceEvent): void;
 }
 
 const ignore = (): void => undefined;
@@ -222,6 +261,7 @@ export const NO_TRACE: Tracer = {
   clock: ignore,
   push: ignore,
   notification: ignore,
+  resolver: ignore,
 };
 
 export interface TracerOptions {
@@ -281,6 +321,9 @@ export function createTracer({ level, write, now }: TracerOptions): Tracer {
     },
     notification(notice) {
       emit('notification', notificationFields(notice, ordinal));
+    },
+    resolver(event) {
+      emit('resolver', resolverFields(event, ordinal, secrets));
     },
   };
 }

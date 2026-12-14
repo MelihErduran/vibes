@@ -3,12 +3,21 @@
  *
  * Every handler first checks who is calling: only the top-level frame of the UI page may use
  * the bridge. A message from any other frame (the player host, a YouTube frame) is ignored.
+ *
+ * Then it checks every argument, because the renderer is less trusted than the main process:
+ * strings only, track URIs of a plausible shape, video ids by `isVideoId`, integer error codes,
+ * and pasted text and API keys no longer than `MAX_UI_TEXT_LENGTH` (longer is refused, never
+ * cut). A bad message on a one-way channel is dropped. A bad request gets the refusal that fits
+ * (`not-a-video`, `empty`) when there is one, and is rejected otherwise. Error messages are
+ * fixed strings: no argument, and above all no API key, ever ends up in one.
  */
 import { app, ipcMain, type WebFrameMain } from 'electron';
 import { APP_BUNDLE_ID, APP_NAME, appReferer, originOf } from '@shared/app-identity';
-import { IPC, type AppInfo, type PlayerReport } from '@shared/ipc';
+import { IPC, MAX_UI_TEXT_LENGTH, type AppInfo, type PlayerReport } from '@shared/ipc';
+import { isTrackUri, type PinResult, type SetApiKeyResult } from '@shared/match';
 import type { NowPlayingSnapshot } from '@shared/now-playing';
-import { parseHostStatus } from '@shared/player-protocol';
+import { isVideoId, isVideoUnplayable, parseHostStatus } from '@shared/player-protocol';
+import type { MatchController } from './resolver/controller';
 
 export function isTrustedSender(
   frame: Pick<WebFrameMain, 'url' | 'parent'> | null,
@@ -61,6 +70,46 @@ export interface IpcOptions {
    * whoever owns the state; this only answers the UI's first question.
    */
   getNowPlaying: () => NowPlayingSnapshot;
+  /**
+   * Which video goes with the song, and the user's say in it ("wrong video", pin, the API key).
+   * As with now playing, changes are pushed on `IPC.match` by whoever owns the state.
+   */
+  match: MatchController;
+}
+
+/** Text the user typed or pasted: a string of at most `MAX_UI_TEXT_LENGTH` characters. */
+function isUiText(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= MAX_UI_TEXT_LENGTH;
+}
+
+/**
+ * The checks for "pin this video", before the controller sees anything. A malformed track URI
+ * or something that is not a string is a broken call, not something a person typed, so it is
+ * rejected; text that cannot name a video (blank, or too long to be a link) is refused in the
+ * contract's own words. The controller works out which video the text names.
+ */
+export function checkPinRequest(
+  trackUri: unknown,
+  input: unknown,
+): { ok: true; trackUri: string; input: string } | { ok: false; refusal: PinResult } | null {
+  if (!isTrackUri(trackUri) || typeof input !== 'string') return null;
+  if (!isUiText(input) || input.trim() === '') {
+    return { ok: false, refusal: { ok: false, reason: 'not-a-video' } };
+  }
+  return { ok: true, trackUri, input };
+}
+
+/**
+ * The checks for "use this API key". The same rules as above: not a string, or longer than
+ * any key could be, is a broken call (the contract has no refusal for it); blank is `empty`.
+ * The key is passed on exactly as given: trimming it is the controller's business.
+ */
+export function checkApiKey(
+  key: unknown,
+): { ok: true; key: string } | { ok: false; refusal: SetApiKeyResult } | null {
+  if (!isUiText(key)) return null;
+  if (key.trim() === '') return { ok: false, refusal: { ok: false, reason: 'empty' } };
+  return { ok: true, key };
 }
 
 export function registerIpc({
@@ -68,6 +117,7 @@ export function registerIpc({
   onPlayerReport,
   isWindowShown,
   getNowPlaying,
+  match,
 }: IpcOptions): void {
   ipcMain.handle(IPC.getAppInfo, (event) => {
     if (!isTrustedSender(event.senderFrame, uiOrigin)) throw new Error('untrusted sender');
@@ -88,5 +138,66 @@ export function registerIpc({
     if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
     const report = parsePlayerReport(payload);
     if (report) onPlayerReport(report);
+  });
+
+  // ---- The match: which video goes with the song, and the user's say in it ----
+
+  ipcMain.handle(IPC.getMatch, (event) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) throw new Error('untrusted sender');
+    return match.current();
+  });
+
+  ipcMain.on(IPC.wrongVideo, (event, trackUri: unknown, videoId: unknown) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    if (isTrackUri(trackUri) && isVideoId(videoId)) match.wrongVideo(trackUri, videoId);
+  });
+
+  ipcMain.handle(IPC.pinVideo, (event, trackUri: unknown, input: unknown): Promise<PinResult> => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) throw new Error('untrusted sender');
+    const request = checkPinRequest(trackUri, input);
+    if (request === null) throw new Error('invalid pin request');
+    if (!request.ok) return Promise.resolve(request.refusal);
+    // As for the key below: Electron logs a rejection, and the controller's could name the track.
+    return match.pinVideo(request.trackUri, request.input).catch(() => {
+      throw new Error('pinning the video failed');
+    });
+  });
+
+  ipcMain.on(IPC.unpinVideo, (event, trackUri: unknown) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    if (isTrackUri(trackUri)) match.unpinVideo(trackUri);
+  });
+
+  ipcMain.on(IPC.retryMatch, (event, trackUri: unknown) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    if (isTrackUri(trackUri)) match.retry(trackUri);
+  });
+
+  ipcMain.handle(IPC.setApiKey, (event, key: unknown): SetApiKeyResult => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) throw new Error('untrusted sender');
+    const request = checkApiKey(key);
+    if (request === null) throw new Error('invalid API key request');
+    if (!request.ok) return request.refusal;
+    try {
+      return match.setApiKey(request.key);
+    } catch {
+      // Electron logs whatever a handler throws, and an error from storing the key could quote
+      // it, so it is replaced by one that cannot.
+      throw new Error('storing the API key failed');
+    }
+  });
+
+  ipcMain.on(IPC.clearApiKey, (event) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    match.clearApiKey();
+  });
+
+  ipcMain.on(IPC.videoUnplayable, (event, videoId: unknown, code: unknown) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    // Only errors that are the video's fault move the resolver on. Error 153 (no Referer) is
+    // ours, and skipping candidates over it would turn every video down.
+    if (isVideoId(videoId) && Number.isInteger(code) && isVideoUnplayable(code as number)) {
+      match.playerFailed(videoId, code as number);
+    }
   });
 }

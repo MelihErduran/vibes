@@ -27,6 +27,21 @@ export function appReferer(bundleId: string = APP_BUNDLE_ID): string {
 }
 
 /**
+ * Where the people behind MusicBrainz, Wikidata and the other free services can reach whoever
+ * runs this app. Each of them asks clients for a contact in the User-Agent. Melih chose his
+ * GitHub profile for it (docs/DECISIONS.md, D-029); it goes to those services and nowhere else.
+ */
+export const APP_CONTACT_URL = 'https://github.com/MelihErduran';
+
+/**
+ * The User-Agent for the app's own requests to those services: name, version, contact. Never
+ * sent to YouTube's player, which gets the browser's own.
+ */
+export function appUserAgent(version: string): string {
+  return `${APP_NAME}/${version} (${APP_CONTACT_URL})`;
+}
+
+/**
  * Origin of a URL as browsers compute it for our pages: `scheme://host[:port]`.
  *
  * `new URL(...).origin` is the string "null" for custom schemes such as vibes://, so it cannot

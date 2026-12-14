@@ -11,11 +11,13 @@ import {
   notificationFields,
   pushFields,
   redactMessage,
+  resolverFields,
   sampleFields,
   traceLevelOf,
   traceLine,
   trackOrdinals,
   tracerFromEnvironment,
+  MAX_RESOLVER_CODE_LENGTH,
   type TraceLevel,
 } from './trace';
 
@@ -429,6 +431,96 @@ describe('createTracer', () => {
       expect(text.match(/spotify:[^\s"]*/g)).toEqual(['spotify:track:#1', 'spotify:local:#2']);
     },
   );
+});
+
+describe('resolverFields', () => {
+  it('gives the step, the track as its number, and the details nested', () => {
+    expect(
+      resolverFields(
+        { step: 'search', trackUri: SECRET.uri, detail: { query: 1, hits: 5, complete: true } },
+        FIXED,
+      ),
+    ).toEqual({ step: 'search', track: 1, detail: { query: 1, hits: 5, complete: true } });
+    expect(resolverFields({ step: 'new-day', trackUri: null }, FIXED)).toEqual({
+      step: 'new-day',
+      track: null,
+    });
+  });
+
+  it('cannot be made to overwrite the kind, the time or the track', () => {
+    const line = traceLine(
+      'resolver',
+      T0,
+      resolverFields(
+        { step: 'x', trackUri: OTHER.uri, detail: { trace: 'app', t: 1, track: 9 } },
+        FIXED,
+      ),
+    );
+    expect(JSON.parse(line)).toEqual({
+      trace: 'resolver',
+      t: T0,
+      step: 'x',
+      track: 2,
+      detail: { trace: 'app', t: 1, track: 9 },
+    });
+  });
+
+  it('redacts and shortens strings that should have been short codes, and drops the rest', () => {
+    const fields = resolverFields(
+      {
+        step: 'oops',
+        trackUri: SECRET.uri,
+        detail: {
+          reason: `${SECRET.name} by ${SECRET.artist}`,
+          uri: SECRET.uri,
+          huge: 'y'.repeat(500),
+          count: Number.NaN,
+        },
+      },
+      FIXED,
+      [SECRET.name, SECRET.artist],
+    );
+    expect(fields.detail).toEqual({
+      reason: '… by …',
+      uri: 'spotify:track:#1',
+      huge: 'y'.repeat(MAX_RESOLVER_CODE_LENGTH),
+    });
+  });
+});
+
+describe('the resolver line', () => {
+  it('is written at level 1, numbered like the rest of the run, and not at all when off', () => {
+    const { tracer, parsed } = recorder(1);
+    tracer.clock({ type: 'track', at: T0, track: SECRET, previousUri: null });
+    tracer.resolver({ step: 'cache-hit', trackUri: SECRET.uri, detail: { index: 0, count: 2 } });
+    tracer.resolver({ step: 'search', trackUri: OTHER.uri, detail: { query: 2, hits: 0 } });
+    expect(parsed().slice(1)).toEqual([
+      { trace: 'resolver', t: T0 + 2, step: 'cache-hit', track: 1, detail: { index: 0, count: 2 } },
+      { trace: 'resolver', t: T0 + 3, step: 'search', track: 2, detail: { query: 2, hits: 0 } },
+    ]);
+
+    const off = recorder(0);
+    off.tracer.resolver({ step: 'search', trackUri: SECRET.uri });
+    expect(off.lines).toEqual([]);
+    expect(() => {
+      NO_TRACE.resolver({ step: 'search', trackUri: SECRET.uri });
+    }).not.toThrow();
+  });
+
+  it('never writes a name or a URI, even when given one by mistake', () => {
+    const { tracer, lines } = recorder(1);
+    tracer.push({
+      playback: { status: 'track', track: SECRET, anchor: { position: 1, at: T0, playing: true } },
+      lastEvent: { type: 'track', at: T0 },
+    });
+    tracer.resolver({
+      step: 'no-match',
+      trackUri: SECRET.uri,
+      detail: { reason: SECRET.name, album: SECRET.album, uri: OTHER.uri },
+    });
+    const text = lines.join('');
+    for (const secret of SECRET_STRINGS) expect(text).not.toContain(secret);
+  });
 });
 
 /** A helper process that prints what the test tells it to, for a real runner. */

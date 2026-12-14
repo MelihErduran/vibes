@@ -17,6 +17,9 @@ release/
 # spike measurements can contain what was playing at the time
 spikes/**/results/
 
+# recorded API responses for the fixture tracks: YouTube API data may be kept 30 days at most
+src/main/resolver/fixtures/recordings/
+
 # OS / editor
 .DS_Store
 *.log

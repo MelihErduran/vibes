@@ -9,13 +9,14 @@
  *   trigger only; the clock never sees its contents (macos/spotify-notification.ts).
  * - So does the Mac waking up, so that the first reading after sleep does not wait out a slow
  *   poll interval.
+ * - Whoever finds the video for a song (the resolver) is told when the song changes: `onTrack`.
  *
  * Only macOS has a source so far (docs/DECISIONS.md, D-011). Elsewhere nothing starts and the
  * UI keeps INITIAL_SNAPSHOT, "starting", until a Windows or Linux adapter exists.
  */
 import { BrowserWindow, powerMonitor, systemPreferences } from 'electron';
 import { IPC } from '@shared/ipc';
-import type { NowPlayingSnapshot } from '@shared/now-playing';
+import type { NowPlayingSnapshot, TrackInfo } from '@shared/now-playing';
 import type { Tracer } from '../trace';
 import { createNowPlayingEngine } from './engine';
 import { createMacOsNowPlayingSource } from './macos/macos-source';
@@ -35,8 +36,24 @@ function sendToAllWindows(snapshot: NowPlayingSnapshot): void {
   }
 }
 
+export interface NowPlayingListeners {
+  /**
+   * The song to show a video for changed: a new track, or null when there is none (an ad, an
+   * episode, nothing playing) and when Spotify can no longer be read, because a song nobody can
+   * follow gets no video. Called before the snapshot the change led to is sent, so whoever
+   * listens can have its own news for the UI out first.
+   *
+   * A track heard again on finding Spotify again is reported again (it is a `track` event for
+   * the clock); the listener decides whether that is a change.
+   */
+  onTrack?: (track: TrackInfo | null) => void;
+}
+
 /** Starts it all, or returns null where there is no source for this platform yet. */
-export function startNowPlaying(tracer: Tracer): NowPlaying | null {
+export function startNowPlaying(
+  tracer: Tracer,
+  listeners: NowPlayingListeners = {},
+): NowPlaying | null {
   const source = createMacOsNowPlayingSource({
     log: (message) => {
       console.warn(message);
@@ -53,6 +70,8 @@ export function startNowPlaying(tracer: Tracer): NowPlaying | null {
     },
     onClockEvent: (event) => {
       tracer.clock(event);
+      if (event.type === 'track') listeners.onTrack?.(event.track);
+      else if (event.type === 'lost') listeners.onTrack?.(null);
     },
     onSample: (sample) => {
       tracer.sample(sample);

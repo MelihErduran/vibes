@@ -8,6 +8,13 @@
  *      and resumes when it is back. Covered is the case the app knows only from macOS's
  *      `show`/`hide` events (docs/DECISIONS.md, D-015): nothing happens to the window itself,
  *      so this step is what proves that a `show` arrives when it can be seen again.
+ *   4. a song with no video: the player stops and leaves the stage, a message takes its place,
+ *      and the video plays again when there is one. The run's match controller
+ *      (src/main/resolver/fixed.ts) is switched to "no video" and back for this.
+ *   5. the store works in this build: better-sqlite3's native module loads (in a packaged app,
+ *      from outside the asar, D-016) and a row written to the database file reads back
+ *      (`src/main/store/probe.ts`). The app opens the store as it starts and hands the probe's
+ *      result over with `onStore`; a probe that never arrives fails too.
  *
  *   VIBES_SMOKE_OUT=/tmp/vibes-smoke.json  <the app>
  *
@@ -30,6 +37,7 @@ import { PLAYER_HOST_ORIGIN } from '@shared/app-identity';
 import type { PlayerReport } from '@shared/ipc';
 import type { HostStatus } from '@shared/player-protocol';
 import { getAppInfo } from './ipc';
+import type { StoreProbe } from './store/probe';
 
 /** Seconds of video that must go by while playing before playback counts as working. */
 const REQUIRED_PROGRESS_SECONDS = 3;
@@ -38,6 +46,8 @@ const PAUSE_TIMEOUT_MS = 5_000;
 /** How long playback has to stay paused while the window is off screen. */
 const STAY_PAUSED_MS = 2_500;
 const RESUME_TIMEOUT_MS = 6_000;
+/** A video loaded again from nothing takes longer than one resumed. */
+const RELOAD_TIMEOUT_MS = 15_000;
 /** Safety net in case a step never settles. */
 const HARD_TIMEOUT_MS = 120_000;
 /** The smoke window: small, but with room for a player larger than YouTube's 480x270. */
@@ -136,9 +146,44 @@ interface OffScreenStep {
   windowEvents: { leave: [number, string][]; comeBack: [number, string][] };
 }
 
+/** What the UI page shows in the stage: the player, the message that stands in for it, or both. */
+interface StageNow {
+  /** Is the player's box out of the layout (`display: none`)? Null if the page has none. */
+  playerHidden: boolean | null;
+  message: boolean;
+}
+
+/** Runs inside the UI page (src/renderer/src/player/PlayerStage.tsx names the classes). */
+const STAGE_PROBE = `(() => {
+  const player = document.querySelector('.stage .player');
+  return {
+    playerHidden: player === null ? null : getComputedStyle(player).display === 'none',
+    message: document.querySelector('.stage .stage-message') !== null,
+  };
+})()`;
+
+async function stageNow(window: BrowserWindow): Promise<StageNow> {
+  return (await window.webContents.executeJavaScript(STAGE_PROBE)) as StageNow;
+}
+
+/** What happened when the song's video was taken away and given back. */
+interface NoVideoStep {
+  stopped: Wait;
+  msToStopped: number | null;
+  playedMeanwhile: boolean;
+  stateMeanwhile: string | null;
+  stageMeanwhile: StageNow;
+  resumed: Wait;
+  stageAfterwards: StageNow;
+}
+
 export interface Smoke {
   onPlayerReport(report: PlayerReport): void;
+  /** The switch on the smoke run's match: "this song has no video", and back. */
+  onMatch(control: { setHasVideo(hasVideo: boolean): void }): void;
   attach(window: BrowserWindow): void;
+  /** What the store probe found when the app opened its store. */
+  onStore(probe: StoreProbe): void;
 }
 
 export function smokeOutputPath(): string | undefined {
@@ -171,6 +216,8 @@ export function createSmoke(outFile: string): Smoke {
   let lastReport: PlayerReport | undefined;
   let everUnmuted = false;
   let reports = 0;
+  let storeProbe: StoreProbe | undefined;
+  let matchControl: { setHasVideo(hasVideo: boolean): void } | undefined;
   let done = false;
   /** What happened when, in ms since start: the first thing to read when a run fails. */
   const timeline: [number, string][] = [];
@@ -236,6 +283,7 @@ export function createSmoke(outFile: string): Smoke {
       failures,
       environment,
       app: getAppInfo(),
+      store: storeProbe ?? null,
       msToFirstPlaying: firstPlayingAtMs === undefined ? null : firstPlayingAtMs - startedAt,
       ...details,
       everUnmuted,
@@ -422,6 +470,59 @@ export function createSmoke(outFile: string): Smoke {
       }
     }
 
+    // 4. A song with no video: the player stops and leaves the stage, a message takes its place
+    // (the two are never on screen together), and the video plays again when there is one.
+    let noVideo: NoVideoStep | null = null;
+    if (started === 'met' && matchControl !== undefined) {
+      const playing = await until((status) => status.state === 'playing', RESUME_TIMEOUT_MS);
+      if (playing === 'met') {
+        note('smoke: the song has no video');
+        const takenAt = Date.now();
+        matchControl.setHasVideo(false);
+        const stopped = await until((status) => status.state !== 'playing', PAUSE_TIMEOUT_MS);
+        const msToStopped = stopped === 'met' ? Date.now() - takenAt : null;
+        const playedMeanwhile =
+          (await until((status) => status.state === 'playing', STAY_PAUSED_MS)) === 'met';
+        const stateMeanwhile = lastReport?.kind === 'status' ? lastReport.status.state : null;
+        const stageMeanwhile = await stageNow(window);
+
+        note('smoke: the song has its video again');
+        matchControl.setHasVideo(true);
+        const resumed = await until(playedFor(1), RELOAD_TIMEOUT_MS);
+        const stageAfterwards = await stageNow(window);
+        noVideo = {
+          stopped,
+          msToStopped,
+          playedMeanwhile,
+          stateMeanwhile,
+          stageMeanwhile,
+          resumed,
+          stageAfterwards,
+        };
+
+        if (stopped !== 'met' || playedMeanwhile) failures.push('kept-playing-with-no-video');
+        if (stageMeanwhile.playerHidden !== true) failures.push('player-shown-with-no-video');
+        if (!stageMeanwhile.message) failures.push('no-message-with-no-video');
+        if (resumed !== 'met') {
+          // The same reasoning as after the off-screen steps: only a window macOS says can be
+          // seen has to play.
+          if ((await pageVisibility(window)) === 'visible' && showHideNow() === 'show') {
+            failures.push('did-not-play-when-the-video-came-back');
+          } else {
+            environment.push('window-not-on-screen-after-no-video');
+          }
+        }
+        if (stageAfterwards.playerHidden !== false) failures.push('player-hidden-with-a-video');
+        if (stageAfterwards.message) failures.push('message-shown-over-a-video');
+      } else {
+        environment.push('not-playing-before-no-video');
+      }
+    }
+
+    // 5. The store works in this build. Whatever the window did, this proves or fails alone.
+    if (storeProbe === undefined) failures.push('store-not-opened');
+    else if (!storeProbe.ok) failures.push('store-failed');
+
     if (everUnmuted) failures.push('player-was-unmuted');
     finish(failures, environment, {
       pageUrl: window.webContents.getURL(),
@@ -431,6 +532,7 @@ export function createSmoke(outFile: string): Smoke {
       csp,
       offScreen,
       cover: covering.at(0) ?? null,
+      noVideo,
     });
   }
 
@@ -492,6 +594,13 @@ export function createSmoke(outFile: string): Smoke {
         note(`player: error ${report.code}`);
       }
       for (const listener of listeners) listener(report);
+    },
+    onMatch(control) {
+      matchControl = control;
+    },
+    onStore(probe) {
+      storeProbe = probe;
+      note(`store: ${probe.ok ? 'ok' : `failed (${probe.problem ?? 'unknown'})`}`);
     },
   };
 }

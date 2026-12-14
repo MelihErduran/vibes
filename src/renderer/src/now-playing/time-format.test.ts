@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { formatClock, formatPreciseClock, formatSignedMs, formatTimeOfDay } from './time-format';
+import {
+  formatClock,
+  formatHourMinute,
+  formatPreciseClock,
+  formatSignedMs,
+  formatTimeOfDay,
+} from './time-format';
 
 describe('formatClock', () => {
   it.each<[number, string]>([
@@ -64,5 +70,13 @@ describe('formatTimeOfDay', () => {
   it('writes local time with milliseconds, zero-padded', () => {
     expect(formatTimeOfDay(new Date(2026, 11, 13, 16, 5, 9, 42).getTime())).toBe('16:05:09.042');
     expect(formatTimeOfDay(new Date(2026, 11, 13, 0, 0, 0, 0).getTime())).toBe('00:00:00.000');
+  });
+});
+
+describe('formatHourMinute', () => {
+  it('writes local hours and minutes, zero-padded', () => {
+    expect(formatHourMinute(new Date(2026, 11, 14, 9, 0, 59).getTime())).toBe('09:00');
+    expect(formatHourMinute(new Date(2026, 11, 14, 23, 7).getTime())).toBe('23:07');
+    expect(formatHourMinute(new Date(2026, 11, 14, 0, 0).getTime())).toBe('00:00');
   });
 });

@@ -51,6 +51,7 @@ describe('commands', () => {
     { type: 'hello' },
     { type: 'play' },
     { type: 'pause' },
+    { type: 'stop' },
     { type: 'load', videoId: 'M7lc1UVf-VE', startSeconds: 12.5 },
     { type: 'seek', seconds: 0 },
   ];
@@ -86,6 +87,14 @@ describe('commands', () => {
   it('drop fields that are not part of the protocol', () => {
     const parsed = parseHostCommand({ ...envelope({ type: 'play' }), extra: 'ignored' });
     expect(parsed).toEqual({ type: 'play' });
+    // A stop names no video: one smuggled along is not passed on.
+    const stop = parseHostCommand({ ...envelope({ type: 'stop' }), videoId: 'M7lc1UVf-VE' });
+    expect(stop).toEqual({ type: 'stop' });
+  });
+
+  it('are not events, and events are not commands', () => {
+    expect(parseHostEvent(envelope({ type: 'stop' }))).toBeNull();
+    expect(parseHostCommand(envelope({ type: 'ready' }))).toBeNull();
   });
 });
 

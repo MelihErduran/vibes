@@ -2,6 +2,8 @@
 // Starts the app in smoke mode (see src/main/smoke.ts) and reports whether the real YouTube
 // player played, muted, under our Content-Security-Policy, and paused while the window was
 // off screen (hidden, minimized, or covered by another window) and resumed when it was back.
+// It also reports whether the app's SQLite store opened its file and read back a row written
+// to it, which proves the native module loads in that build (`store` in the summary).
 //
 //   node scripts/smoke.mjs dev        # electron-vite dev server (UI on http://localhost)
 //   node scripts/smoke.mjs preview    # built bundles, unpackaged (UI on vibes://app); run `npm run build` first
@@ -96,7 +98,9 @@ function summarize(result, outFile) {
     msToFirstPlaying: result.msToFirstPlaying,
     muted: { everUnmuted: result.everUnmuted, windowAudible: result.audible },
     cspBlockedProbeWith: result.csp,
+    store: result.store,
     offScreen: result.offScreen,
+    noVideo: result.noVideo,
     last: status
       ? { state: status.state, videoTime: Number(status.videoTime.toFixed(2)) }
       : result.lastReport,

@@ -40,6 +40,12 @@ export function formatSignedMs(ms: number): string {
   return `${rounded > 0 ? '+' : '-'}${Math.abs(rounded)} ms`;
 }
 
+/** Local time of day, `HH:MM`: when YouTube's daily quota starts again, say. */
+export function formatHourMinute(epochMs: number): string {
+  const date = new Date(epochMs);
+  return `${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}`;
+}
+
 /** Local time of day with milliseconds, `HH:MM:SS.mmm`: when a clock event happened. */
 export function formatTimeOfDay(epochMs: number): string {
   const date = new Date(epochMs);

@@ -2,34 +2,53 @@
 
 Read this first in a new session. It says where the project stands, what is waiting on Melih, and what to do next. Update it whenever work stops: at the end of a milestone, or midway if a session ends early.
 
-Last updated: 2026-12-13, at the end of M1.
+Last updated: 2026-12-14, at the end of M2.
 
 ## Where things stand
 
-- **M0 (spike + scaffold) is done** and merged into `main`.
-- **M1 (now-playing engine + basic window) is built and committed on the branch `m1-now-playing`.** It is not merged: `main` takes a milestone only after Melih's go-ahead (D-002).
-  - The app reads the Spotify desktop app and shows the track, album art, a song clock and the play state in a strip under the player. It follows play, pause, seek, skip, and Spotify quitting and reopening. The debug panel shows song time, video time, drift, offset and the last clock event.
-  - The video is still picked by hand (a text box in the debug panel, starting at a test video) and is not synced to the song. Those are M2 and M3.
-  - `npm run check`, `npm run smoke -- packaged` and `npm run live` (new: the app against the real Spotify) all pass. The numbers are in D-027.
-  - Some M1 checks need Melih at the screen. They are listed below; nothing measured so far suggests they will fail.
-- After M1 was committed, the app was renamed from the working title Klip to vibes, with the bundle ID `io.github.meliherduran.vibes` (2026-12-13, D-028).
-  - After the rename `npm run check` and the smoke check (packaged and dev) pass. `npm run live` has not been run since: Spotify was in use, and the rename changed only comments under `src/main/now-playing/`. Run it once before building on the reader.
-- **M2 has not been started.** Start it only when Melih says so.
-- M1's decisions are D-020 to D-027 in `docs/DECISIONS.md`. D-027 has what the live check measured.
+- **M0 and M1 are done** and merged into `main`.
+- **M2 (resolver + cache) is built and committed on the branch `m2-resolver`**, which is pushed (D-029). It is not merged: `main` takes a milestone only after Melih's go-ahead (D-002).
+  - When the track changes, the app finds its video: the cache first (SQLite in the user-data folder), then the free sources (TheAudioDB, MusicBrainz, Wikidata), then at most two YouTube searches, with every candidate checked through `videos.list` and scored. The best one plays; the next four are kept for "Wrong video".
+  - Under the strip there is a controls row: "Wrong video", a field to paste a YouTube link and pin it, "Unpin", "Try again", and the YouTube API key (stored with `safeStorage`, never shown again). The debug panel shows the match, its reasons, the day's quota and how many tracks are queued for tomorrow.
+  - With no video, the player stops and leaves the stage, and a message says why (nothing found, no key, quota used up, offline).
+  - The video still starts at 0 and is not synced to the song. That is M3.
+- **What passed on 2026-12-14**, on the code as committed:
+  - `npm run check`: 71 files, 2,260 tests (10 of them are the fixture replays, which run only where the recordings are).
+  - `npm run package`, then `npm run smoke -- packaged`: pass, including the new "song with no video" step and the store probe (the SQLite module loads from outside the asar).
+  - `npm run live`: pass, with Spotify put back as it was. It now runs the app with the resolver off (D-036).
+  - The ten fixture tracks recorded from the real services and replayed offline: nine get a video, one gets "no video" (D-038).
+- **Not done, and why:** the app has not been run with the real resolver against a real song. That would look up videos for whatever is in Melih's Spotify, which development does not do without him (D-029). It is the first thing in the list below.
+- M2's decisions are D-029 to D-038 in `docs/DECISIONS.md`.
 
 ## Waiting on Melih
 
-1. **Look at M1 and say go, or say what to change.** `npm run dev` with Spotify open.
-2. **Four checks that need him at the screen** (next section).
-3. **Visual choices in the M1 window.** They were made neutral on purpose and are his to change (D-025):
-   - album art at 48 px with 3 px corners, and a dark gradient square when there is none
-   - the progress line: 2 px along the top edge of the strip, the full window width
-   - the play state as a word ("PLAYING" / "PAUSED"), not an icon, so nothing looks clickable; the clock dims while paused
-   - an amber colour for the "not allowed to read Spotify" title, and a brighter text colour for track names
-   - the strip is not centred under the player on wide windows; there is one layout, with no side column on ultrawide yet
-   - the wording of the empty states (`src/renderer/src/now-playing/empty-state.ts`)
-4. **About 10 fixture tracks for M2.** The brief lists the kinds.
-5. **The two policy risks in D-017.** Not discussed yet. Neither blocks a personal build, but M6 should not be built as planned without a decision, and both matter before open-sourcing.
+1. **Try M2 and say go, or say what to change.** `npm run dev` with Spotify open. In development the app uses the key in `.env.local`; from then on it asks YouTube and the free sources about whatever plays, as the finished app will. (`VIBES_RESOLVER=off npm run dev` reads Spotify and looks nothing up.) Things to try: skip through a few tracks, "Wrong video", paste a link to pin and "Unpin", a track with no video, then the same track again (it should come from the cache at once: the debug panel says `cached`).
+2. **Confirm the ten fixture picks** (next section). The 9-of-10 target is checked only against answers he has confirmed.
+3. **One policy question from the fixtures: "Official Audio" uploads.** One track's only official upload is titled "Official Audio" on the artist's own channel. D-034 rejects those like art tracks (the brief's reason: a still image is no better than the album art), so that track shows no video. If he would rather see the artist's upload than nothing, it is one cue to remove.
+4. **Choices in the M2 window** that were kept neutral and are his (D-037): the controls row and its labels, every message in `src/renderer/src/match/match-text.ts`, and the debug panel's new fields. The M1 choices (D-025) are still open too.
+5. **The M1 checks that need him at the screen** (below). Still open.
+6. **Policy:** the two risks in D-017 and the scoring question in D-031. None blocks a personal build; M6 and open-sourcing need them decided.
+
+## The ten fixture picks to confirm
+
+`npm run fixtures:report` prints this with every reason; `--all` adds every candidate that was scored. The recordings behind it are on this machine only and expire on 2027-01-13 (YouTube's 30-day rule); `npm run fixtures:record` makes them again for at most 19 searches.
+
+| #   | Fixture                                 | Pick                                                                                                                               | Score |
+| --- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| 1   | `kaanwein-sen-and-ben`                  | https://youtu.be/9z2n-HeTbSs "kaanwein - sen&ben (Music Video)", channel kaanwein                                                  | 98    |
+| 2   | `fakemink-chiltern-firehouse`           | https://youtu.be/4nKg4uV8H38 "(official music video)", channel fakemink                                                            | 110   |
+| 3   | `drake-make-them-know`                  | https://youtu.be/rThDEqJsRtk "Drake - Make Them Know", DrakeVEVO. **3:11 for a 4:04 song**                                         | 108   |
+| 4   | `purc-two-faced`                        | https://youtu.be/Ph7a_LSY6rc "two faced - purc", channel purc. Not labelled a video of any kind                                    | 77    |
+| 5   | `puresnow-i-wanna-be-honest`            | https://youtu.be/1_PJiCgloqo "(Official Video)", channel PureSnow                                                                  | 105   |
+| 6   | `fakemink-wrong-relief`                 | **no video** (only an "Official Audio" upload; see the question above)                                                             |       |
+| 7   | `drake-b-s-on-the-table-feat-21-savage` | https://youtu.be/Z8wKeg_nRVI DrakeVEVO, 2:49 for 2:13                                                                              | 115   |
+| 8   | `pastel-ghost-dark-beach-sped-up`       | https://youtu.be/UhZp1-YIh1M "Dark Beach (Sped Up)", channel PASTEL GHOST                                                          | 109   |
+| 9   | `serebro`                               | https://youtu.be/ivB-uGCnqOc "SEREBRO – СЛОМАНА", the producer's channel. **Passed at exactly 60**, the lowest score that is shown | 60    |
+| 10  | `puresnow-fr-dom`                       | https://youtu.be/9n8Zk9yWsIg "PureSnow - FREEDOM (Official Music Video)" (found after the fix in D-038)                            | 103   |
+
+For each: is it the right video? If another one is right, its link. Then `expect` and `kinds` are filled in `tracks.json` and the gate in `replay.test.ts` starts to count.
+
+The set has no live version, and the brief's list of kinds asks for one (also a visualizer-only track and an English video with a long intro, if none of these ten is one). `npm run fixtures:capture` adds tracks from what Spotify is playing.
 
 ## Checks that need Melih at the screen
 
@@ -54,38 +73,54 @@ Use the debug panel: "on screen" says whether the player may play, "spotify" say
 
 ## Starting a session
 
-After Melih's go-ahead for M1:
+After Melih's go-ahead for M2:
 
 ```sh
-git switch main && git merge --ff-only m1-now-playing   # D-002
-git switch -c m2-resolver
+git switch main && git merge --ff-only m2-resolver && git push   # D-002, D-029
+git switch -c m3-sync-lock
 npm install      # only if node_modules is missing
 npm run check    # should pass before anything is changed
 ```
 
-Then read the M2 line and the "Resolver" section of `docs/BRIEF.md`, and D-016, D-019, D-021 and D-027.
+Then read the M3 line and the sync section of `docs/BRIEF.md`, and D-012, D-026 and D-027.
 
-If he asks for changes to M1 instead, stay on `m1-now-playing`. After touching anything under `src/main/now-playing/`, run `npm run live`; it operates his Spotify, so ask first in each session (D-020).
+If he asks for changes to M2 instead, stay on `m2-resolver`.
 
-## Next: M2, the resolver and its cache
+- After touching anything under `src/main/now-playing/`, run `npm run live`; it operates his Spotify, so ask first in each session (D-020).
+- After touching the player, the CSP, window visibility or packaging: `npm run package`, then `npm run smoke -- packaged`. The smoke check does not build (D-038).
+- After touching the scorer: `npm run fixtures:report` shows what changed for the ten tracks, offline.
+- The schema changes only by adding a migration (D-038).
 
-From the brief: "free sources, YouTube search, scoring, SQLite, quota guard, 'wrong video' and paste-to-pin", with Vitest fixtures from about 10 of Melih's tracks.
+## Next: M3, the sync lock
 
-Where it connects to M1:
+From the brief: "offset model, drift correction, nudges, 'song starts now', latency setting, persistence."
 
-- The clock's `track` event (`src/main/now-playing/song-clock.ts`) is where resolving starts. It carries the `TrackInfo`. `track: null` means there is nothing to resolve (an ad, an episode, something unsupported, no track): show the fallback. `kind: 'local'` has no catalogue id and is matched by title and artist.
-- The debug panel's "match" field is a placeholder for the scoring reasons, and the hand-picked video box goes away. `videoIdFromInput` (`src/renderer/src/player/video-link.ts`) already parses pasted YouTube links, for paste-to-pin.
-- Every new host needs a CSP entry and a DECISIONS entry, as D-024 did for album art. API calls belong in the main process; the UI's `connect-src` stays `'none'`.
+Where it connects to M2:
 
-What M0 found that still applies:
+- The match snapshot (`src/shared/match.ts`) says which video is showing and what kind it is; `kind` decides the first guess at the offset (lyric videos and visualizers start near 0, music videos may have an intro).
+- The store (`src/main/store/`) is where a confirmed offset belongs, per track and video. That is a new migration.
+- What the player is told and when is in `src/renderer/src/player/stage-plan.ts`, a pure function. Sync commands belong next to it.
+- The fixtures already show the awkward cases: a video 53 s shorter than its song (fixture 3) and one 36 s longer (fixture 7). The video ending before the song needs a decision in M3.
 
-- Ask Melih for the fixture tracks before starting.
-- Check `status.embeddable` and the age rating in `videos.list` before picking a video. At run time, player errors 101 and 150 mean "try the next candidate" (D-019).
-- With crossfade on, Spotify reports a duration shorter than the catalogue's by the crossfade time (D-011). Duration matching needs that tolerance.
-- better-sqlite3 13 needs no native build (D-016). Check that its `.node` file is unpacked from the asar in a packaged build. `npm run package` currently logs "no node modules returned", which is expected while there are no runtime dependencies and has to change when better-sqlite3 arrives.
-- Nothing has been tried against the free sources yet (TheAudioDB, MusicBrainz, Wikidata), so their coverage of Turkish hip hop is unknown.
+Follow-ups from M2, none of them blocking:
 
-## Later milestones: what M0 and M1 already tell us
+- MusicBrainz: the per-artist video search the D-032 probe used is not in the adapter (D-035). It would find more video links for artists MusicBrainz knows.
+- A "slowed" fan edit can be a late candidate for a "sped up" track (D-038).
+- `SetApiKeyResult` has no "too long" answer; the UI says "could not save". The quota's shape is described twice (store and shared). `OfficialChannel.source` allows `theaudiodb`, which nothing produces.
+- Electron's `net.fetch` was not tried; the sources use Node's `fetch` (D-035).
+
+## To explore after M2
+
+- **Genius as a fourth free source for the video link** (Melih's idea, 2026-12-14). The Genius API's song endpoint returns a `media` list whose entries name a provider (YouTube among them) and a URL, and Genius is strongest where MusicBrainz and TheAudioDB were weakest in D-032: hip hop and small artists. A spike should answer, before any code in the app:
+  - coverage and link quality on the D-032 probe set and on the ten fixture tracks: how often is there a YouTube link, and is it the official video;
+  - the current API terms and rate limits (not read yet), and what attribution they ask for;
+  - the cost: an access token (bring-your-own, like the YouTube key, and optional), and two requests per track (a search for the song id, then the song, because `media` is only on the song endpoint).
+  - If it earns its place it is one more adapter behind `FreeSources` (`src/main/resolver/sources/`), a new host in the allowlist and a DECISIONS entry. Its link is a candidate like any other: checked with `videos.list` and scored.
+  - Why it matters more than it did: on the ten fixture tracks the free sources gave no video link at all, and an official channel for two of seven artists (D-038). Every new track costs one or two of the day's 100 searches.
+  - Not for lyrics: the API returns no lyric text, getting it would mean scraping genius.com, and Genius lyrics carry no timestamps. Synced lyrics stay with LRCLIB (M4).
+- **LRCLIB's coverage of small Turkish artists** is unmeasured. Start M4's lyrics work with a quick spike on the fixture tracks.
+
+## Later milestones: what M0, M1 and M2 already tell us
 
 The plan for each is in `docs/BRIEF.md`. These are the findings that change how they should be built.
 
@@ -103,7 +138,9 @@ The plan for each is in `docs/BRIEF.md`. These are the findings that change how 
 
 ## On this machine, not in git
 
+- `.env.local` holds the YouTube API key for development (`VIBES_YOUTUBE_API_KEY`, D-029). Never printed, never committed.
+- `src/main/resolver/fixtures/recordings/` holds the ten recordings (YouTube API data: 30 days at most, D-031, D-038).
 - `release/` holds the packaged app (`release/mac-arm64/vibes.app`) and the spike app. Rebuild with `npm run package`.
-- `~/Library/Application Support/vibes` is the app's user-data folder. So far it holds only the browser's caches and cookies; the store arrives in M2.
+- `~/Library/Application Support/vibes` is the app's user-data folder: the browser's caches, and since M2 the store (`vibes.sqlite3`) and, once a key is pasted in, `youtube-api-key.bin`. The store is empty so far.
 - `spikes/**/results/` holds raw measurements, including the names of tracks Melih was listening to. Keep it out of git and out of any request to an outside service.
 - The live check writes its trace and results to a directory under the OS temp dir (or `--out`). They contain no track names, artists or URIs: tracks appear as numbers.

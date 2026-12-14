@@ -1,26 +1,23 @@
 /**
- * The window: the player stage on top, the now-playing strip under it, the debug panel at the
- * bottom. Each is its own grid row, so nothing is ever drawn over the player (CLAUDE.md,
+ * The window: the player stage on top, then the now-playing strip, the match controls and the
+ * debug panel. Each is its own grid row, so nothing is ever drawn over the player (CLAUDE.md,
  * YouTube rules).
  *
- * M1 shows what Spotify is playing, but there is no resolver until M2, so the video is chosen
- * by hand in the debug panel and is not synced to the song (that is M3).
+ * The video is the one the resolver in the main process matched to the song (useMatch); with
+ * none, the stage says why instead. The video is not synced to the song yet: that is M3.
  */
 import { useEffect, useRef, useState } from 'react';
 import type { AppInfo } from '@shared/ipc';
 import { DebugPanel } from './DebugPanel';
+import { MatchControls } from './match/MatchControls';
+import { describeMatch } from './match/match-text';
+import { useMatch } from './match/useMatch';
 import { NowPlaying } from './now-playing/NowPlaying';
 import { useNowPlaying } from './now-playing/useNowPlaying';
 import { PlayerStage } from './player/PlayerStage';
-import { usePlayerHost, type PlayerError } from './player/usePlayerHost';
+import { createUnplayableReporter, videoToShow } from './player/stage-plan';
+import { usePlayerHost } from './player/usePlayerHost';
 import { usePlayerVisibility } from './player/usePlayerVisibility';
-
-/**
- * The video loaded at start, until M2's resolver picks one: the sample video from YouTube's
- * own IFrame API documentation. It must load without any interaction, because the smoke check
- * (src/main/smoke.ts) waits for it to play, in packaged builds too.
- */
-const DEV_START_VIDEO = 'M7lc1UVf-VE';
 
 /** Seconds into the video where the song's 0:00 lands. A constant until M3 makes it per song. */
 const OFFSET_SECONDS = 0;
@@ -33,14 +30,16 @@ export function App() {
   const { status, error } = host;
   const visibility = usePlayerVisibility();
   const nowPlaying = useNowPlaying();
+  const match = useMatch();
+  const videoId = videoToShow(match.match);
   const [info, setInfo] = useState<AppInfo | null>(null);
-  const [videoId, setVideoId] = useState(DEV_START_VIDEO);
-  // A player error belongs to the video that caused it. The host's error event does not say
-  // which video that was, so choosing another video by hand dismisses the current error; a
-  // new error is a new object and shows again.
-  const [dismissedError, setDismissedError] = useState<PlayerError | null>(null);
-  const shownError = error === dismissedError ? null : error;
   const lastReport = useRef({ at: 0, state: '' });
+  // Tells the resolver once about a matched video that cannot play here, so it can move on.
+  const [reportUnplayable] = useState(() =>
+    createUnplayableReporter((id, code) => {
+      window.vibes.reportUnplayable(id, code);
+    }),
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -66,23 +65,30 @@ export function App() {
       window.vibes.reportPlayer({ kind: 'error', code: error.code, message: error.message });
   }, [error]);
 
+  useEffect(() => {
+    reportUnplayable(error, match.match);
+  }, [reportUnplayable, error, match.match]);
+
   return (
     <div className="app">
-      <PlayerStage host={host} videoId={videoId} onScreen={visibility.onScreen} />
+      <PlayerStage
+        host={host}
+        videoId={videoId}
+        onScreen={visibility.onScreen}
+        message={describeMatch(match)}
+      />
       <NowPlaying playback={nowPlaying.playback} devBuild={info?.packaged === false} />
+      <MatchControls snapshot={match} />
       <DebugPanel
         info={info}
         hostReady={host.ready}
         status={status}
-        error={shownError}
+        error={error}
         visibility={visibility}
         nowPlaying={nowPlaying}
         offsetSeconds={OFFSET_SECONDS}
+        match={match}
         videoId={videoId}
-        onVideoId={(id) => {
-          setDismissedError(error);
-          setVideoId(id);
-        }}
       />
     </div>
   );

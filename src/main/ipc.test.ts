@@ -1,6 +1,13 @@
-import { describe, expect, it, vi } from 'vitest';
-import { IPC } from '@shared/ipc';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { IPC, MAX_UI_TEXT_LENGTH } from '@shared/ipc';
+import {
+  INITIAL_MATCH_SNAPSHOT,
+  MAX_TRACK_URI_LENGTH,
+  type MatchSnapshot,
+  type PinResult,
+} from '@shared/match';
 import { INITIAL_SNAPSHOT, type NowPlayingSnapshot } from '@shared/now-playing';
+import type { MatchController } from './resolver/controller';
 
 type Handler = (event: unknown, ...args: unknown[]) => unknown;
 
@@ -15,7 +22,40 @@ vi.mock('electron', () => ({
   },
 }));
 
-const { isTrustedSender, parsePlayerReport, registerIpc } = await import('./ipc');
+const { checkApiKey, checkPinRequest, isTrustedSender, parsePlayerReport, registerIpc } =
+  await import('./ipc');
+
+// Made-up track, videos and key: none of these is real.
+const TRACK = 'spotify:track:0TestTrack000000000000a';
+const LOCAL = 'spotify:local:Test+Artist:Test+Album:Test+Song:215';
+const VIDEO = 'AAAAAAAAAA1';
+const KEY = 'AIzaTestKeyThatIsNotReal_0000000000000';
+
+/** Track URIs no handler may pass on. */
+const BAD_TRACK_URIS: unknown[] = [
+  undefined,
+  null,
+  42,
+  ['spotify:track:x'],
+  { uri: TRACK },
+  '',
+  'spotify:episode:0TestEpisode00000000000',
+  'spotify:ad:x',
+  'spotify:track:',
+  `spotify:track:abc\n`,
+  `spotify:local:${'x'.repeat(MAX_TRACK_URI_LENGTH)}`,
+];
+
+/** Video ids no handler may pass on. */
+const BAD_VIDEO_IDS: unknown[] = [
+  undefined,
+  null,
+  7,
+  '',
+  'short',
+  `${VIDEO}x`,
+  `https://youtu.be/${VIDEO}`,
+];
 
 describe('isTrustedSender', () => {
   const top = (url: string) => ({ url, parent: null });
@@ -76,6 +116,49 @@ describe('parsePlayerReport', () => {
   });
 });
 
+describe('checkPinRequest', () => {
+  it('passes on a track URI and text exactly as given', () => {
+    const input = `  https://www.youtube.com/watch?v=${VIDEO}&t=3  `;
+    expect(checkPinRequest(TRACK, input)).toEqual({ ok: true, trackUri: TRACK, input });
+    expect(checkPinRequest(LOCAL, VIDEO)).toEqual({ ok: true, trackUri: LOCAL, input: VIDEO });
+    const longest = 'x'.repeat(MAX_UI_TEXT_LENGTH);
+    expect(checkPinRequest(TRACK, longest)).toEqual({ ok: true, trackUri: TRACK, input: longest });
+  });
+
+  it('refuses blank or over-long text as not a video, rather than cutting it', () => {
+    const notAVideo = { ok: false, refusal: { ok: false, reason: 'not-a-video' } };
+    expect(checkPinRequest(TRACK, '')).toEqual(notAVideo);
+    expect(checkPinRequest(TRACK, ' \n\t ')).toEqual(notAVideo);
+    expect(checkPinRequest(TRACK, 'x'.repeat(MAX_UI_TEXT_LENGTH + 1))).toEqual(notAVideo);
+  });
+
+  it('treats anything but a track URI and a string as a broken call', () => {
+    for (const uri of BAD_TRACK_URIS) expect(checkPinRequest(uri, VIDEO)).toBeNull();
+    for (const input of [undefined, null, 5, [VIDEO], { input: VIDEO }]) {
+      expect(checkPinRequest(TRACK, input)).toBeNull();
+    }
+  });
+});
+
+describe('checkApiKey', () => {
+  it('passes the key on exactly as given', () => {
+    expect(checkApiKey(KEY)).toEqual({ ok: true, key: KEY });
+    expect(checkApiKey(` ${KEY}\n`)).toEqual({ ok: true, key: ` ${KEY}\n` });
+  });
+
+  it('refuses a blank key as empty', () => {
+    for (const blank of ['', '   ', '\n']) {
+      expect(checkApiKey(blank)).toEqual({ ok: false, refusal: { ok: false, reason: 'empty' } });
+    }
+  });
+
+  it('treats anything but a string of plausible length as a broken call', () => {
+    for (const key of [undefined, null, 1, [KEY], { key: KEY }])
+      expect(checkApiKey(key)).toBeNull();
+    expect(checkApiKey('x'.repeat(MAX_UI_TEXT_LENGTH + 1))).toBeNull();
+  });
+});
+
 describe('registerIpc', () => {
   const uiOrigin = 'vibes://app';
   const fromUi = {
@@ -92,18 +175,51 @@ describe('registerIpc', () => {
   };
 
   let current: NowPlayingSnapshot = INITIAL_SNAPSHOT;
+  let currentMatch: MatchSnapshot = INITIAL_MATCH_SNAPSHOT;
   const onPlayerReport = vi.fn();
+  const match = {
+    current: vi.fn(() => currentMatch),
+    wrongVideo: vi.fn(),
+    pinVideo: vi.fn<MatchController['pinVideo']>(() => Promise.resolve({ ok: true })),
+    unpinVideo: vi.fn(),
+    retry: vi.fn(),
+    setApiKey: vi.fn<MatchController['setApiKey']>(() => ({ ok: true })),
+    clearApiKey: vi.fn(),
+    playerFailed: vi.fn(),
+    stop: vi.fn(),
+  } satisfies MatchController;
   registerIpc({
     uiOrigin,
     onPlayerReport,
     isWindowShown: (id) => id === 7,
     getNowPlaying: () => current,
+    match,
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
   });
 
   const call = (channel: string, event: unknown, ...args: unknown[]): unknown => {
     const handler = handlers.get(channel);
     if (!handler) throw new Error(`nothing registered on ${channel}`);
     return handler(event, ...args);
+  };
+
+  /** Every controller method that the UI can reach. */
+  const actions = [
+    match.current,
+    match.wrongVideo,
+    match.pinVideo,
+    match.unpinVideo,
+    match.retry,
+    match.setApiKey,
+    match.clearApiKey,
+    match.playerFailed,
+  ];
+  const expectNoAction = (): void => {
+    for (const action of actions) expect(action).not.toHaveBeenCalled();
+    expect(match.stop).not.toHaveBeenCalled();
   };
 
   it('answers the now-playing request with the state at the time of asking', () => {
@@ -116,13 +232,174 @@ describe('registerIpc', () => {
   });
 
   it('refuses every request from anything but the top-level UI frame', () => {
-    for (const channel of [IPC.getAppInfo, IPC.getWindowShown, IPC.getNowPlaying]) {
-      expect(() => call(channel, fromPlayerHost)).toThrow('untrusted sender');
-      expect(() => call(channel, fromElsewhere)).toThrow('untrusted sender');
-      expect(() => call(channel, { senderFrame: null, sender: { id: 7 } })).toThrow(
+    const requests: [string, ...unknown[]][] = [
+      [IPC.getAppInfo],
+      [IPC.getWindowShown],
+      [IPC.getNowPlaying],
+      [IPC.getMatch],
+      [IPC.pinVideo, TRACK, VIDEO],
+      [IPC.setApiKey, KEY],
+    ];
+    for (const [channel, ...args] of requests) {
+      expect(() => call(channel, fromPlayerHost, ...args)).toThrow('untrusted sender');
+      expect(() => call(channel, fromElsewhere, ...args)).toThrow('untrusted sender');
+      expect(() => call(channel, { senderFrame: null, sender: { id: 7 } }, ...args)).toThrow(
         'untrusted sender',
       );
     }
+    expectNoAction();
+  });
+
+  it('ignores every one-way message about the match from anything but the top-level UI frame', () => {
+    const messages: [string, ...unknown[]][] = [
+      [IPC.wrongVideo, TRACK, VIDEO],
+      [IPC.unpinVideo, TRACK],
+      [IPC.retryMatch, TRACK],
+      [IPC.clearApiKey],
+      [IPC.videoUnplayable, VIDEO, 150],
+    ];
+    for (const [channel, ...args] of messages) {
+      call(channel, fromPlayerHost, ...args);
+      call(channel, fromElsewhere, ...args);
+      call(channel, { senderFrame: null, sender: { id: 7 } }, ...args);
+    }
+    expectNoAction();
+  });
+
+  it('answers the match request with the state at the time of asking', () => {
+    expect(call(IPC.getMatch, fromUi)).toBe(INITIAL_MATCH_SNAPSHOT);
+    currentMatch = {
+      ...INITIAL_MATCH_SNAPSHOT,
+      match: { status: 'resolving', trackUri: TRACK, stage: 'search' },
+    };
+    expect(call(IPC.getMatch, fromUi)).toBe(currentMatch);
+  });
+
+  it('passes "wrong video" on only for a valid track and video', () => {
+    for (const uri of BAD_TRACK_URIS) call(IPC.wrongVideo, fromUi, uri, VIDEO);
+    for (const id of BAD_VIDEO_IDS) call(IPC.wrongVideo, fromUi, TRACK, id);
+    call(IPC.wrongVideo, fromUi);
+    expectNoAction();
+
+    call(IPC.wrongVideo, fromUi, TRACK, VIDEO, 'extra');
+    expect(match.wrongVideo).toHaveBeenCalledExactlyOnceWith(TRACK, VIDEO);
+  });
+
+  it('passes "unpin" and "try again" on only for a valid track', () => {
+    for (const uri of BAD_TRACK_URIS) {
+      call(IPC.unpinVideo, fromUi, uri);
+      call(IPC.retryMatch, fromUi, uri);
+    }
+    expectNoAction();
+
+    call(IPC.unpinVideo, fromUi, LOCAL);
+    call(IPC.retryMatch, fromUi, TRACK);
+    expect(match.unpinVideo).toHaveBeenCalledExactlyOnceWith(LOCAL);
+    expect(match.retry).toHaveBeenCalledExactlyOnceWith(TRACK);
+  });
+
+  it('pins through the controller and answers with its result', async () => {
+    match.pinVideo.mockResolvedValueOnce({ ok: false, reason: 'not-playable' });
+    const input = `https://youtu.be/${VIDEO}?si=x`;
+    await expect(call(IPC.pinVideo, fromUi, TRACK, input)).resolves.toEqual({
+      ok: false,
+      reason: 'not-playable',
+    });
+    expect(match.pinVideo).toHaveBeenCalledExactlyOnceWith(TRACK, input);
+  });
+
+  it('refuses blank or over-long pasted text without asking the controller', async () => {
+    for (const input of ['', '  ', 'x'.repeat(MAX_UI_TEXT_LENGTH + 1)]) {
+      await expect(call(IPC.pinVideo, fromUi, TRACK, input)).resolves.toEqual({
+        ok: false,
+        reason: 'not-a-video',
+      });
+    }
+    expectNoAction();
+  });
+
+  it('rejects a malformed pin request', () => {
+    for (const uri of BAD_TRACK_URIS) {
+      expect(() => call(IPC.pinVideo, fromUi, uri, VIDEO)).toThrow('invalid pin request');
+    }
+    for (const input of [undefined, null, 11, [VIDEO]]) {
+      expect(() => call(IPC.pinVideo, fromUi, TRACK, input)).toThrow('invalid pin request');
+    }
+    expectNoAction();
+  });
+
+  it("does not pass on the controller's own error, which could name the track", async () => {
+    match.pinVideo.mockRejectedValueOnce(new Error(`no luck with ${TRACK}`));
+    const answer = call(IPC.pinVideo, fromUi, TRACK, VIDEO) as Promise<PinResult>;
+    await expect(answer).rejects.toThrow('pinning the video failed');
+    await answer.catch((error: unknown) => {
+      expect(String(error)).not.toContain(TRACK);
+    });
+  });
+
+  it('hands a valid API key to the controller exactly as given, and answers with its result', () => {
+    match.setApiKey.mockReturnValueOnce({ ok: false, reason: 'encryption-unavailable' });
+    expect(call(IPC.setApiKey, fromUi, KEY)).toEqual({
+      ok: false,
+      reason: 'encryption-unavailable',
+    });
+    expect(match.setApiKey).toHaveBeenCalledExactlyOnceWith(KEY);
+  });
+
+  it('refuses a blank key as empty without handing it on', () => {
+    expect(call(IPC.setApiKey, fromUi, '   ')).toEqual({ ok: false, reason: 'empty' });
+    expectNoAction();
+  });
+
+  it('rejects a key that is not a string or is too long, without quoting it', () => {
+    const tooLong = `${KEY}${'x'.repeat(MAX_UI_TEXT_LENGTH)}`;
+    for (const key of [undefined, null, 42, [KEY], { key: KEY }, tooLong]) {
+      let thrown: unknown;
+      try {
+        call(IPC.setApiKey, fromUi, key);
+      } catch (error) {
+        thrown = error;
+      }
+      expect(String(thrown)).toContain('invalid API key request');
+      expect(String(thrown)).not.toContain(KEY);
+    }
+    expectNoAction();
+  });
+
+  it('never lets an error from storing the key quote it', () => {
+    match.setApiKey.mockImplementationOnce((key: string) => {
+      throw new Error(`could not encrypt ${key}`);
+    });
+    let thrown: unknown;
+    try {
+      call(IPC.setApiKey, fromUi, KEY);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(String(thrown)).toContain('storing the API key failed');
+    expect(String(thrown)).not.toContain(KEY);
+  });
+
+  it('clears the API key when the UI asks', () => {
+    call(IPC.clearApiKey, fromUi, 'ignored');
+    expect(match.clearApiKey).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  it('passes on a video the player cannot play, and only for errors that are the video’s', () => {
+    for (const id of BAD_VIDEO_IDS) call(IPC.videoUnplayable, fromUi, id, 150);
+    for (const code of [undefined, null, '150', 150.5, Number.NaN, 153, 0, -1]) {
+      call(IPC.videoUnplayable, fromUi, VIDEO, code);
+    }
+    expectNoAction();
+
+    for (const code of [2, 5, 100, 101, 150]) call(IPC.videoUnplayable, fromUi, VIDEO, code);
+    expect(match.playerFailed.mock.calls).toEqual([
+      [VIDEO, 2],
+      [VIDEO, 5],
+      [VIDEO, 100],
+      [VIDEO, 101],
+      [VIDEO, 150],
+    ]);
   });
 
   it('answers the window question for the window that asks', () => {

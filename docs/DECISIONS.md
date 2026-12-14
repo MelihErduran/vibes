@@ -333,3 +333,200 @@ Checked after the rename:
 - `npm run live` was not run again: Spotify was in use, and under `src/main/now-playing/` the rename changed six comment lines and no code. What the live check depends on was checked without touching Spotify: `VIBES_TRACE=2 npm run dev` prints the full trace, readings included.
 
 Revisit: not lightly once a build has left this machine. A new bundle ID is a new client to YouTube and a new app to macOS.
+
+## D-029 · 2026-12-13 · Melih's answers at the start of M2
+
+- M1 is approved. `m1-now-playing` was fast-forwarded into `main` (D-002), and M2 is built on `m2-resolver`.
+- Pushing. He asked for everything on GitHub (the private repository), so `main` is pushed when a milestone lands on it, and `m2-resolver` is pushed once M2 is committed. Merging a milestone still waits for his go-ahead.
+- The YouTube key is from his own Google Cloud project, the only one (YouTube's rule). It is restricted to the YouTube Data API v3 and has no application restriction, because none of the kinds on offer fits a desktop app. For development it lives in `.env.local` at the top of the repo as `VIBES_YOUTUBE_API_KEY`: ignored by git, readable by his account only, and never printed. Scripts load it themselves (`process.loadEnvFile`), so it does not appear on a command line.
+- Contact. MusicBrainz and Wikimedia ask every client for a contact in its User-Agent. He chose his GitHub profile: requests to the free services say `vibes/<version> (https://github.com/MelihErduran)` (`appUserAgent` in `src/shared/app-identity.ts`). It goes to those services and nowhere else; YouTube gets the Referer of D-028.
+- Test tracks. He supplies the ten fixture tracks by playing them while `npm run fixtures:capture` records what Spotify reports. They are committed as test data by his choice. Nothing else from his listening goes into the repo, a trace or a request made during development.
+
+## D-030 · 2026-12-13 · The YouTube Data API as documented today
+
+Read from the current documentation on 2026-12-13 (the reference has moved to `developers.google.com/youtube/data/reference/rest/v3/`, and the old pages redirect).
+
+- Quota. Since 1 June 2026 `search.list` has its own bucket: 100 calls a day, 1 per call. `videos.list`, `channels.list` and `playlistItems.list` cost 1 unit per call (per page) from a shared 10,000 a day. "Daily quotas reset at midnight Pacific Time." "All API requests, including invalid requests, incur a quota cost of at least one point." The brief had this right; anything that says a search costs 100 units describes the time before June 2026.
+- `videos.list` takes "up to 50 IDs per request" for 1 unit, whatever parts are asked for. "Invalid or inaccessible video IDs are omitted from items": a deleted or private video is simply missing from the answer.
+- `status.embeddable` is necessary, not sufficient: "Even if uploader settings allow embedding, videos can still be blocked from playback in embedded players due to platform policies or third-party claims". So player errors 101 and 150 still mean "step to the next candidate" at run time (D-019).
+- A search result's snippet has the title, channel, publish date and live status, and nothing about duration, embedding or views. Those come from `videos.list`.
+- Durations are ISO 8601 and "might differ slightly (for example, by 1 second) from the actual playback duration". Live broadcasts report `P0D`; upcoming premieres leave the duration out.
+- `snippet.channelId` "can change over time, such as when a video is reassigned to a different channel (for example, a topic channel or artist channel)", so a cached channel is refreshed with everything else.
+- The key travels in the `X-Goog-Api-Key` header, which keeps it out of URLs and logs. Google documents the header for all its APIs; one real `videos.list` call confirmed it for this one.
+- Errors, by what the client should do:
+  - Stop spending from that bucket until the next Pacific midnight: 403 `quotaExceeded` or `dailyLimitExceeded`.
+  - The user has to fix the key or the project: 400 `keyInvalid`, `keyExpired`, `API_KEY_INVALID`; 403 `accessNotConfigured` (`SERVICE_DISABLED`), any `API_KEY_*_BLOCKED`, and `forbidden` on a plain read.
+  - Try again later: `rateLimitExceeded`, `userRateLimitExceeded`, 429, 5xx, and network failures.
+  - Our own bug, not to be retried: other 400s. An `invalidRegionCode` is retried once without the region.
+- A known official channel's uploads can be listed without a search: `channels.list` for `contentDetails.relatedPlaylists.uploads`, then `playlistItems.list`, 50 videos per unit. Not built in M2; it is the obvious next step if 100 searches a day turns out to be too few.
+
+Not verifiable from the documentation: that category 10 is Music, whether search titles are HTML-escaped (they are decoded defensively), the per-minute limits, and the exact body of a quota error. The adapters treat all of these as unknown.
+
+## D-031 · 2026-12-13 · What YouTube's policies say about scoring, and other duties of an API client (open)
+
+Using the Data API makes vibes an "API Client" under YouTube's Developer Policies, which D-017 did not have to consider while the app only embedded a player. Read on 2026-12-13, with the wording checked on the pages themselves. The first point is for Melih to weigh, like the two in D-017; it does not block a personal build.
+
+1. Scoring and classifying videos is in tension with the letter of the policies.
+   - III.E.4.h: API clients must not "access or use API Data to create new or derived data or metrics". The example given forbids "a score that factors in likes, total views, or any other API Data". The sentence is not limited to what is shown to users, though every example is about display.
+   - The compliance guide, under "Only offer metrics that are available via YouTube's API services", lists among the things not to do: "Infer or estimate the content category/type of a video or channel; you may only use the content type returned by the YouTube API" and "Merge or combine YouTube API data with any other data".
+   - The brief's resolver does all three: it scores candidates, sorts them into music video, lyric video, live and so on, and combines YouTube's data with MusicBrainz's. The policy's context is analytics products that publish metrics, and nothing in it speaks of an app that privately picks which video to play; but nothing exempts that either.
+   - What M2 does about it: the score and the kind are never offered as facts about a video. They exist to choose one, are shown only in the debug panel, and are not exported. The view count earns no points; it only orders candidates that are otherwise equal, which is the one use the guide names as acceptable ("Top viewed videos/channels sorted by views").
+   - Before the project is public, or asks for more quota (which brings an audit), this needs an answer from YouTube, together with the muted-video question in D-017.
+2. Duties that apply now and are met in M2:
+   - Storage (III.E.4.d): data fetched with an API key may be kept "not longer than 30 calendar days", after which the client "must either delete or refresh the stored data". The store refreshes with `videos.list` and deletes what cannot be refreshed. For the same reason recorded API responses for the fixture tracks are not committed: they live in `src/main/resolver/fixtures/recordings/`, ignored by git.
+   - Made for kids (III.E.4.j): "API Clients must look up the Made For Kids status of each YouTube video that it embeds" and turn off tracking for those. The status is read with the other facts. vibes has no tracking of its own to turn off.
+   - One project (III.D.1.c), and no credentials in an open-source project (III.D.1.d): both already the rule here.
+3. Duties with no exemption for a personal tool, not yet met, and cheap: a link to YouTube's Terms of Service, a privacy policy the user accepts (III.A.1, III.A.2), and making clear that YouTube is the source of what is shown (III.F.2). They belong with onboarding and settings in M5 and must be in place before M9.
+4. Worth knowing: III.I.21 forbids placing the player "in a nested or hierarchical iframe lineage to circumvent YouTube policies or otherwise obfuscate the source of use". The two-page design (D-005) nests the player for security, and the Referer (D-008) says who is embedding, which is the opposite of obscuring it. III.B.1 wants installed apps to be "capable of being remotely updated", a point for M9.
+
+Revisit when YouTube answers, when the policies change (they last did on 1 June 2026), and before M9 in any case.
+
+## D-032 · 2026-12-13 · The free sources: good for the artist's channel, rarely for the video
+
+Measured with `spikes/sources/probe.mjs` on 27 well-known public tracks, 16 Turkish and 11 international (420 requests; the probe set was chosen for the spike and has nothing to do with Melih's listening).
+
+|                                                                | Turkish                  | International                       |
+| -------------------------------------------------------------- | ------------------------ | ----------------------------------- |
+| Artist's official channel id found (MusicBrainz or Wikidata)   | 13 of 13 artists         | 11 of 11                            |
+| A live link to an official-looking video, from any free source | 5 of 16 tracks           | 6 of 11                             |
+| TheAudioDB had a video link                                    | 2 of 16 (one artist)     | 7 of 11, two of them fan re-uploads |
+| MusicBrainz had a video recording with a YouTube link          | 1 of 16, and it was dead | 4 of 11                             |
+
+So the brief's item 2 holds in a weaker form. The free sources will not often save a search for this library, but they nearly always say which channel is the artist's, and that is the strongest signal the scorer has.
+
+What follows for the resolver:
+
+- A link from a free source is a candidate like any other: it goes through `videos.list` and the scorer. TheAudioDB links pointed at re-uploads twice, and for live and remix titles its search returns the studio track, so its link is not used for those.
+- A matching channel id is strong evidence. A missing one is not evidence against a video: official videos often sit on a label's, a manager's or a VEVO channel that neither source lists.
+- The artist's channels are cached per artist for 30 days, and "looked up, found nothing" for 7. A failed request is never cached as "nothing".
+- MusicBrainz is the slow part. It allows one request a second, and during the whole spike about half of all attempts were answered 503 (`retry-after: 1`, marked as global load, not as a limit on this client); every request got through within four attempts. A track by an artist not seen before took 17 to 35 s, one by a known artist about 7 s. So the free sources get a few seconds' head start and the search does not wait for them beyond that; the channel lookup finishes in the background and the track is scored again when it arrives. When the day's searches are used up, the free sources are all there is, and they get the time they need.
+
+How each source is asked:
+
+- TheAudioDB: `https://www.theaudiodb.com/api/v1/json/123/searchtrack.php?s=<artist>&t=<title>`, with the title as Spotify gives it and once more with decorations stripped. The free key is the public `123` (30 requests a minute, one result per call). `strMusicVid` holds the link or null; "nothing found" is `{"track":null}`. Every number is a string. The per-artist video list returns one video on the free key and is not worth asking. Version 2 of the API is for paying users.
+- MusicBrainz (`https://musicbrainz.org/ws/2/`, `fmt=json`): a recording search, `recording:"<title>" AND artist:"<artist>"`, gives the artist's id from the credit; `artist/<id>?inc=url-rels` gives the official channel (relationship `youtube`, skipping ended ones), the `youtube music` relationship (an auto-generated Topic channel, which marks art tracks) and the Wikidata id; `recording/<id>?inc=url-rels+recording-rels` gives `free streaming` links, where `www.youtube.com` links are candidates and `music.youtube.com` links are art tracks. Its search folds Turkish letters by itself.
+- Wikidata: `https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=<QID>&property=P2397&format=json`, about 1 KB. Deprecated values, values with an end date, and values named "... - Topic" are dropped.
+
+What the sources ask of the app:
+
+- MusicBrainz: at most one request a second, a User-Agent with a contact (D-029), free for non-commercial use. The relationship data is CC0.
+- Wikidata: a User-Agent with a contact (otherwise 10 requests a minute, or a 403), requests one after another, CC0.
+- TheAudioDB: "must mention us as the source of the data" when it is shown, and "You cannot publish apps to an appstore unless you are a paid subscriber", which is a point for M9.
+
+Hosts the main process may call for this, and nothing else (the list is in `src/main/resolver/sources/http.ts`; the UI's CSP is unchanged, because the UI makes none of these requests): `www.googleapis.com`, `www.theaudiodb.com`, `musicbrainz.org`, `www.wikidata.org`.
+
+Revisit the head start and the order of asking once real use shows how often a free link saves a search.
+
+## D-033 · 2026-12-14 · The store: a cache that may be lost, and three things that may not
+
+Built on 2026-12-13, in `src/main/store/`. The resolver sees only the `Store` interface (`store.ts`); SQLite is behind it.
+
+- Shape. Synchronous, and it reads no clock: every time is an argument. A read never throws because of what is stored: a row that does not decode into its contract type is skipped and reported by table and field name, never by value. A write checks its input first and writes several rows in one transaction.
+- Schema (`schema.ts`). Numbered forward-only migrations with `PRAGMA user_version`; `STRICT` tables; times as integer milliseconds. Enum values are not constrained in SQL, because every row is decoded on the way out anyway and a `CHECK` would need a table rebuild for each new value.
+- Opening (`database.ts`). WAL, `synchronous = NORMAL`, foreign keys on, a 1 s busy timeout (better-sqlite3 waits on the main thread, so a stuck lock should be an error, not a hang).
+- What is the user's and what is a cache. Candidates, video facts, artists and quota counts fill again as songs play. Pins, "wrong video" rejections and settings do not. So:
+  - a damaged file is moved aside (`vibes.sqlite3.corrupt-1`), never deleted, a new one is started, and whatever pins, rejections and settings can still be read are copied over (`salvage.ts`);
+  - a file from a newer version of vibes is refused untouched and the session runs on a memory store (`app-store.ts`), so going back to that version loses nothing;
+  - the 30-day deletes take what came from YouTube or was worked out from it (facts, and the candidates scored with them) and leave ids, pins, rejections, negative entries and player failures.
+- The API key is not in the database. It is `safeStorage` ciphertext in its own file, `youtube-api-key.bin`, mode 0600, with no plaintext fallback (`api-key.ts`). Reasons: the database may be reset or moved aside and the key should survive that; SQLite keeps deleted values in free pages and the WAL, whereas clearing the key removes the one file that held it.
+- The queue for tomorrow's quota holds at most 500 tracks: five days of searching. A track that would wait longer is better found by playing it again.
+- Packaging. better-sqlite3's prebuilt binary uses N-API, so the same file loads in Node and in Electron with no rebuild (`npmRebuild: false`). It is unpacked from the asar (`asarUnpack`), and the other platforms' binaries and the C sources are left out of the app. The smoke check proves it in each build: it writes a setting, reads it back through a second, read-only connection, and reports which binary was loaded (`probe.ts`).
+
+## D-034 · 2026-12-14 · The scoring core: a sum of stated reasons, and rejections apart from it
+
+Built on 2026-12-13, in `src/main/resolver/core/`. Pure: no I/O, no clock.
+
+- A candidate's score is exactly the sum of its reasons' points, and every reason, weight and why is in one table (`reasons.ts`). A rejection is not a weight: a rejected candidate is never shown, whatever it scores, and the rejection is listed with the reasons so the list explains the outcome completely.
+- Nothing below 60 is shown (`ACCEPT_SCORE`). The table in `reasons.ts` shows what that lets through and what it stops: an official video on a channel a free source names scores 110 to 125; "Official Video" on a channel nothing places, 65 to 80; a lyric video on such a channel, 0 to 50; another artist's song with the same title, 20 to 35. So a lyric video needs a channel or a curated source behind it, and a music video must at least say it is official.
+- Whose channel it is matters most (`channel.ts`): a channel id a free source names (40) over the artist's VEVO channel (35) over a channel named after the artist (25) over a known label (15). An id cannot be copied; a name can.
+- Two sources change the rules (`score.ts`). A pasted link is the user's choice: what the video is (a cover, another song) is noted but rules nothing out, while what YouTube says about playback still does. A curated link (MusicBrainz, TheAudioDB) is an editor's choice: a title that does not name the song is doubted, not ruled out.
+- Views earn no points (D-031). They only order candidates that are otherwise equal (`rank.ts`), which is the one use YouTube's guide names as acceptable.
+- Text is compared in a comparison form and searched as Spotify spells it (`text.ts`): marks are stripped before the case is folded, `ı` and `İ` map to `i`, and casing is never locale-dependent (`'İ'.toLowerCase()` leaves a combining dot; `toLocaleLowerCase('tr')` would turn every English `I` into `ı`).
+- A Spotify title is taken apart into the song's title, the credits and the version (`track.ts`): live, remix, acoustic, instrumental, or altered (sped up, slowed). The version decides which video is right: a remix of a track that is not one is rejected; the studio video for a live track is a weak second.
+- Length (`duration.ts`): Spotify's duration is short by the crossfade time, up to 12 s (D-011), and YouTube's may be a second off. A music video may run two minutes (or half the song) longer for intros and outros; a lyric video or visualizer should be the song to within a few seconds; under half the song, or over 2.5 times it plus a minute, is not this song's video.
+- Beyond the brief's reject list: an upload titled "Official Audio" is rejected like an art track, even on the artist's own channel, for the brief's own reason (a still image is no better than the album art the app shows). Melih can reverse this by removing `audio-only` from the cues.
+- At most two searches per track (`queries.ts`): the artists and title as Spotify spells them, and, only if that finds nothing acceptable, the primary artist with the short title and "official video" (or the version words). No `-cover` style exclusions: the scorer rules those out, and a minus would also exclude a song with that word in its title.
+- The quota guard holds back 5 of the 100 searches and 200 of the 10,000 units (`quota.ts`), because our count can fall short of Google's (a lost answer, a crash between sending and recording, a clock a minute off at midnight).
+- The best five acceptable candidates are kept per track, so "wrong video" has somewhere to go.
+
+## D-035 · 2026-12-14 · The source adapters, and what D-030 and D-032 had wrong
+
+`src/main/resolver/sources/`. One HTTP client for all of them (`http.ts`), given its `fetch`, clock and sleep, so tests and the fixture replay can substitute them.
+
+- The main process makes these requests with Node's own `fetch`, not through the browser session: no cookies, no page context, and the pages' CSP is not involved (the UI's `connect-src` stays `'none'`). What holds them to four hosts is `http.ts` itself: HTTPS only, the allowlist of D-032, no port, no credentials, and no `key=` in a URL. Redirects are not followed, except on the same host for the free sources: a merged MusicBrainz id answers 301 to the id it became (seen in the spike and again today).
+- Pacing per host, one request at a time, counted from when the previous request finished: MusicBrainz 1 per 1.1 s; TheAudioDB 30 per 66 s; Wikidata and YouTube one at a time. The free hosts retry 503 and 429 up to five times after `Retry-After` plus 1, 2, 4, 8, 8 s. A request that would wait more than 30 s for its host is answered `busy` without being sent. YouTube is never retried here: every request costs quota, so the service decides.
+- `search.list`: `part=snippet` (what the reference says to send) with `fields=items/id/videoId`, `type=video`, `videoEmbeddable=true`, 25 results, `safeSearch=none`.
+  - 25, because a search costs the same whatever it returns, and in a live check a well-known Turkish song's official video came 7th and its lyric video 14th. Not 50, so that a search's ids and the free candidates fit in one `videos.list` call.
+  - `safeSearch=none`, because the default filter can hide explicit videos that are not age-restricted. Age-restricted ones are rejected later from `contentRating.ytRating`.
+- `videos.list`: one call for up to 50 ids, `fields` trimmed to what `VideoFacts` holds. Of a description only the first 1,500 and last 1,000 characters are kept: the scorer's cues are at both ends ("Provided to YouTube by" opens an art track's description, "Auto-generated by YouTube." closes it), and what nothing reads is better not stored.
+- A malformed item is dropped and the rest are used; if every item is malformed the answer is `unexpected`. A video dropped this way is in neither `facts` nor `missing`, so it is never forgotten by mistake.
+- Checked against the live API today, within a budget of 2 searches and 3 `videos.list` calls: an invalid key answers 400 with `errors[].reason: "badRequest"` and `API_KEY_INVALID` only in `details[]` (**D-030 did not say where**: a classifier reading only `errors[].reason` would call a refused key unexpected, so both are read); region `ZZ` answers 400 `invalidRegionCode`; a made-up id is simply absent; `viewCount` is a string. Not yet checked live: `part=snippet` together with `fields` (`part=id` was what the check used); the first fixture recording will show it.
+- One real free lookup went through the adapters end to end (a public probe track): 8 requests, 3 MusicBrainz 503s retried, about 11 s; the video came from the recording's link and the channel from MusicBrainz and Wikidata.
+- **Corrections to D-032.**
+  - Audio recordings carry YouTube links too (4 probe tracks, 3 of them Turkish), so the audio recording is always looked up, then the video recording it links to.
+  - The probe found most video recordings with a per-artist search (`arid:<id> AND video:true`) that D-032's "how each source is asked" left out. The adapter follows D-032 as written and will miss some of those; the plain search contained the probe's video recording in about 5 of 9 cases. Adding that search is a follow-up: it would save a YouTube search now and then, and it does not change which video is picked when the search runs.
+  - "Found nothing" for the 7-day cache means "no channel": a record with ids and no channel is kept 7 days, one with a channel 30. An artist MusicBrainz does not know is not cached at all, and a lookup that failed is never cached.
+- Official channels come only from MusicBrainz `youtube` relationships and Wikidata P2397 values that are channel ids (`UC…`). Handles and usernames are ignored: turning them into ids would need `channels.list`. "… - Topic" channels are never official.
+
+## D-036 · 2026-12-14 · The resolver service: what happens when, and what it costs
+
+`src/main/resolver/service.ts` and the modules next to it. It is told which track is playing (`setTrack`, from the song clock's `track` event) and keeps the `MatchSnapshot` the UI is sent. Everything it is given comes in through `ResolverServiceOptions` (`controller.ts`): the store, the key store, the two sources, the clock and the timers, so it is tested with fakes and a manual clock.
+
+- A new track goes through, in order: its pin; its stored candidates (synchronously, with no network: the brief wants a cached video on screen within about 1.5 s); a stored "no video" verdict that is still believed; otherwise a resolution.
+- A resolution waits 1.5 s first, so skipping through tracks costs nothing, not even a MusicBrainz request. Then the free sources get a 3 s head start (TheAudioDB and a cached artist answer in 1 to 2 s; a new artist on MusicBrainz takes 17 to 35 s and is not waited for, D-032).
+- A free link is taken without a search only when it is clearly right: checked with `videos.list`, acceptable, a music video, on the artist's own channel, and with no reason against it. Otherwise the first query is sent, and the second only if the first left nothing that can be shown.
+- When the free sources say more after the verdict (the artist's channel usually does), the track is scored again and the pick may change. It does not change under a user who has acted on the track in this play (a pin, a "wrong video").
+- A track change aborts what is in flight, except the free lookup of a track that already has a verdict: it finishes in the background and is scored into what is stored, silently. Without that, a skip before MusicBrainz answers would lose the artist's channel for good, because the next play is served from the cache. At most three such lookups run; the oldest is dropped first.
+- Quota (`youtube-gate.ts`). Every YouTube request goes through one gate: it checks the guard, records the cost before sending (YouTube counts failed requests too), raises the stored count to the limit when YouTube itself says the quota is used up, stops using a refused key, and drops a refused region for the session. While YouTube's last answer was "offline", a search is preceded by a one-unit `videos.list` probe: an hour's outage with its retries would otherwise use most of the day's searches.
+- No searches left: the free sources get up to 60 s; if they find nothing the track is queued and the reason is `quota`. No key, or a refused one: the same, with reason `no-api-key`; the snapshot's `apiKey` says which. A curated link that cannot be checked (no key) is shown unverified, with confidence capped at 0.4, and is checked as soon as there is a key.
+- How long a "no video" verdict is believed: nothing found or none left, 7 days; quota, until midnight Pacific; no key, until there is one; offline or failed, 5 minutes. Offline and failed are retried by themselves at 30 s, 2 min and 5 min while the same track plays.
+- "Wrong video" rejects the video and steps to the next candidate; on a pinned video it also removes the pin. When nothing is left it looks further if it can (a search that was skipped, or the second query): how many queries a track has had is stored, so none is sent twice.
+- A pasted link is checked with `videos.list` when there is a key (`not-found`, `not-playable`) and pinned on trust when there is none. A pin clears an earlier rejection of that video for the track.
+- What is stored per track besides the candidates: the official channels it was scored with (what MusicBrainz and Wikidata said, not YouTube API data, so the 30-day deletes leave them) and the number of queries sent. A re-score with refreshed facts keeps both.
+- Housekeeping. The 30-day rule: 5 minutes after start and every 6 hours, data past 30 days is deleted first, then facts older than 21 days are refreshed in batches of 50 (at most 10 calls a run, keeping 500 units back), videos YouTube no longer returns are forgotten, and the tracks they belonged to are scored again. The queue: 2 minutes after start and 5 minutes after each midnight Pacific, one queued track every 30 s, keeping 50 searches back for what is being listened to, giving way to the track that is playing.
+- The key is decrypted once, when first needed, and kept in memory in the service only. No track name, artist, URI, title, video id or key reaches a trace line: `VIBES_TRACE` prints a `resolver` line per step with counts, times and codes, and the track as its per-run number.
+- Wiring (`src/main/index.ts`). In a smoke run nothing is asked: one known video is shown (`fixed.ts`). With `VIBES_RESOLVER=off`, which the live check sets, Spotify is read and no video is looked for: the live check plays whatever is in Melih's Spotify, and that goes into no request made during development (D-029). Losing Spotify (`lost`) counts as "no track": a song nobody can follow gets no video. In an unpackaged build only, a key in `VIBES_YOUTUBE_API_KEY` (from `.env.local`) is used while none is stored (`dev-api-key.ts`).
+
+## D-037 · 2026-12-14 · The match in the window: a `stop` command, a controls row, and wording that is Melih's to change
+
+- The video shown is the match's and nothing else: the hand-picked video box of M1 is gone, and paste-to-pin replaces it.
+- When a song has no video, nothing may keep playing. The player host has a new command, `stop` (the documented `stopVideo()`), and the stage hides the player and shows a message in its place; the two are never on screen together, so nothing is drawn over a player. A video is loaded only while the player is on screen, as before. What the player is told and when is a pure function (`src/renderer/src/player/stage-plan.ts`).
+- The host now also honours a `pause` that arrives before YouTube's player is ready (the window went off screen during the first load): the video is cued, not played.
+- Player errors that are the video's fault (`isVideoUnplayable`: 2, 5, 100, 101, 150) are reported to the resolver once per video, and it steps to the next candidate (D-019). Error 153 is ours (the Referer) and never is.
+- Everything from the main process is checked in the preload before the page sees it (`parseMatchSnapshot` and friends in `src/shared/match.ts`), and everything from the page is checked in the main process before the resolver sees it (`src/main/ipc.ts`): the sender, the track URI's shape, video ids, and pasted text and keys of at most 2,048 characters, refused rather than cut. Errors are fixed strings, because Electron logs what a handler throws.
+- The API key field is a password field that never enters the page's state: it is read once on Return and emptied at once. The page can never read the key back; the snapshot says only `missing`, `present` or `rejected`.
+- Choices that are Melih's to change (kept neutral, D-025):
+  - the controls live in a row of their own between the strip and the debug panel: "Wrong video", "Unpin", "Try again", the pin field and the API key, in the debug panel's type and colours;
+  - that row costs 23 px, so at the smallest window (520x380) the player is exactly YouTube's minimum, 356x200;
+  - every message and label, in `src/renderer/src/match/match-text.ts`;
+  - the debug panel's `match`, `reasons`, `quota` and `queued` fields (`match-readout.ts`).
+
+## D-038 · 2026-12-14 · Fixtures: recorded once from the real services, replayed offline
+
+The brief asks for Vitest fixtures from about ten of Melih's tracks and a right top pick on at least nine. The ten are in `src/main/resolver/fixtures/tracks.json` (captured from his Spotify on 2026-12-13 with `npm run fixtures:capture`; committed by his choice, D-029).
+
+- Two tools (`src/main/resolver/fixtures/`, `scripts/fixtures-record.mjs`, `scripts/fixtures-report.mjs`):
+  - `npm run fixtures:record` resolves each fixture for real, through the app's own sources and resolver service, in real time, and saves what the services answered as `recordings/<id>.json`. It then asks for what the resolution did not need (the second query, details of every video found), so a tuned scorer's path can be replayed too. `--dry-run` shows the plan and the worst case.
+  - `npm run fixtures:report` and `replay.test.ts` replay a recording offline through the same code, on a virtual clock that starts at the recording's time, and show the pick with its reasons (`--all`: every candidate scored).
+- Recordings are YouTube API data: ignored by git, never committed, and deleted once 30 days old by both tools (D-031). So a fresh clone has none, and `npm test` skips the replays there rather than failing. Recording again costs at most 19 searches.
+- A recording stores answers by meaning, not by URL: a search by its query and region, `videos.list` items by video id, a free source's answer by URL. A replay does not ask exactly what the recording run asked (everything answers at once, so calls are grouped differently, and a tuned scorer may need the other query), and it still finds its answers. A request the recording cannot answer is listed as a miss and fails the test, never silently answered.
+- A fresh in-memory store per track, so the second track by an artist does not skip the artist lookup and every recording replays on its own. The sources are shared across the run, so the pacing per host holds.
+- "Settled" is: a verdict, the free lookup finished, no request in flight, and nothing for 2 s. The service has no such signal of its own; the runner infers it (`runner.ts`).
+- Spending is capped before it happens: the plan's worst case must fit `--budget`, every YouTube request is counted before it is sent, and any YouTube failure ends the run (failures cost quota too). The key is read from `.env.local` by the script, goes into a header only, and a recording in which it appeared would be refused. The recorder's use is not in the app's own quota count (it uses a throwaway store).
+- The scripts run the app's TypeScript directly, compiled on load by the repo's own `typescript` (`scripts/typescript-hooks.mjs`): Node 26 has no `--experimental-transform-types`, and its type stripping cannot handle a parameter property. No dependency was added.
+- The 9-of-10 gate is one summary test, not one per fixture (a per-fixture failure would make the one allowed miss impossible), and it applies only once every fixture is labelled and replayed. Until Melih has confirmed the labels (`expect`, `kinds`) it only reports.
+
+**The first recording**, 2026-12-14, region `US` (what `app.getLocaleCountryCode()` gives on this Mac): 19 searches, 19 units, 74 requests to the free sources, about two and a half minutes. With the two searches of D-035, 21 of the day's 100 were used.
+
+- `part=snippet` with `fields=items/id/videoId` works (the item D-035 left open).
+- **The free sources gave no video link for any of the ten.** Every candidate came from the search. MusicBrainz and Wikidata named an official channel for two of the seven artists (three tracks). For a library of small artists, then, the free sources decide which channel is official and do not save searches; the budget is one or two searches for each new track. This is the measurement to hold Melih's Genius idea against (`docs/NEXT.md`).
+- Nine tracks got a video, each from the artist's own channel or VEVO channel except one on the producer's channel, which passed at exactly 60. One got "no video": its only official upload is titled "Official Audio", which D-034 rejects. Whether that is the right answer is Melih's call.
+- One real miss, fixed in the scorer's text module (`core/text.ts`): Spotify spells a title `FR££DOM`, YouTube `FREEDOM`, and the official video was rejected as another song. A money sign inside a word now stands for "some letter", like a censoring asterisk; `$` stays an `s`. Which letter is not guessed (`£` is an `E` here and an `L` elsewhere).
+- Seen and left alone: a "slowed + reverb" fan edit is kept as the fourth candidate for a track whose own version is "sped up" (both count as altered). It is only reachable through "wrong video".
+
+**Also from today's verification.**
+
+- Migration 1 was edited in place when the two `tracks` columns of D-036 were added, because no build with a store had been committed. The one database with the earlier shape (the smoke run's, in the temp folder) made the packaged smoke check fail with "the store is in memory": the app could not prepare its statements and fell back, as designed. That file was removed. **From the M2 commit on, the schema changes only by adding a migration.**
+- `npm run smoke -- packaged` does not build: it runs whatever is in `release/`. Twice today it "passed" against yesterday's app. Run `npm run package` first and look at the result's screenshot.
+- The smoke check has a new step: the run's match is switched to "no video" and back. In a real window the player stops (22 ms in dev), its box leaves the layout, the message takes its place, and the video plays again afterwards. That is the first time the `stop` command and the hidden player ran outside unit tests.
+- `npm run live` passed with the resolver wired in (and off, D-036). Spotify was put back; the volume read 27 for 28, the AppleScript quirk in D-027.

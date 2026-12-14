@@ -1,16 +1,30 @@
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { app, BrowserWindow, session } from 'electron';
-import { APP_NAME, APP_UI_ORIGIN, originOf } from '@shared/app-identity';
+import { app, BrowserWindow, safeStorage, session } from 'electron';
+import { APP_NAME, APP_UI_ORIGIN, appUserAgent, originOf } from '@shared/app-identity';
 import { IPC } from '@shared/ipc';
-import { INITIAL_SNAPSHOT } from '@shared/now-playing';
+import { INITIAL_SNAPSHOT, type TrackInfo } from '@shared/now-playing';
 import { registerAppScheme, serveAppProtocol } from './app-protocol';
+import { readDevApiKey } from './dev-api-key';
 import { registerIpc } from './ipc';
 import { startNowPlaying, type NowPlaying } from './now-playing/start';
+import type { MatchController, ResolverService } from './resolver/controller';
+import {
+  createFixedMatchController,
+  createIdleResolver,
+  isResolverOff,
+  SMOKE_VIDEO_ID,
+} from './resolver/fixed';
+import { createResolverService } from './resolver/service';
+import { createSources, timerSleep } from './resolver/sources';
+import type { TrackQuery } from './resolver/types';
+import { createApiKeyStore } from './store/api-key';
 import { denyAllPermissions, hardenApp } from './security/guards';
 import { uiCsp } from './security/csp';
 import { installYoutubeReferer } from './security/youtube-referer';
 import { createSmoke, smokeOutputPath } from './smoke';
+import { describeOpening, openAppStore, type AppStore } from './store/app-store';
+import { probeStore } from './store/probe';
 import { tracerFromEnvironment } from './trace';
 import { createMainWindow } from './window';
 import { watchWindowShown, type WindowShownWatcher } from './window-shown';
@@ -29,6 +43,12 @@ const tracer = tracerFromEnvironment();
 /** What Spotify is playing; null until the app is ready, in a smoke run, and off macOS. */
 let nowPlaying: NowPlaying | null = null;
 
+/** What vibes remembers between runs (src/main/store/); null until the app is ready. */
+let appStore: AppStore | null = null;
+
+/** Which video goes with the song (src/main/resolver/); null until the app is ready. */
+let match: MatchController | null = null;
+
 // In `npm run dev` electron-vite serves the UI from its dev server and tells us where.
 const devServerUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
 const devServerOrigin =
@@ -38,6 +58,64 @@ const uiUrl = devServerUrl ?? `${APP_UI_ORIGIN}/index.html`;
 
 /** Per window (by web contents id): is it shown and not minimized? The UI plays only if so. */
 const shownWatchers = new Map<number, WindowShownWatcher>();
+
+/** Sends a pushed state (a match snapshot) to every open window. */
+function sendToAllWindows(channel: string, value: unknown): void {
+  for (const window of BrowserWindow.getAllWindows()) {
+    const { webContents } = window;
+    if (!webContents.isDestroyed()) webContents.send(channel, value);
+  }
+}
+
+/** What the resolver is told about a track: what Spotify reported, without the artwork. */
+function trackQueryOf(track: TrackInfo): TrackQuery {
+  const { uri, kind, name, artist, album, albumArtist, durationSeconds } = track;
+  return { uri, kind, name, artist, album, albumArtist, durationSeconds };
+}
+
+/**
+ * The resolver over the real sources. Its requests go out with Node's own `fetch`, not through
+ * the browser session: they are the main process's, carry no cookies, and are held to four
+ * hosts by src/main/resolver/sources/http.ts rather than by the pages' CSP.
+ */
+function startResolver(store: AppStore['store']): ResolverService {
+  const { youtube, free } = createSources({
+    fetch: globalThis.fetch,
+    now: Date.now,
+    sleep: timerSleep,
+    artists: store,
+    userAgent: appUserAgent(app.getVersion()),
+  });
+  const region = app.getLocaleCountryCode();
+  return createResolverService({
+    store,
+    apiKeys: createApiKeyStore({ userDataDir: app.getPath('userData'), safeStorage }),
+    fallbackApiKey: readDevApiKey({
+      packaged: app.isPackaged,
+      appPath: app.getAppPath(),
+      env: process.env,
+      loadEnvFile: (path) => {
+        process.loadEnvFile(path);
+      },
+    }),
+    youtube,
+    free,
+    regionCode: region === '' ? null : region,
+    now: Date.now,
+    timers: {
+      set: (run, delayMs) => setTimeout(run, delayMs),
+      clear: (handle) => {
+        clearTimeout(handle as NodeJS.Timeout);
+      },
+    },
+    onSnapshot: (snapshot) => {
+      sendToAllWindows(IPC.match, snapshot);
+    },
+    trace: (event) => {
+      tracer.resolver(event);
+    },
+  });
+}
 
 function openMainWindow(): BrowserWindow {
   const window = createMainWindow({
@@ -103,16 +181,42 @@ if (!app.requestSingleInstanceLock()) {
       );
     }
 
+    // If the file cannot be used, this session runs on a memory store and the file is left
+    // as it was (src/main/store/app-store.ts).
+    appStore = openAppStore(app.getPath('userData'));
+    const storeNote = describeOpening(appStore);
+    if (storeNote !== null) console.warn(storeNote);
+    smoke?.onStore(probeStore(appStore, `${String(process.pid)}-${String(Date.now())}`));
+
     // The smoke check is about the player, not Spotify, and it runs an ad-hoc signed build that
     // macOS would ask the "control Spotify" question for after every rebuild (D-013). So a
-    // smoke run reads nothing from Spotify and its UI stays at "starting".
-    if (smoke === undefined) nowPlaying = startNowPlaying(tracer);
+    // smoke run reads nothing from Spotify and its UI stays at "starting"; it asks no outside
+    // service for a video either, and plays one known video instead. With VIBES_RESOLVER=off
+    // (the live check) Spotify is read and no video is looked for.
+    if (smoke === undefined) {
+      const resolver = isResolverOff(process.env)
+        ? createIdleResolver()
+        : startResolver(appStore.store);
+      match = resolver;
+      nowPlaying = startNowPlaying(tracer, {
+        onTrack: (track) => {
+          resolver.setTrack(track === null ? null : trackQueryOf(track));
+        },
+      });
+    } else {
+      const fixed = createFixedMatchController(SMOKE_VIDEO_ID, (snapshot) => {
+        sendToAllWindows(IPC.match, snapshot);
+      });
+      smoke.onMatch(fixed);
+      match = fixed;
+    }
 
     registerIpc({
       uiOrigin,
       onPlayerReport: (report) => smoke?.onPlayerReport(report),
       isWindowShown: (webContentsId) => shownWatchers.get(webContentsId)?.current() ?? false,
       getNowPlaying: () => nowPlaying?.current() ?? INITIAL_SNAPSHOT,
+      match,
     });
     openMainWindow();
 
@@ -127,6 +231,10 @@ if (!app.requestSingleInstanceLock()) {
     tracer.app('quit', { packaged: app.isPackaged, pid: process.pid });
     nowPlaying?.stop();
     nowPlaying = null;
+    match?.stop();
+    match = null;
+    appStore?.store.close();
+    appStore = null;
   });
 
   // macOS convention: closing the window does not quit the app.
