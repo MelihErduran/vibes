@@ -21,24 +21,24 @@ describe('isTrustedSender', () => {
   const top = (url: string) => ({ url, parent: null });
 
   it('accepts the top-level UI frame', () => {
-    expect(isTrustedSender(top('klip://app/index.html'), 'klip://app')).toBe(true);
+    expect(isTrustedSender(top('vibes://app/index.html'), 'vibes://app')).toBe(true);
     expect(isTrustedSender(top('http://localhost:5173/'), 'http://localhost:5173')).toBe(true);
   });
 
   it('rejects other origins', () => {
-    expect(isTrustedSender(top('klip://player/'), 'klip://app')).toBe(false);
-    expect(isTrustedSender(top('https://www.youtube.com/embed/x'), 'klip://app')).toBe(false);
-    expect(isTrustedSender(top('http://localhost:5173/'), 'klip://app')).toBe(false);
+    expect(isTrustedSender(top('vibes://player/'), 'vibes://app')).toBe(false);
+    expect(isTrustedSender(top('https://www.youtube.com/embed/x'), 'vibes://app')).toBe(false);
+    expect(isTrustedSender(top('http://localhost:5173/'), 'vibes://app')).toBe(false);
   });
 
   it('rejects subframes even when they share the UI origin', () => {
-    const parent = top('klip://app/index.html');
-    const child = { url: 'klip://app/other.html', parent };
-    expect(isTrustedSender(child as never, 'klip://app')).toBe(false);
+    const parent = top('vibes://app/index.html');
+    const child = { url: 'vibes://app/other.html', parent };
+    expect(isTrustedSender(child as never, 'vibes://app')).toBe(false);
   });
 
   it('rejects a frame that is already gone', () => {
-    expect(isTrustedSender(null, 'klip://app')).toBe(false);
+    expect(isTrustedSender(null, 'vibes://app')).toBe(false);
   });
 });
 
@@ -77,10 +77,13 @@ describe('parsePlayerReport', () => {
 });
 
 describe('registerIpc', () => {
-  const uiOrigin = 'klip://app';
-  const fromUi = { senderFrame: { url: 'klip://app/index.html', parent: null }, sender: { id: 7 } };
+  const uiOrigin = 'vibes://app';
+  const fromUi = {
+    senderFrame: { url: 'vibes://app/index.html', parent: null },
+    sender: { id: 7 },
+  };
   const fromPlayerHost = {
-    senderFrame: { url: 'klip://player/', parent: fromUi.senderFrame },
+    senderFrame: { url: 'vibes://player/', parent: fromUi.senderFrame },
     sender: { id: 7 },
   };
   const fromElsewhere = {

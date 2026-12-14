@@ -30,9 +30,9 @@ describe('bundle id', () => {
 
 describe('originOf', () => {
   it('handles the custom scheme, where URL.origin is "null"', () => {
-    expect(new URL('klip://app/index.html').origin).toBe('null');
-    expect(originOf('klip://app/index.html')).toBe('klip://app');
-    expect(originOf('klip://player/')).toBe('klip://player');
+    expect(new URL('vibes://app/index.html').origin).toBe('null');
+    expect(originOf('vibes://app/index.html')).toBe('vibes://app');
+    expect(originOf('vibes://player/')).toBe('vibes://player');
   });
 
   it('keeps the port and drops path, query, and fragment', () => {

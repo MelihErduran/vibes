@@ -2,12 +2,12 @@
  * A machine-readable trace of what the main process saw, for testing the app against the real
  * Spotify from a terminal with nobody reading the window.
  *
- *   KLIP_TRACE=1 npm run dev     clock events, snapshots sent, Spotify's notifications, the
+ *   VIBES_TRACE=1 npm run dev    clock events, snapshots sent, Spotify's notifications, the
  *                                window's shown state, the source's log, start and quit
- *   KLIP_TRACE=2 npm run dev     all of that, and every reading (about 4 a second)
+ *   VIBES_TRACE=2 npm run dev    all of that, and every reading (about 4 a second)
  *
  * One JSON object per line on stdout, each starting with `"trace"` (what kind of line) and `"t"`
- * (epoch milliseconds when it was written). Without KLIP_TRACE nothing at all is written.
+ * (epoch milliseconds when it was written). Without VIBES_TRACE nothing at all is written.
  *
  * Privacy, a hard rule: what the owner listens to is private, and traces get pasted into bug
  * reports and test logs. No line ever holds a track name, artist, album, artwork URL or Spotify
@@ -286,12 +286,12 @@ export function createTracer({ level, write, now }: TracerOptions): Tracer {
 }
 
 /**
- * The tracer KLIP_TRACE asks for, writing to stdout. A reader that goes away (a test script
+ * The tracer VIBES_TRACE asks for, writing to stdout. A reader that goes away (a test script
  * that has seen enough) must not take the app down with it: the stream's error is caught, and
  * nothing more is written.
  */
 export function tracerFromEnvironment(env: NodeJS.ProcessEnv = process.env): Tracer {
-  const level = traceLevelOf(env.KLIP_TRACE);
+  const level = traceLevelOf(env.VIBES_TRACE);
   if (level === 0) return NO_TRACE;
   let broken = false;
   process.stdout.on('error', () => {

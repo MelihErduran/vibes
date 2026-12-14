@@ -12,6 +12,8 @@ Last updated: 2026-12-13, at the end of M1.
   - The video is still picked by hand (a text box in the debug panel, starting at a test video) and is not synced to the song. Those are M2 and M3.
   - `npm run check`, `npm run smoke -- packaged` and `npm run live` (new: the app against the real Spotify) all pass. The numbers are in D-027.
   - Some M1 checks need Melih at the screen. They are listed below; nothing measured so far suggests they will fail.
+- After M1 was committed, the app was renamed from the working title Klip to vibes, with the bundle ID `io.github.meliherduran.vibes` (2026-12-13, D-028).
+  - After the rename `npm run check` and the smoke check (packaged and dev) pass. `npm run live` has not been run since: Spotify was in use, and the rename changed only comments under `src/main/now-playing/`. Run it once before building on the reader.
 - **M2 has not been started.** Start it only when Melih says so.
 - M1's decisions are D-020 to D-027 in `docs/DECISIONS.md`. D-027 has what the live check measured.
 
@@ -27,27 +29,26 @@ Last updated: 2026-12-13, at the end of M1.
    - the strip is not centred under the player on wide windows; there is one layout, with no side column on ultrawide yet
    - the wording of the empty states (`src/renderer/src/now-playing/empty-state.ts`)
 4. **About 10 fixture tracks for M2.** The brief lists the kinds.
-5. **Bundle ID and app name** (D-004). Still the placeholder, by his choice on 2026-12-13. Decide before any build is shared.
-6. **The two policy risks in D-017.** Not discussed yet. Neither blocks a personal build, but M6 should not be built as planned without a decision, and both matter before open-sourcing.
+5. **The two policy risks in D-017.** Not discussed yet. Neither blocks a personal build, but M6 should not be built as planned without a decision, and both matter before open-sourcing.
 
 ## Checks that need Melih at the screen
 
 Use the debug panel: "on screen" says whether the player may play, "spotify" says what the app thinks Spotify is doing, "event" is the last thing the clock noticed.
 
-1. **The packaged app and macOS's permission prompt** (D-013, D-022). Run `npm run package`, then open `release/mac-arm64/Klip.app` from Finder with Spotify open.
-   - macOS should ask whether Klip may control Spotify. Until it is answered the strip says "Looking for Spotify…".
+1. **The packaged app and macOS's permission prompt** (D-013, D-022). Run `npm run package`, then open `release/mac-arm64/vibes.app` from Finder with Spotify open.
+   - macOS should ask whether vibes may control Spotify. Until it is answered the strip says "Looking for Spotify…".
    - Allow: the strip shows the track within a second or two.
-   - To see the refusal: quit Klip, run `tccutil reset AppleEvents dev.placeholder.klip`, open Klip again and choose Don't Allow. The strip should say "Klip is not allowed to read Spotify" and where to fix it. After turning it on in System Settings > Privacy & Security > Automation, the track should appear within about 5 s without restarting Klip.
+   - To see the refusal: quit vibes, run `tccutil reset AppleEvents io.github.meliherduran.vibes`, open vibes again and choose Don't Allow. The strip should say "vibes is not allowed to read Spotify" and where to fix it. After turning it on in System Settings > Privacy & Security > Automation, the track should appear within about 5 s without restarting vibes.
    - Run `npm run package` again and open the app: D-013 expects the prompt again, because an ad-hoc signature changes with every build.
 2. **The on-screen rule** (D-026), in the packaged app or `npm run dev`. The failure to look for is the window plainly in view while "on screen" says no for more than a second. Before each resume "no" for about 0.2 s is normal.
    - Launch on a normal desktop: "yes" within about a second, and the video plays. (Seen in dev, 0.4 to 0.9 s.)
-   - Launch behind a full-screen app: put an app in full screen, run `sleep 5; open -g release/mac-arm64/Klip.app` from a terminal, switch to the full-screen app within 5 s, wait 15 s, then switch to Klip. The video should start from the beginning, not be 15 s in.
+   - Launch behind a full-screen app: put an app in full screen, run `sleep 5; open -g release/mac-arm64/vibes.app` from a terminal, switch to the full-screen app within 5 s, wait 15 s, then switch to vibes. The video should start from the beginning, not be 15 s in.
    - Another Space: note the video time, switch Space for 10 s, come back. It should resume, having advanced by at most about half a second.
    - Lock the screen (Ctrl+Cmd+Q) for 15 s and unlock: the same.
    - `pmset displaysleepnow`, wait, wake with a key: the same.
-   - Klip's own full screen (the green button), in and out: "yes" and playing in both.
-   - Cover the window completely with another app's window and uncover it; Cmd+H and click the Dock icon; Cmd+M and restore: each should end in "yes" and playing. (Covered by one of Klip's own windows is part of the smoke check and passed in all seven runs.)
-   - If any of these fails, the useful evidence is the trace: `KLIP_TRACE=1 npm run dev` prints a `window` line for every change.
+   - The app's own full screen (the green button), in and out: "yes" and playing in both.
+   - Cover the window completely with another app's window and uncover it; Cmd+H and click the Dock icon; Cmd+M and restore: each should end in "yes" and playing. (Covered by one of the app's own windows is part of the smoke check and passed in all seven runs.)
+   - If any of these fails, the useful evidence is the trace: `VIBES_TRACE=1 npm run dev` prints a `window` line for every change.
 3. **Sleep and wake with a song playing.** Close the lid or run `pmset sleepnow`, wait a minute, wake the Mac. The strip should show the right position within a second or two, and "event" should not show a seek. (The stand-in, freezing the app for 25 s, passes in the live check.)
 4. **A podcast episode and a local file.** An episode should show "A podcast episode is playing". A local file should show its name and artist with a "local file" tag. Ads cannot be produced on a Premium account, so that path has unit tests only.
 
@@ -102,6 +103,7 @@ The plan for each is in `docs/BRIEF.md`. These are the findings that change how 
 
 ## On this machine, not in git
 
-- `release/` holds the packaged app (`release/mac-arm64/Klip.app`) and the spike app. Rebuild with `npm run package`.
+- `release/` holds the packaged app (`release/mac-arm64/vibes.app`) and the spike app. Rebuild with `npm run package`.
+- `~/Library/Application Support/vibes` is the app's user-data folder. `~/Library/Application Support/Klip` is left over from the working title: it holds only the browser's caches and cookies, and can be deleted.
 - `spikes/**/results/` holds raw measurements, including the names of tracks Melih was listening to. Keep it out of git and out of any request to an outside service.
 - The live check writes its trace and results to a directory under the OS temp dir (or `--out`). They contain no track names, artists or URIs: tracks appear as numbers.

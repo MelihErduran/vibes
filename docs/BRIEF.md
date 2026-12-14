@@ -1,9 +1,9 @@
-# Klip (working title): music videos for whatever Spotify is playing
+# vibes: music videos for whatever Spotify is playing
 
 You're building a macOS desktop app for me (Melih; CS student, comfortable in TypeScript, Python, and C++). We're working in this repo with Claude Code. Before writing code, save this brief as `docs/BRIEF.md` and write a short `CLAUDE.md` (commands, architecture rules, the compliance guardrails below) so future sessions keep context. Log notable decisions in `docs/DECISIONS.md`.
 
 ## The product
-When a song plays in the Spotify desktop app on my Mac, Klip shows that song's official YouTube music video in its own window, muted and time-locked to the song. Audio always stays in Spotify (Lossless, my playlists). No music video? Klip falls back to other official clips, then an artist photo + album art slideshow, with synced lyrics whenever available.
+When a song plays in the Spotify desktop app on my Mac, vibes shows that song's official YouTube music video in its own window, muted and time-locked to the song. Audio always stays in Spotify (Lossless, my playlists). No music video? vibes falls back to other official clips, then an artist photo + album art slideshow, with synced lyrics whenever available.
 
 ## Decisions already made
 - macOS (Apple Silicon) first. Electron + TypeScript + React (e.g., electron-vite). Keep platform code behind interfaces so Windows/Linux can come later.

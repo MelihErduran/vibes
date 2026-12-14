@@ -5,7 +5,7 @@ describe('isEmbedDocumentRequest', () => {
   it('matches the navigation of a frame to an embed page', () => {
     expect(
       isEmbedDocumentRequest({
-        url: 'https://www.youtube.com/embed/M7lc1UVf-VE?enablejsapi=1&origin=klip%3A%2F%2Fplayer',
+        url: 'https://www.youtube.com/embed/M7lc1UVf-VE?enablejsapi=1&origin=vibes%3A%2F%2Fplayer',
         resourceType: 'subFrame',
       }),
     ).toBe(true);
@@ -54,18 +54,18 @@ describe('isEmbedDocumentRequest', () => {
 
 describe('withReferer', () => {
   it('adds the header when there is none', () => {
-    expect(withReferer({ Accept: '*/*' }, 'https://dev.placeholder.klip/')).toEqual({
+    expect(withReferer({ Accept: '*/*' }, 'https://io.github.meliherduran.vibes/')).toEqual({
       Accept: '*/*',
-      Referer: 'https://dev.placeholder.klip/',
+      Referer: 'https://io.github.meliherduran.vibes/',
     });
   });
 
   it('replaces an existing header whatever its capitalisation', () => {
     const result = withReferer(
       { referer: 'http://localhost:5173/', 'User-Agent': 'x' },
-      'https://dev.placeholder.klip/',
+      'https://io.github.meliherduran.vibes/',
     );
-    expect(result).toEqual({ 'User-Agent': 'x', Referer: 'https://dev.placeholder.klip/' });
+    expect(result).toEqual({ 'User-Agent': 'x', Referer: 'https://io.github.meliherduran.vibes/' });
   });
 
   it('does not mutate its input', () => {

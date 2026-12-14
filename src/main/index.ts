@@ -21,9 +21,9 @@ registerAppScheme();
 const smokeOut = smokeOutputPath();
 const smoke = smokeOut === undefined ? undefined : createSmoke(smokeOut);
 // A smoke run must not collide with (or be swallowed by) a copy of the app the user has open.
-if (smoke) app.setPath('userData', join(tmpdir(), 'klip-smoke-userdata'));
+if (smoke) app.setPath('userData', join(tmpdir(), 'vibes-smoke-userdata'));
 
-// JSON lines on stdout for testing from a terminal, with KLIP_TRACE=1 or 2; otherwise nothing.
+// JSON lines on stdout for testing from a terminal, with VIBES_TRACE=1 or 2; otherwise nothing.
 const tracer = tracerFromEnvironment();
 
 /** What Spotify is playing; null until the app is ready, in a smoke run, and off macOS. */
@@ -87,7 +87,7 @@ if (!app.requestSingleInstanceLock()) {
 
     if (devServerOrigin !== undefined) {
       // The dev server knows nothing about our policy, so attach it to the page it serves.
-      // (Built apps get the same header from the klip:// handler.)
+      // (Built apps get the same header from the vibes:// handler.)
       const policy = uiCsp({ devServerOrigin });
       defaultSession.webRequest.onHeadersReceived(
         { urls: [`${devServerOrigin}/*`] },

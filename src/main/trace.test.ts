@@ -503,9 +503,9 @@ describe('the trace of what the real helper runner logs', () => {
 });
 
 describe('tracerFromEnvironment', () => {
-  it('is off unless KLIP_TRACE asks for it', () => {
+  it('is off unless VIBES_TRACE asks for it', () => {
     expect(tracerFromEnvironment({})).toBe(NO_TRACE);
-    expect(tracerFromEnvironment({ KLIP_TRACE: '0' })).toBe(NO_TRACE);
-    expect(tracerFromEnvironment({ KLIP_TRACE: '2' }).level).toBe(2);
+    expect(tracerFromEnvironment({ VIBES_TRACE: '0' })).toBe(NO_TRACE);
+    expect(tracerFromEnvironment({ VIBES_TRACE: '2' }).level).toBe(2);
   });
 });

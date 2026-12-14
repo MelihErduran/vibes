@@ -9,7 +9,7 @@
  *      `show`/`hide` events (docs/DECISIONS.md, D-015): nothing happens to the window itself,
  *      so this step is what proves that a `show` arrives when it can be seen again.
  *
- *   KLIP_SMOKE_OUT=/tmp/klip-smoke.json  <the app>
+ *   VIBES_SMOKE_OUT=/tmp/vibes-smoke.json  <the app>
  *
  * The result is written as JSON with a screenshot next to it. Exit code 0: every check
  * passed. 2: a check failed. 3: inconclusive, because the window was not really on screen
@@ -142,7 +142,7 @@ export interface Smoke {
 }
 
 export function smokeOutputPath(): string | undefined {
-  const path = process.env.KLIP_SMOKE_OUT;
+  const path = process.env.VIBES_SMOKE_OUT;
   return path !== undefined && path !== '' ? path : undefined;
 }
 
@@ -198,7 +198,7 @@ export function createSmoke(outFile: string): Smoke {
       maximizable: false,
       fullscreenable: false,
       backgroundColor: '#000000',
-      title: 'Klip smoke cover',
+      title: 'vibes smoke cover',
     });
     cover = opened;
     opened.setAlwaysOnTop(true, 'screen-saver');

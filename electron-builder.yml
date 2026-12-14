@@ -1,7 +1,7 @@
 # `npm run package` builds an unpacked .app into release/. Installers (dmg/zip), a real signing
 # identity, and notarization belong to M5.
-appId: dev.placeholder.klip
-productName: Klip
+appId: io.github.meliherduran.vibes
+productName: vibes
 directories:
   buildResources: build
   output: release
@@ -25,4 +25,4 @@ mac:
   entitlementsInherit: build/entitlements.mac.plist
   notarize: false
   extendInfo:
-    NSAppleEventsUsageDescription: Klip reads the current track and playback position from the Spotify app so it can show the matching music video in sync.
+    NSAppleEventsUsageDescription: vibes reads the current track and playback position from the Spotify app so it can show the matching music video in sync.

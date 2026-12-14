@@ -9,7 +9,7 @@
  * compiles for both the main process and the UI.
  */
 
-/** A song Klip can look for a video for. */
+/** A song vibes can look for a video for. */
 export interface TrackInfo {
   /** `spotify:track:...` or `spotify:local:...`. */
   uri: string;
@@ -44,18 +44,18 @@ export type UnavailableReason =
   | 'not-authorized'
   /**
    * The player cannot be read reliably at the moment: the helper that reads it failed, or the
-   * player keeps answering with errors or readings that cannot be trusted. Klip keeps trying,
+   * player keeps answering with errors or readings that cannot be trusted. vibes keeps trying,
    * restarting its helper if that is what failed.
    */
   | 'source-failed';
 
-/** Why the player is running with nothing Klip shows a video for. */
+/** Why the player is running with nothing vibes shows a video for. */
 export type IdleReason =
   | 'no-track'
   | 'ad'
   | 'episode'
   /**
-   * Spotify is playing something that is not a song Klip can follow: an id of a kind Klip does
+   * Spotify is playing something that is not a song vibes can follow: an id of a kind vibes does
    * not know (an audiobook chapter, say), or a song whose duration cannot be believed.
    */
   | 'unsupported';

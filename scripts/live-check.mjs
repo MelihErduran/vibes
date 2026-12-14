@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Runs the app (`npm run dev`, KLIP_TRACE=2) against the real Spotify desktop app, operates
+// Runs the app (`npm run dev`, VIBES_TRACE=2) against the real Spotify desktop app, operates
 // Spotify step by step, and checks the app's trace against what was done: play, pause, seeks
 // while playing and paused, a natural track change, next and previous track, the helper being
 // killed, the whole app frozen for 25 s (a stand-in for sleep), and Spotify quitting and being
@@ -355,13 +355,13 @@ function onLines(stream, listener) {
   });
 }
 
-/** Starts `npm run dev` with KLIP_TRACE=2 in its own process group, and collects the trace. */
+/** Starts `npm run dev` with VIBES_TRACE=2 in its own process group, and collects the trace. */
 function startApp(traceFile) {
   const out = createWriteStream(traceFile);
   const child = spawn('npm', ['run', 'dev'], {
     cwd: root,
     detached: true,
-    env: { ...process.env, KLIP_TRACE: '2' },
+    env: { ...process.env, VIBES_TRACE: '2' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const trace = [];
@@ -1743,7 +1743,7 @@ function printSummary(result) {
         ? 'a step could not be judged (see n/a below)'
         : `could not be carried out: ${result.abortReason}`,
   }[result.outcome];
-  console.log(`\nKlip live check: ${verdict}`);
+  console.log(`\nvibes live check: ${verdict}`);
   console.log(`Output: ${result.outDir}\n`);
   for (const step of result.analysis.steps) {
     const verdict = !step.pass ? 'FAIL' : step.inconclusive === null ? 'pass' : 'n/a ';
@@ -1820,7 +1820,7 @@ async function main() {
   if (options.restore) return restoreOnly(options);
   if (options.analyse) return analyseOnly(options);
 
-  const outDir = options.out ?? mkdtempSync(join(tmpdir(), 'klip-live-'));
+  const outDir = options.out ?? mkdtempSync(join(tmpdir(), 'vibes-live-'));
   if (isInside(root, outDir)) {
     console.error('The output directory must be outside the repository.');
     process.exit(64);

@@ -3,7 +3,7 @@
  * the song clock with a thin progress line. When there is no song it says why instead.
  *
  * It sits in its own row under the player stage and never overlaps the player (YouTube's
- * rule: nothing may overlay or obscure it; CLAUDE.md). Klip only reflects what Spotify does,
+ * rule: nothing may overlay or obscure it; CLAUDE.md). vibes only reflects what Spotify does,
  * so nothing here is a control: no buttons, nothing clickable.
  */
 import { useState } from 'react';

@@ -1,5 +1,5 @@
 /**
- * Klip's now-playing helper for macOS, in JXA (JavaScript for Automation). The main process
+ * The app's now-playing helper for macOS, in JXA (JavaScript for Automation). The main process
  * runs it as `/usr/bin/osascript -l JavaScript -e <this text> '<config JSON>'` and reads one
  * JSON line per reading from its stdout (macos-source.ts).
  *

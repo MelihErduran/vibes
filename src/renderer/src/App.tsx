@@ -44,7 +44,7 @@ export function App() {
 
   useEffect(() => {
     let cancelled = false;
-    void window.klip.getAppInfo().then((value) => {
+    void window.vibes.getAppInfo().then((value) => {
       if (!cancelled) setInfo(value);
     });
     return () => {
@@ -58,12 +58,12 @@ export function App() {
     const last = lastReport.current;
     if (status.state === last.state && now - last.at < REPORT_INTERVAL_MS) return;
     lastReport.current = { at: now, state: status.state };
-    window.klip.reportPlayer({ kind: 'status', status });
+    window.vibes.reportPlayer({ kind: 'status', status });
   }, [status]);
 
   useEffect(() => {
     if (error)
-      window.klip.reportPlayer({ kind: 'error', code: error.code, message: error.message });
+      window.vibes.reportPlayer({ kind: 'error', code: error.code, message: error.message });
   }, [error]);
 
   return (

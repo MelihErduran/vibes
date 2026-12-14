@@ -20,8 +20,8 @@ function useWindowShown(): boolean {
       if (active) setShown(value);
     };
     // Listen first, then ask: a change that happens in between is not lost.
-    const stop = window.klip.onWindowShown(update);
-    void window.klip.isWindowShown().then(update);
+    const stop = window.vibes.onWindowShown(update);
+    void window.vibes.isWindowShown().then(update);
     return () => {
       active = false;
       stop();

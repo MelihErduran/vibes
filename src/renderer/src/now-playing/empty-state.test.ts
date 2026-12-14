@@ -36,7 +36,7 @@ describe('describeEmptyState', () => {
       { devBuild: false },
     );
     expect(text.detail).toContain('System Settings > Privacy & Security > Automation');
-    expect(text.detail).toContain('under Klip');
+    expect(text.detail).toContain('under vibes');
   });
 
   it('points a development build at the terminal, which holds the permission there', () => {
@@ -59,13 +59,13 @@ describe('describeEmptyState', () => {
 
   it('says plainly that podcasts are not followed', () => {
     const text = describeEmptyState({ status: 'idle', reason: 'episode' }, { devBuild: false });
-    expect(text.detail).toBe('Klip only follows music.');
+    expect(text.detail).toBe('vibes only follows music.');
   });
 
-  it('says that something is playing, not that nothing is, when Klip does not follow it', () => {
+  it('says that something is playing, not that nothing is, when vibes does not follow it', () => {
     const text = describeEmptyState({ status: 'idle', reason: 'unsupported' }, { devBuild: false });
-    expect(text.title).toBe('Spotify is playing something Klip does not follow');
-    expect(text.detail).toBe('Klip only follows music tracks.');
+    expect(text.title).toBe('Spotify is playing something vibes does not follow');
+    expect(text.detail).toBe('vibes only follows music tracks.');
   });
 
   it('never offers to control Spotify', () => {

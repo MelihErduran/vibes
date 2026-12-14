@@ -1,5 +1,5 @@
 /**
- * Script of the player host page (klip://player).
+ * Script of the player host page (vibes://player).
  *
  * This is the only place in the app where YouTube's code runs, so it is kept deliberately
  * small and dumb: it owns one muted YT.Player, carries out the UI's commands, and reports

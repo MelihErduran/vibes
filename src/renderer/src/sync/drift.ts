@@ -28,7 +28,7 @@ export function videoTimeAt(status: HostStatus, nowMs: number): number {
 }
 
 export interface SyncInput {
-  /** The song Spotify is playing, or null when it is playing nothing Klip follows. */
+  /** The song Spotify is playing, or null when it is playing nothing vibes follows. */
   song: { anchor: ClockAnchor; durationSeconds: number } | null;
   /** The player's last status report, or null when there is no video (or it failed). */
   video: HostStatus | null;

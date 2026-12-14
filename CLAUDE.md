@@ -1,4 +1,4 @@
-# Klip (working title)
+# vibes
 
 macOS desktop app that shows the official YouTube music video for whatever the Spotify desktop app is playing, muted and time-locked to the song. Audio always stays in Spotify.
 
@@ -24,7 +24,7 @@ npm run live        # runs the app against the real Spotify, and operates it: se
 
 `npm run live` (about five minutes) operates Melih's Spotify: it mutes it, plays, pauses, seeks, skips, quits and reopens it, then puts the track, position, play state and volume back (D-027). Run it after touching anything under `src/main/now-playing/`, and only when Melih has said tests may use his Spotify in this session (D-020). It needs Spotify open and paused on a track.
 
-`KLIP_TRACE=1 npm run dev` prints a JSON line per clock event, snapshot, Spotify notification and window change (`2` adds every reading). Tracks appear only as per-run numbers: keep names, artists, artwork and URIs out of the trace and out of test output.
+`VIBES_TRACE=1 npm run dev` prints a JSON line per clock event, snapshot, Spotify notification and window change (`2` adds every reading). Tracks appear only as per-run numbers: keep names, artists, artwork and URIs out of the trace and out of test output.
 
 Spikes (M0 measurements, kept runnable) live in `spikes/`; see the header comment of each script for usage.
 
@@ -35,7 +35,7 @@ Spikes (M0 measurements, kept runnable) live in `spikes/`; see the header commen
 - A source reports only readings it trusts (`src/main/now-playing/source.ts`). Judgements about a reading belong in `macos/helper-protocol.ts`, which is pure; the JXA helper stays dumb.
 - The song clock and the resolver's scoring core are pure: no I/O, no `Date.now()`, no Electron imports. Time and data come in as arguments. They must stay unit-tested; this is the code people will read.
 - Renderer gets no Node access: `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`. Everything crosses a typed IPC bridge defined once in `src/shared/` and exposed by the preload.
-- Two pages, two origins. `klip://app` is our UI: it has the bridge and runs no remote code. It frames `klip://player` (the "player host", `src/player-host/`), the only place YouTube's script runs: no bridge, and a typed `postMessage` protocol (`src/shared/player-protocol.ts`) validated on both sides. Keep the host small and dumb; decisions belong in code that can be unit tested. Its URL stays exactly `klip://player/`, because YouTube is sent that URL.
+- Two pages, two origins. `vibes://app` is our UI: it has the bridge and runs no remote code. It frames `vibes://player` (the "player host", `src/player-host/`), the only place YouTube's script runs: no bridge, and a typed `postMessage` protocol (`src/shared/player-protocol.ts`) validated on both sides. Keep the host small and dumb; decisions belong in code that can be unit tested. Its URL stays exactly `vibes://player/`, because YouTube is sent that URL.
 - CSP is strict, per page, sent as response headers, and allowlists only hosts we actually use (`src/main/security/csp.ts`). Adding a host means editing the CSP and saying why in `docs/DECISIONS.md`.
 - No backend server. Bring-your-own API keys, stored with Electron `safeStorage`, never written to the repo, logs, or the renderer.
 - Ask before adding heavy dependencies or changing this architecture.

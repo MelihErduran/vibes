@@ -14,33 +14,35 @@ Each milestone is built on its own branch (`m0-spike-scaffold`, `m1-now-playing`
 
 typescript-eslint 8.75 declares `typescript >=4.8.4 <6.1.0`, so type-aware linting does not run on TypeScript 7 yet. Pinned to the 6.0 line. Revisit when typescript-eslint supports 7.
 
-## D-004 · 2026-12-13 · Placeholder bundle ID `dev.placeholder.klip` (open)
+## D-004 · 2026-12-13 · Placeholder bundle ID `dev.placeholder.klip` (closed by D-028)
 
 YouTube requires embeds from desktop apps to send `Referer: https://<app id>`, where the app ID is the OS-registered identifier (the macOS bundle ID). The name "Klip" is a working title, so the bundle ID is a placeholder defined in one place. It deliberately contains no personal identifier, because it is sent to YouTube with every embed request. Melih picks the real one (naming is his call); a common choice for an open-source app without its own domain is `io.github.<username>.<app>`.
 
+Closed on 2026-12-13: Melih chose the name and the bundle ID (D-028). This entry is left as it was written.
+
 ## D-005 · 2026-12-13 · The UI and YouTube's code live in two separate pages
 
-The window loads `klip://app`: our React UI. It has the IPC bridge and runs no remote code. That page frames `klip://player`, a small page of ours (the "player host") that loads YouTube's IFrame API script and owns the player. The two are different origins, so YouTube's script, which is remote code that changes without notice, cannot reach the UI's DOM or `window.klip`. They talk through a typed `postMessage` protocol (`src/shared/player-protocol.ts`) that both sides validate. The preload runs only in the top frame, and the main process accepts IPC only from the top frame of the UI origin.
+The window loads `vibes://app`: our React UI. It has the IPC bridge and runs no remote code. That page frames `vibes://player`, a small page of ours (the "player host") that loads YouTube's IFrame API script and owns the player. The two are different origins, so YouTube's script, which is remote code that changes without notice, cannot reach the UI's DOM or `window.vibes`. They talk through a typed `postMessage` protocol (`src/shared/player-protocol.ts`) that both sides validate. The preload runs only in the top frame, and the main process accepts IPC only from the top frame of the UI origin.
 
 Why: the brief asks for a strict CSP, and the IFrame API needs `script-src https://www.youtube.com`. Allowing that on the page that owns the bridge would give a third-party script the same powers as our UI. Checked in the spike: a script in the inner page gets a `SecurityError` when it touches the parent's document.
 
 Cost: one extra frame and one message hop per command. Revisit if YouTube stops allowing an embed inside a nested frame (it already knows: the widget API sends our ancestor origin along as `aorigins`).
 
-## D-006 · 2026-12-13 · Pages are served from a custom scheme, `klip://`
+## D-006 · 2026-12-13 · Pages are served from a custom scheme, `vibes://`
 
 The brief offered two ways around YouTube's Error 153: serve the renderer from `http://127.0.0.1:<port>`, or set the Referer with `session.webRequest`. We do the second (D-008) and serve our pages from a privileged custom scheme with `session.protocol.handle`.
 
 - No listening socket. A loopback server can be reached by every local process and by any page in the user's browser.
-- Stable origins (`klip://app`, `klip://player`) that do not depend on a free port, a secure context, and CSP delivered as real response headers.
+- Stable origins (`vibes://app`, `vibes://player`) that do not depend on a free port, a secure context, and CSP delivered as real response headers.
 - A loopback page's own Referer is `http://127.0.0.1:<port>/`. That plays today (measured), but it does not identify the app the way YouTube's Required Minimum Functionality asks: an HTTPS URL whose domain is the app ID.
 
-In `npm run dev` the UI comes from Vite's dev server on `http://localhost:<port>` for hot reload. The player host is still `klip://player`, built ahead of time, so the code that touches YouTube is byte-identical in dev and in a packaged app.
+In `npm run dev` the UI comes from Vite's dev server on `http://localhost:<port>` for hot reload. The player host is still `vibes://player`, built ahead of time, so the code that touches YouTube is byte-identical in dev and in a packaged app.
 
 ## D-007 · 2026-12-13 · CSP allowlist
 
 Policies are built in `src/main/security/csp.ts`, unit-tested, and sent as response headers.
 
-- UI page: `default-src 'none'`; scripts, styles and fonts only from itself; images from itself and `data:`; may frame only `klip://player`; no network access (`connect-src 'none'`). In dev only, what Vite's hot reload needs is added (`'unsafe-inline'`, the dev server's websocket).
+- UI page: `default-src 'none'`; scripts, styles and fonts only from itself; images from itself and `data:`; may frame only `vibes://player`; no network access (`connect-src 'none'`). In dev only, what Vite's hot reload needs is added (`'unsafe-inline'`, the dev server's websocket).
 - Player host: scripts and frames from itself and `https://www.youtube.com`; `frame-ancestors` is the UI origin and nothing else.
 
 Hosts allowed so far: `https://www.youtube.com` (the IFrame API script and the embed itself). Album art, lyrics and photo hosts are added by the milestone that first uses them, each with an entry here.
@@ -70,7 +72,7 @@ Measured: `isMuted()` stays true across video loads, and `webContents.isCurrentl
 
 ## D-010 · 2026-12-13 · The player host is lazy and its URL is a constant
 
-The widget API appends to every embed URL the full URL of the page hosting the player (`forigin`, query string included) and its ancestor origin (`aorigins`). So the player host URL is always exactly `klip://player/`: video ids, track names and settings never go into it, only through `postMessage`. The page also requests nothing from YouTube until the UI asks for a first video, so a session that only ever shows fallbacks never contacts YouTube.
+The widget API appends to every embed URL the full URL of the page hosting the player (`forigin`, query string included) and its ancestor origin (`aorigins`). So the player host URL is always exactly `vibes://player/`: video ids, track names and settings never go into it, only through `postMessage`. The page also requests nothing from YouTube until the UI asks for a first video, so a session that only ever shows fallbacks never contacts YouTube.
 
 The host script is built by the preload pipeline (`isolatedEntries`) into one self-contained file and served by the main process.
 
@@ -122,7 +124,7 @@ Consequences:
 
 ## D-014 · 2026-12-13 · A smoke check against the real player
 
-`npm run smoke -- dev|preview|packaged` starts the app with `KLIP_SMOKE_OUT` set (`src/main/smoke.ts`). It passes only if the real YouTube player plays for 3 s, muted and inaudible, both pages enforce a CSP, and playback pauses while the window is hidden and while it is minimized and resumes afterwards. It writes a JSON result with a timeline and a screenshot. It is not part of `npm run check` because it needs the network and a visible desktop.
+`npm run smoke -- dev|preview|packaged` starts the app with `VIBES_SMOKE_OUT` set (`src/main/smoke.ts`). It passes only if the real YouTube player plays for 3 s, muted and inaudible, both pages enforce a CSP, and playback pauses while the window is hidden and while it is minimized and resumes afterwards. It writes a JSON result with a timeline and a screenshot. It is not part of `npm run check` because it needs the network and a visible desktop.
 
 The check was made to fail on purpose before being trusted: with the Referer hook removed it reports player error 153; with the CSP header removed it flags both pages; with the UI told to play instead of pause it reports playback in a hidden window.
 
@@ -149,7 +151,7 @@ npm 12 blocks dependency install scripts by default, which would have broken a n
 
 Both are for Melih to weigh; neither blocks a personal build.
 
-1. YouTube API Services Developer Policies forbid apps to "separate, isolate, or modify the audio or video components of any YouTube audiovisual content", with the example "you must not apply alternate audio tracks to videos". Klip does not touch YouTube's stream: it mutes an official embed with a documented function while the user's own Spotify plays. But a muted video kept in sync with another audio source is close to what that example describes, and the page says nothing about muting. It matters most once the project is public, or if it ever needs a quota extension, which comes with a compliance audit.
+1. YouTube API Services Developer Policies forbid apps to "separate, isolate, or modify the audio or video components of any YouTube audiovisual content", with the example "you must not apply alternate audio tracks to videos". vibes does not touch YouTube's stream: it mutes an official embed with a documented function while the user's own Spotify plays. But a muted video kept in sync with another audio source is close to what that example describes, and the page says nothing about muting. It matters most once the project is public, or if it ever needs a quota extension, which comes with a compliance audit.
 2. Spotify's Developer Policy (section III) says "Do not synchronize any sound recordings with any visual media, including any advertising, film, television program, slideshow, video, or similar content" and "Do not create any product or service which is integrated with streams or any other content from another service". These bind apps that use the Spotify Platform (Web API, SDKs). v1 reads the desktop app through AppleScript and uses no Spotify API, so by the policy's own definitions it is not such an app. M6 (Web API login for queue prefetch) would make it one, and its core feature is what that sentence forbids. M6 should not be built as planned without a decision on this.
 
 The technical details in the brief's M6 paragraph still hold as of today: the Personal tier (the new name for Development Mode; owner needs Premium, up to five other users), loopback redirects must use `http://127.0.0.1:<port>` and not `localhost`, and refresh tokens last 180 days and end with `invalid_grant`.
@@ -158,7 +160,7 @@ The technical details in the brief's M6 paragraph still hold as of today: the Pe
 
 Read: README and wiki only, no code. It detected the song through MPRIS on Linux and the SwSpotify library on macOS and Windows (its own docs say that library cannot read the playback position), searched YouTube for the title, and played the result by downloading it with youtube-dl/yt-dlp into VLC or mpv. Its optional "audiosync" (Linux only) recorded the desktop audio and cross-correlated it with the downloaded YouTube audio to find the offset. LGPL-3.0, archived in 2023.
 
-Nothing is reused: every playback path downloads YouTube streams, which is off the table, and audiosync depends on that download. Klip does not need it anyway, because Spotify reports the position directly. The one idea kept is a user-set calibration offset in milliseconds, which the brief already has as the output-latency setting and the per-song nudge.
+Nothing is reused: every playback path downloads YouTube streams, which is off the table, and audiosync depends on that download. vibes does not need it anyway, because Spotify reports the position directly. The one idea kept is a user-set calibration offset in milliseconds, which the brief already has as the output-latency setting and the per-song nudge.
 
 ## D-019 · 2026-12-13 · A first look at whether the videos can be embedded at all
 
@@ -172,7 +174,7 @@ Asked at the start of the M1 session, as `docs/NEXT.md` said to:
 
 - Tests may operate his Spotify. He chose "Claude may control it" over doing it by hand. The live check (`npm run live`, D-027) takes that to mean play, pause, seek, skip, quit and relaunch, and nothing else: it never plays chosen content and never touches playlists, the queue, likes, shuffle or repeat. It mutes Spotify first and puts the track, position, play state and volume back afterwards. That reading of the scope is Claude's; ask again before a test needs more.
 - The bundle ID and name stay as they are for now. D-004 remains open; decide before any build is shared.
-- Klip reflects what Spotify does and has no controls of its own. "Play/pause/seek/skip" in the brief's M1 line means detecting them. Nothing in the app sends Spotify a command.
+- vibes reflects what Spotify does and has no controls of its own. "Play/pause/seek/skip" in the brief's M1 line means detecting them. Nothing in the app sends Spotify a command.
 
 The two policy risks in D-017 were not discussed and are still open.
 
@@ -192,7 +194,7 @@ Decided:
 - The anchor the UI has is replaced only when the estimate is more than 3 ms away from it. On synthetic songs with the M0 profile the worst error is 3.1 ms with 3.4 new anchors per song; at D-011's worst quoted noise, 5.6 ms and 27 per song. Windows of 5 to 9 and tolerances of 2 to 5 ms were compared.
 - A seek is a position that no mix of playing and pausing since the previous reading explains, by more than 1 s (the brief's number), or 0.25 s if paused at both ends. Two playing readings at most 2 s apart count as having played throughout. Across a longer gap (sleep) the song may have stopped, so the range only widens: no seek is reported, the clock re-anchors. A jump backwards is always a seek, and the same track starting over (repeat one) is a seek back to the start.
 - A playing reading exactly equal to the previous one is stale (the brief's "position reported stale", never seen in M0, and also how a stall looks). It is ignored and the clock keeps interpolating. The next reading that moves restarts the estimate, and is a seek only if it is more than 1 s off.
-- `found` and `lost` alternate strictly, and start-up counts as lost. `track` also covers changes to and from nothing Klip shows (an ad, an episode, no track), and a new track is never also a play, pause or seek: its anchor says whether it is playing. `stopped` counts as paused.
+- `found` and `lost` alternate strictly, and start-up counts as lost. `track` also covers changes to and from nothing vibes shows (an ad, an episode, no track), and a new track is never also a play, pause or seek: its anchor says whether it is playing. `stopped` counts as paused.
 - Readings that are not finite numbers, duplicates and stragglers (up to 1 s older than the newest) are ignored. A reading more than 1 s older means the wall clock was set back and is treated as a long gap. Negative positions become 0. Positions past the duration are left alone, because crossfade makes the duration the less reliable number.
 - A source's `at` must be wall-clock time. A monotonic clock stops while the Mac sleeps and the UI extrapolates with `Date.now()`.
 
@@ -207,8 +209,8 @@ This settles the open point in M1's plan ("decide how the script ships") and fil
 - Pace. 250 ms while a track plays, 500 ms paused, 1 s with nothing to show (no track, ad, episode, unsupported), 2 s while Spotify is not running, 5 s after a refused permission. Paused, it used about 0.9% of a core and 35 MB. Metadata is read when the id changes and again every 30 s, one property per Apple event. Metadata whose duration did not read is not counted as sent, so the next poll reads it again.
 - Each poll reads state, id, position, id. If the ids differ the reading is dropped and retried after 50 ms, up to three times (the track-boundary race in D-011).
 - Errors. -1743 and -1744 are `not-authorized`; the helper keeps running and asks again every 5 s. Before reporting any error the helper looks for Spotify again, so a Spotify that quits mid-poll reads as `not-running`; so do -600, -609 and -2700, which arrive while Spotify starts up or shuts down. Anything else is tolerated for 3 s and then reported as `source-failed`.
-- Ids. `spotify:track:` and `spotify:local:` are songs (`kind` says which). Ads and episodes are idle. Anything else (an audiobook chapter, something new) is idle with the reason `unsupported`, so the UI says something is playing that Klip does not follow, not "nothing is playing".
-- "No track" has to last. Spotify reports "stopped, no track" for a moment while it quits (before its process exits) and while it starts (before its track loads); the longest seen was under 280 ms (D-027). So a no-track reading is reported only once the run of them has lasted 750 ms (`NO_TRACK_CONFIRM_MS`), which the helper's next ordinary reading, 1 s later, satisfies. Counting readings is not enough: Spotify's notification makes the app read again a few milliseconds later. The cost is that quitting a Spotify that is playing leaves Klip's clock running for about a second before it says "not running".
+- Ids. `spotify:track:` and `spotify:local:` are songs (`kind` says which). Ads and episodes are idle. Anything else (an audiobook chapter, something new) is idle with the reason `unsupported`, so the UI says something is playing that vibes does not follow, not "nothing is playing".
+- "No track" has to last. Spotify reports "stopped, no track" for a moment while it quits (before its process exits) and while it starts (before its track loads); the longest seen was under 280 ms (D-027). So a no-track reading is reported only once the run of them has lasted 750 ms (`NO_TRACK_CONFIRM_MS`), which the helper's next ordinary reading, 1 s later, satisfies. Counting readings is not enough: Spotify's notification makes the app read again a few milliseconds later. The cost is that quitting a Spotify that is playing leaves vibes's clock running for about a second before it says "not running".
 - Readings that cannot be trusted. Duration is converted from milliseconds in exactly one place (`durationSeconds` in `helper-protocol.ts`). Outside 1 s to 24 h it only makes sense in another unit, and the track is reported as `unsupported` with one log line, rather than guessed at. A reading is dropped when the position is negative, more than 3 s past the duration (which also catches a position in milliseconds), or took more than 250 ms to read. One dropped reading does nothing, because the clock interpolates. Once there has been nothing but drops and unexplained errors for 3 s the runner reports `source-failed`, so a song nobody can confirm does not stay on screen with its clock running.
 - Restarts. A helper is restarted when it exits or prints nothing for 20 s. After it says "connecting" (the first Apple event to a Spotify process, which can wait on macOS's permission prompt; one took 5.2 s with no prompt at all) the limit is 180 s, longer than the two minutes after which an unanswered Apple event times out. When either limit runs out the helper gets 2 s more before it is given up on: after the app has been frozen the timer is long overdue and fires before the helper's waiting output has been read, which restarted a healthy helper every time (D-027). Backoff is 1, 2, 4, 8, 16, then 30 s, reset after 30 s of healthy running.
 - JXA returns `NSUInteger` values (`NSArray.count`, `NSData.length`) as strings. The spike's `count > 0` only worked by coercion; the helper converts with `Number()`.
@@ -221,7 +223,7 @@ Revisit if the log shows tracks reported as unsupported for their duration (Spot
 - The clock is pure and cannot wait; the engine can. It holds a `source-failed` reading back for 3 s while there is a track, an idle player or the "starting" screen to protect. The helper's first restart is reading again after about 1.3 to 1.5 s, so one restart never flashes "reconnecting" or throws away the clock's estimate. A second failure in a row is shown. `not-running` and `not-authorized` are never held back.
 - `com.spotify.client.PlaybackStateChanged` (subscribed with `systemPreferences.subscribeNotification`, so the Swift helper the brief mentions is not needed) and `powerMonitor`'s `resume` only call `pollNow()`. The clock never sees a notification's contents: there is one source of truth, read the same way every time. What the live check found about when the notification fires is in D-027.
 - Smoke runs read nothing from Spotify. The smoke check is about the player, and it runs an ad-hoc signed build that macOS would ask the "control Spotify" question for after every rebuild (D-013).
-- `KLIP_TRACE=1` writes one JSON line per clock event, snapshot, notification, window change and source log line to stdout; `KLIP_TRACE=2` adds every reading. It exists so the app can be tested against the real Spotify from a terminal. What Melih listens to is private and traces get pasted into logs, so a track appears only as a number counted per run, with its kind and duration, and the source's free-text log is redacted in the trace (the console keeps the full text).
+- `VIBES_TRACE=1` writes one JSON line per clock event, snapshot, notification, window change and source log line to stdout; `VIBES_TRACE=2` adds every reading. It exists so the app can be tested against the real Spotify from a terminal. What Melih listens to is private and traces get pasted into logs, so a track appears only as a number counted per run, with its kind and duration, and the source's free-text log is redacted in the trace (the console keeps the full text).
 - Only macOS has a source. Elsewhere nothing starts and the UI stays at "starting" until an adapter exists (M9).
 
 Revisit if helper restarts take longer than 3 s in practice, or when a Windows or Linux source arrives (`start.ts` subscribes to a macOS-only notification).
@@ -241,7 +243,7 @@ Revisit if artwork starts coming from another host (it would show as placeholder
 - The UI never polls positions. It extrapolates the clock anchor on a 250 ms timer in the strip and a 100 ms timer in the debug panel, only while something plays.
 - Drift = video time minus (song position + offset), in signed milliseconds, with both clocks read at the same instant. The offset is a constant 0 until M3, and the video is not synced to the song, so in M1 the number only shows that both clocks are read correctly.
 - There is no resolver yet, so the debug panel has a text box (marked as a development aid, kept in packaged builds until M2) that takes a video id or a YouTube link. It starts at `M7lc1UVf-VE`, so the app still plays a video by itself and the smoke check keeps working. The video goes through the player stage like any other, so it plays only while the player is on screen.
-- One empty state per reason there is no song: starting, Spotify not running, not allowed (says where to fix it, and in a dev build that the permission belongs to the terminal), reconnecting, nothing playing, an ad, a podcast episode, something Klip does not follow.
+- One empty state per reason there is no song: starting, Spotify not running, not allowed (says where to fix it, and in a dev build that the permission belongs to the terminal), reconnecting, nothing playing, an ad, a podcast episode, something vibes does not follow.
 
 Visual choices are Melih's to revisit; `docs/NEXT.md` lists them. Revisit the rest in M2 (the resolver replaces the text box; paste-to-pin can reuse `videoIdFromInput`), M3 (real offsets and a drift loop) and M4 (layouts, possibly side columns on ultrawide).
 
@@ -263,13 +265,13 @@ Checked so far:
 - Covered and uncovered, in seven smoke runs (one preview, six packaged, all passing first time): one `hide` 37 to 50 ms after the cover appeared, one `show` 8 to 17 ms after it went, the player paused within 55 ms and playing again within 490 ms. Unlike hide and minimize this is a single event each way, not a burst.
 - During the live check's dev runs the window sometimes reported "not shown" and stayed so until the run ended. Someone was working at the Mac with another app in front, so the window was probably covered, which is the rule working; nobody could see the screen to confirm it.
 
-Not yet verified, and needing Melih at the screen (the checklist is in `docs/NEXT.md`): launch behind a full-screen app, another Space, a locked screen, a sleeping display, and Klip itself in full screen. The failure to look for is a window plainly in view while the debug panel says "on screen: no": if any of these sends no `show` when the window comes back, the video does not start until the next one.
+Not yet verified, and needing Melih at the screen (the checklist is in `docs/NEXT.md`): launch behind a full-screen app, another Space, a locked screen, a sleeping display, and vibes itself in full screen. The failure to look for is a window plainly in view while the debug panel says "on screen: no": if any of these sends no `show` when the window comes back, the video does not start until the next one.
 
 Revisit if a check at the screen finds "no" while the window is in view, if the smoke check turns inconclusive (`window-never-on-screen`) on a normal desktop, which would mean `show` stopped arriving, or if an Electron upgrade changes where macOS `show`/`hide` come from.
 
 ## D-027 · 2026-12-13 · The live check, and what it measured against the real Spotify
 
-`npm run live` (`scripts/live-check.mjs`, with a JXA controller that timestamps each command to a few milliseconds) runs the app with `KLIP_TRACE=2`, operates Spotify step by step and checks the app's trace against what was done. It is kept in the repo because M3 needs the same harness. What it may do to Spotify is in D-020; it starts only from a paused Spotify, gives up before playing anything unless the volume reads back as 0, and has a `--restore` mode in case a run dies. Exit code 0 means every expectation held, 2 that one failed, 3 that the run could not be carried out or judged.
+`npm run live` (`scripts/live-check.mjs`, with a JXA controller that timestamps each command to a few milliseconds) runs the app with `VIBES_TRACE=2`, operates Spotify step by step and checks the app's trace against what was done. It is kept in the repo because M3 needs the same harness. What it may do to Spotify is in D-020; it starts only from a paused Spotify, gives up before playing anything unless the volume reads back as 0, and has a `--restore` mode in case a run dies. Exit code 0 means every expectation held, 2 that one failed, 3 that the run could not be carried out or judged.
 
 Five full runs on 2026-12-13 (Spotify 1.3.13, macOS 27.2, crossfade on at 4 s). The earlier runs found the two problems fixed below; the last passed all 20 steps.
 
@@ -278,7 +280,7 @@ What held from the first run:
 - Play, pause, seek forward and back while playing, seek while paused, a track ending by itself, next and previous each produced exactly the expected clock event and no other. A 0.1 s move while paused produced no seek event, only a moved anchor.
 - In 30 to 40 s of steady play the anchor the UI holds stayed within 1.5 ms of Spotify's readings (median 0 to 1.5 ms, p95 at most 1.5 ms) and was re-sent at most once.
 - Killing the helper: readings resumed after 1.22 s, and the engine's grace period (D-023) hid it completely.
-- Quit: Klip kept polling for 12 s in every run and never launched Spotify.
+- Quit: vibes kept polling for 12 s in every run and never launched Spotify.
 - The helper worked the same from the packaged app run from a terminal: first reading 0.2 s after start, nothing left behind on quit. `npm run smoke -- packaged` passes on the same build.
 
 How long things take to notice, from the command to the clock event:
@@ -308,3 +310,26 @@ Found by the freeze step (the app and its helper stopped for 25 s, as a stand-in
 Not exercised, because each needs Melih or cannot be scripted: real sleep and wake, an ad, a podcast episode, a local file, a refused permission, and the permission prompt of the packaged app opened from Finder (a packaged app run from a terminal uses the terminal's permission). They are listed in `docs/NEXT.md`.
 
 Revisit the expectations in the script if Spotify changes how it announces things; a failing step there is the first sign.
+
+## D-028 · 2026-12-13 · The app is called `vibes`; its bundle ID is `io.github.meliherduran.vibes`
+
+Melih's call, made after M1 was committed. It closes D-004.
+
+- The name is `vibes`, in lowercase wherever a person reads it, including at the start of a sentence and in the file name `vibes.app` (he was asked which). Identifiers follow their language's rules instead: `VibesBridge`, `VIBES_TRACE`.
+- The bundle ID is `io.github.meliherduran.vibes`, the usual form for an open-source app without a domain of its own. It is sent to YouTube as `Referer: https://io.github.meliherduran.vibes/` with every embed request (D-008), so YouTube sees his GitHub username. D-004 had kept anything personal out of the placeholder for that reason; he chose this ID knowing it.
+- "Klip" was only a working title, so nothing keeps it. The pages are `vibes://app` and `vibes://player/` (D-006, D-010), the bridge is `window.vibes`, the trace and smoke variables are `VIBES_TRACE` and `VIBES_SMOKE_OUT`, and the packaged app is `release/mac-arm64/vibes.app`. Earlier entries in this file were changed to the new names so that they still point at the code; D-004 was left as written.
+- `spikes/` keeps its old names (`klipspike://`, `dev.placeholder.klip.spike`). It is the record of what M0 measured, under the names it was measured with, and no product code depends on it.
+- The brief lists "Klip" and "Resmi Klip" among the words to look for in video titles. That is Turkish for a music video and has nothing to do with the app's old name; it stays.
+
+What changes with the name:
+
+- macOS sees a new app, so the packaged app asks for the "control Spotify" permission again. It asks after every rebuild anyway (D-013). `npm run dev` is unaffected: there the permission belongs to the terminal.
+- Electron's user-data folder follows the name: `~/Library/Application Support/vibes`. Nothing is carried over from the old `Klip` folder, which held only the browser's caches; the store arrives in M2.
+
+Checked after the rename:
+
+- `npm run check` passes, and so do `npm run smoke -- packaged` and `npm run smoke -- dev`: YouTube plays the embed with the new Referer and from the new scheme, so Error 153 does not come back.
+- The packaged app is `vibes.app` with the new ID in its `Info.plist` and its signature, and the Spotify reader works from inside it (first reading 0.26 s after start, nothing left running on quit).
+- `npm run live` was not run again: Spotify was in use, and under `src/main/now-playing/` the rename changed six comment lines and no code. What the live check depends on was checked without touching Spotify: `VIBES_TRACE=2 npm run dev` prints the full trace, readings included.
+
+Revisit: not lightly once a build has left this machine. A new bundle ID is a new client to YouTube and a new app to macOS.

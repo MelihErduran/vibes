@@ -1,12 +1,12 @@
 /**
- * Messages between the UI (klip://app) and the player host (klip://player).
+ * Messages between the UI (vibes://app) and the player host (vibes://player).
  *
  * The player host is the only page that runs YouTube's script, so the UI treats everything
  * coming from it as untrusted input: `parseHostEvent` accepts exactly the shapes below and
  * nothing else. The host validates commands the same way.
  */
 
-export const PLAYER_CHANNEL = 'klip-player';
+export const PLAYER_CHANNEL = 'vibes-player';
 
 /** Player states of the IFrame API, by name. */
 export type PlayerState = 'unstarted' | 'ended' | 'playing' | 'paused' | 'buffering' | 'cued';

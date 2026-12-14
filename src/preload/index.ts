@@ -6,10 +6,10 @@
  * itself is never passed on (it would hand the page a way to send arbitrary messages).
  */
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
-import { IPC, type AppInfo, type KlipBridge } from '@shared/ipc';
+import { IPC, type AppInfo, type VibesBridge } from '@shared/ipc';
 import { parseNowPlayingSnapshot, type NowPlayingSnapshot } from '@shared/now-playing';
 
-const bridge: KlipBridge = {
+const bridge: VibesBridge = {
   getAppInfo: () => ipcRenderer.invoke(IPC.getAppInfo) as Promise<AppInfo>,
   reportPlayer: (report) => {
     ipcRenderer.send(IPC.playerReport, report);
@@ -43,4 +43,4 @@ const bridge: KlipBridge = {
   },
 };
 
-contextBridge.exposeInMainWorld('klip', bridge);
+contextBridge.exposeInMainWorld('vibes', bridge);

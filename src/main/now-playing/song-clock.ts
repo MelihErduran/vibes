@@ -91,7 +91,7 @@ type TrackSample = Extract<NowPlayingSample, { kind: 'track' }>;
  *   reading of a running Spotify is `found`, and a Spotify that is not running at start-up has
  *   lost nothing. A new reason while it cannot be read is not an event; the playback changes.
  * - `track` whenever the track is different from a moment ago, including to and from nothing
- *   Klip can show (`track: null`: an ad, a podcast episode, no track). `previousUri` is the
+ *   vibes can show (`track: null`: an ad, a podcast episode, no track). `previousUri` is the
  *   track a moment ago, or null. A new track starts its own clock, so it is never also a play,
  *   pause or seek: its anchor says whether it is playing. Losing Spotify is not a track change,
  *   but a track heard on finding it again is one.

@@ -4,8 +4,8 @@
 // off screen (hidden, minimized, or covered by another window) and resumed when it was back.
 //
 //   node scripts/smoke.mjs dev        # electron-vite dev server (UI on http://localhost)
-//   node scripts/smoke.mjs preview    # built bundles, unpackaged (UI on klip://app); run `npm run build` first
-//   node scripts/smoke.mjs packaged   # release/mac-arm64/Klip.app; run `npm run package` first
+//   node scripts/smoke.mjs preview    # built bundles, unpackaged (UI on vibes://app); run `npm run build` first
+//   node scripts/smoke.mjs packaged   # release/mac-arm64/vibes.app; run `npm run package` first
 //
 // Needs a network connection and a desktop you can see: a small window appears in the
 // top-right corner for about 20 seconds, and is hidden, minimized, and covered by a black
@@ -27,10 +27,18 @@ const EXIT_CODE = { pass: 0, fail: 2, inconclusive: 3 };
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const mode = process.argv[2] ?? 'preview';
-const outDir = mkdtempSync(join(tmpdir(), 'klip-smoke-'));
+const outDir = mkdtempSync(join(tmpdir(), 'vibes-smoke-'));
 const require = createRequire(import.meta.url);
 
-const packagedBinary = join(root, 'release', 'mac-arm64', 'Klip.app', 'Contents', 'MacOS', 'Klip');
+const packagedBinary = join(
+  root,
+  'release',
+  'mac-arm64',
+  'vibes.app',
+  'Contents',
+  'MacOS',
+  'vibes',
+);
 const commands = {
   dev: () => [join(root, 'node_modules', '.bin', 'electron-vite'), ['dev']],
   preview: () => [require('electron'), [root]],
@@ -55,7 +63,7 @@ function runOnce(outFile) {
   return new Promise((resolve) => {
     const child = spawn(bin, args, {
       cwd: root,
-      env: { ...process.env, KLIP_SMOKE_OUT: outFile },
+      env: { ...process.env, VIBES_SMOKE_OUT: outFile },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let output = '';

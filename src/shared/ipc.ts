@@ -1,7 +1,7 @@
 /**
  * The IPC contract between the main process and the UI, defined once.
  *
- * The preload implements `KlipBridge` and exposes it as `window.klip`; the main process
+ * The preload implements `VibesBridge` and exposes it as `window.vibes`; the main process
  * registers a handler per channel. The UI gets nothing else: no Node, no Electron.
  */
 import type { NowPlayingSnapshot } from './now-playing';
@@ -36,7 +36,7 @@ export interface AppInfo {
 export type PlayerReport =
   { kind: 'status'; status: HostStatus } | { kind: 'error'; code: number; message: string };
 
-export interface KlipBridge {
+export interface VibesBridge {
   getAppInfo(): Promise<AppInfo>;
   reportPlayer(report: PlayerReport): void;
   /**

@@ -16,7 +16,7 @@ import type { NowPlayingSample, PlayerState } from '../source';
 
 /** How the helper paces itself. Passed to it as JSON on its command line. */
 export interface HelperConfig {
-  /** Between readings while a track Klip can show a video for is playing (the brief: 4 Hz). */
+  /** Between readings while a track vibes can show a video for is playing (the brief: 4 Hz). */
   playingMs: number;
   /**
    * The same track, paused or stopped. Spotify's change notification wakes the helper at once
@@ -24,7 +24,7 @@ export interface HelperConfig {
    */
   pausedMs: number;
   /**
-   * No track, an ad, an episode or an id Klip does not know: nothing to keep in sync. Also when
+   * No track, an ad, an episode or an id vibes does not know: nothing to keep in sync. Also when
    * a first no-track reading is confirmed or put right: keep it above NO_TRACK_CONFIRM_MS, or a
    * genuine no-track waits a second reading to be reported.
    */
@@ -41,7 +41,7 @@ export interface HelperConfig {
   maxRetries: number;
   /** Metadata is read again this often for the same track, in case a line was lost. */
   metadataRefreshMs: number;
-  /** Id schemes (`spotify:<scheme>:...`) Klip may show a video for: polled fast, metadata read. */
+  /** Id schemes (`spotify:<scheme>:...`) vibes may show a video for: polled fast, metadata read. */
   videoSchemes: readonly string[];
 }
 
@@ -223,7 +223,7 @@ export function unavailableReasonFor(
 
 /**
  * What kind of thing a Spotify id names. Ads and podcast episodes get no video. Any other id
- * that is there (a scheme Klip does not know, such as an audiobook chapter or something new, or
+ * that is there (a scheme vibes does not know, such as an audiobook chapter or something new, or
  * not a `spotify:` id at all) gets none either, and is reported as `unsupported`: something is
  * playing, so saying "nothing is playing" would be wrong, and searching YouTube for something
  * that is not a song would be pointless. Only a missing or empty id means no track.

@@ -13,7 +13,7 @@ export default defineConfig({
     build: {
       // Two small scripts that each have to be one self-contained file:
       //   index        the sandboxed preload, which exposes the typed IPC bridge to the UI
-      //   player-host  the script of the klip://player page, the only page that loads YouTube's
+      //   player-host  the script of the vibes://player page, the only page that loads YouTube's
       //                code. It is built here rather than by the renderer's dev server so that
       //                the exact same bytes run in dev and in a packaged app.
       isolatedEntries: true,

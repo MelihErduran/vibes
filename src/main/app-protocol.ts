@@ -1,9 +1,9 @@
 /**
- * Serves the app's own pages on the klip:// scheme:
+ * Serves the app's own pages on the vibes:// scheme:
  *
- *   klip://app/...     the UI, from the built renderer files (built apps only; in dev the UI
- *                      comes from the Vite dev server)
- *   klip://player/...  the player host page, in dev and built apps alike
+ *   vibes://app/...     the UI, from the built renderer files (built apps only; in dev the UI
+ *                       comes from the Vite dev server)
+ *   vibes://player/...  the player host page, in dev and built apps alike
  *
  * Each page gets its Content-Security-Policy as a response header.
  */
@@ -73,7 +73,7 @@ export interface AppProtocolOptions {
   rendererRoot: string;
   /** Built script of the player host page. */
   playerHostScript: string;
-  /** Origin of the UI page: klip://app in built apps, the dev server in dev. */
+  /** Origin of the UI page: vibes://app in built apps, the dev server in dev. */
   uiOrigin: string;
 }
 

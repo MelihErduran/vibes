@@ -4,7 +4,7 @@
  * Referer at all, so the app adds one: `https://<bundle id>/`, the form YouTube documents for
  * desktop apps ("API Client Identity and Credentials", Required Minimum Functionality).
  *
- * Measured in M0 (docs/DECISIONS.md, D-008): without this header both file:// and klip://
+ * Measured in M0 (docs/DECISIONS.md, D-008): without this header both file:// and custom-scheme
  * pages get error 153, in dev and packaged alike; with it they play.
  *
  * Only the embed document itself is touched. Requests made from inside YouTube's own frame

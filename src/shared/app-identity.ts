@@ -1,15 +1,16 @@
 /**
  * Who the app is, in one place.
  *
- * The bundle id is a placeholder until the app has a final name (docs/DECISIONS.md, D-004).
- * It is sent to YouTube as the Referer of every embed request, so it must never contain
- * anything personal. `appId` in electron-builder.yml has to match it; a test checks that.
+ * Melih chose the name and the bundle id on 2026-12-13 (docs/DECISIONS.md, D-028). By his
+ * choice the bundle id contains his GitHub username. It is sent to YouTube as the Referer of
+ * every embed request: changing it changes what YouTube sees, and makes macOS treat the app
+ * as a new one. `appId` in electron-builder.yml has to match it; a test checks that.
  */
-export const APP_NAME = 'Klip';
-export const APP_BUNDLE_ID = 'dev.placeholder.klip';
+export const APP_NAME = 'vibes';
+export const APP_BUNDLE_ID = 'io.github.meliherduran.vibes';
 
 /** Scheme the app's own pages are served from. */
-export const APP_SCHEME = 'klip';
+export const APP_SCHEME = 'vibes';
 /** The UI. It has the IPC bridge and loads no remote code. */
 export const APP_UI_ORIGIN = `${APP_SCHEME}://app`;
 /** The player host. It loads YouTube's IFrame API and has no IPC bridge. */
@@ -28,7 +29,7 @@ export function appReferer(bundleId: string = APP_BUNDLE_ID): string {
 /**
  * Origin of a URL as browsers compute it for our pages: `scheme://host[:port]`.
  *
- * `new URL(...).origin` is the string "null" for custom schemes such as klip://, so it cannot
+ * `new URL(...).origin` is the string "null" for custom schemes such as vibes://, so it cannot
  * be used to compare origins in the main process.
  */
 export function originOf(url: string): string | null {

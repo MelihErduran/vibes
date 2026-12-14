@@ -25,7 +25,7 @@ describe('externalUrlToOpen', () => {
       'file:///etc/passwd',
       'javascript:alert(1)',
       'spotify:track:123',
-      'klip://app/index.html',
+      'vibes://app/index.html',
       'not a url',
       '',
     ];
@@ -35,14 +35,14 @@ describe('externalUrlToOpen', () => {
 
 describe('isAllowedNavigation', () => {
   it('keeps the window on the UI origin', () => {
-    expect(isAllowedNavigation('klip://app/index.html', 'klip://app')).toBe(true);
+    expect(isAllowedNavigation('vibes://app/index.html', 'vibes://app')).toBe(true);
     expect(isAllowedNavigation('http://localhost:5173/', 'http://localhost:5173')).toBe(true);
   });
 
   it('refuses everything else, including our own player host as a top-level page', () => {
-    expect(isAllowedNavigation('klip://player/', 'klip://app')).toBe(false);
-    expect(isAllowedNavigation('https://www.youtube.com/', 'klip://app')).toBe(false);
+    expect(isAllowedNavigation('vibes://player/', 'vibes://app')).toBe(false);
+    expect(isAllowedNavigation('https://www.youtube.com/', 'vibes://app')).toBe(false);
     expect(isAllowedNavigation('http://localhost:5174/', 'http://localhost:5173')).toBe(false);
-    expect(isAllowedNavigation('file:///tmp/x.html', 'klip://app')).toBe(false);
+    expect(isAllowedNavigation('file:///tmp/x.html', 'vibes://app')).toBe(false);
   });
 });

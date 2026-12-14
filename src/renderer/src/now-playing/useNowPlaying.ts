@@ -21,11 +21,11 @@ export function useNowPlaying(): NowPlayingSnapshot {
   useEffect(() => {
     let active = true;
     let pushed = false;
-    const stop = window.klip.onNowPlaying((next) => {
+    const stop = window.vibes.onNowPlaying((next) => {
       pushed = true;
       if (active) setSnapshot(next);
     });
-    window.klip.getNowPlaying().then(
+    window.vibes.getNowPlaying().then(
       (first) => {
         if (active && !pushed) setSnapshot(first);
       },

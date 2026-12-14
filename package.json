@@ -1,8 +1,8 @@
 {
-  "name": "klip",
+  "name": "vibes",
   "version": "0.0.0",
   "private": true,
-  "description": "Music videos for whatever Spotify is playing (working title)",
+  "description": "Music videos for whatever Spotify is playing",
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
