@@ -1,11 +1,29 @@
+/*
+ * The window's styles. Dark and restrained, with one neutral palette; visual taste is Melih's
+ * call, so nothing here is meant to be final.
+ *
+ * Layout: three rows. The player stage takes what is left after the now-playing strip and the
+ * debug panel, which have fixed heights so the arithmetic below always holds:
+ *
+ *   smallest window 520x380 = 520x348 of content (the title bar is 32 px)
+ *   348 - 72 (strip) - 53 (debug: 2 x 18 + 4 + 2 x 6 + 1) = 223 >= 200, YouTube's minimum
+ *
+ * The stage row is also floored at 200 px, so a window that is somehow shorter pushes the rows
+ * below out of view instead of cropping the player.
+ */
 :root {
   color-scheme: dark;
   --bg: #08080a;
   --panel: #0e0e12;
   --line: #1c1c23;
   --text: #c8c8d0;
+  --text-strong: #ececf1;
   --dim: #6f6f7c;
   --bad: #ff6b6b;
+  --attention: #d9a95f;
+  --strip-height: 72px;
+  --art-size: 48px;
+  --debug-row: 18px;
   font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
   font-size: 12px;
 }
@@ -30,7 +48,7 @@ body {
 
 .app {
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(200px, 1fr) auto auto;
   height: 100%;
 }
 
@@ -64,20 +82,163 @@ body {
   border: 0;
 }
 
-.debug {
+/* Now playing: its own row under the stage. Everything in it stays inside its own box. */
+.now-playing {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--art-size) minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  height: var(--strip-height);
+  padding: 2px 14px 0;
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.now-playing[data-empty='true'] {
+  grid-template-columns: var(--art-size) minmax(0, 1fr);
+}
+
+/* The top edge of the strip doubles as the progress line. */
+.np-progress {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: var(--line);
+}
+
+.np-progress-fill {
+  height: 100%;
+  background: var(--dim);
+  transform-origin: left;
+  /* Glides between clock redraws (CLOCK_TICK_MS in NowPlaying.tsx). */
+  transition: transform 250ms linear;
+}
+
+.now-playing[data-playing='true'] .np-progress-fill {
+  background: var(--text);
+}
+
+.np-art {
+  display: block;
+  width: var(--art-size);
+  height: var(--art-size);
+  border-radius: 3px;
+  object-fit: cover;
+  background: var(--line);
+  user-select: none;
+}
+
+.np-art-placeholder {
+  border: 1px solid var(--line);
+  background: linear-gradient(135deg, #16161c, var(--bg));
+}
+
+.np-text {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.np-title,
+.np-detail {
+  margin: 0;
+  min-width: 0;
+}
+
+.np-title {
   display: flex;
-  gap: 16px;
+  gap: 8px;
   align-items: baseline;
-  padding: 8px 14px;
+  color: var(--text-strong);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.np-name,
+.np-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.np-detail {
+  color: var(--dim);
+}
+
+/* Empty states may need two lines to say where to fix something. */
+.now-playing[data-empty='true'] .np-detail {
+  display: -webkit-box;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.now-playing[data-attention='true'] .np-title {
+  color: var(--attention);
+}
+
+.np-tag {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  color: var(--dim);
+  font-size: 10px;
+  font-weight: 400;
+}
+
+.np-clock {
+  display: grid;
+  gap: 3px;
+  justify-items: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.np-state {
+  color: var(--dim);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.np-time {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.now-playing[data-playing='false'] .np-time {
+  color: var(--dim);
+}
+
+/* Debug panel: two fixed-height rows. What does not fit scrolls sideways instead of wrapping. */
+.debug {
+  display: grid;
+  gap: 4px;
+  padding: 6px 14px;
   border-top: 1px solid var(--line);
   background: var(--panel);
   font-family: ui-monospace, 'SF Mono', Menlo, monospace;
   font-size: 11px;
+  line-height: var(--debug-row);
+}
+
+.debug-row {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  height: var(--debug-row);
+  overflow-x: auto;
+  scrollbar-width: none;
   white-space: nowrap;
-  overflow: hidden;
 }
 
 .debug-title {
+  flex: none;
+  width: 6ch;
   color: var(--dim);
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -87,15 +248,17 @@ body {
   display: flex;
   gap: 18px;
   margin: 0;
-  min-width: 0;
 }
 
-.debug dl div {
+.debug dl div,
+.debug-video label {
   display: flex;
   gap: 6px;
+  align-items: center;
 }
 
-.debug dt {
+.debug dt,
+.debug-key {
   color: var(--dim);
 }
 
@@ -103,6 +266,31 @@ body {
   margin: 0;
 }
 
-.debug[data-error='true'] dl div:first-child dd {
+.debug dd[data-bad='true'] {
   color: var(--bad);
+}
+
+.debug-video {
+  flex: none;
+  margin: 0;
+}
+
+.debug-video input {
+  width: 15ch;
+  height: var(--debug-row);
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.debug-video input:focus {
+  border-color: var(--dim);
+  outline: none;
+}
+
+.debug-video input[aria-invalid='true'] {
+  border-color: var(--bad);
 }

@@ -9,6 +9,7 @@
     "build": "npm run typecheck && electron-vite build",
     "package": "npm run build && electron-builder --dir",
     "smoke": "node scripts/smoke.mjs",
+    "live": "node scripts/live-check.mjs",
     "check": "npm run typecheck && npm run lint && npm test",
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",

@@ -17,15 +17,22 @@ npm test            # vitest run
 npm run build       # typecheck, then electron-vite build into out/
 npm run package     # build, then electron-builder --dir: ad-hoc signed .app in release/
 npm run smoke -- packaged   # or dev | preview: runs the app against the real YouTube player
+npm run live        # runs the app against the real Spotify, and operates it: see below
 ```
 
 `npm run smoke` needs the network and a desktop you can see; it is not part of `check`. Run it (at least `packaged`) after touching the player, the CSP, the Referer hook, window visibility, or packaging.
+
+`npm run live` (about five minutes) operates Melih's Spotify: it mutes it, plays, pauses, seeks, skips, quits and reopens it, then puts the track, position, play state and volume back (D-027). Run it after touching anything under `src/main/now-playing/`, and only when Melih has said tests may use his Spotify in this session (D-020). It needs Spotify open and paused on a track.
+
+`KLIP_TRACE=1 npm run dev` prints a JSON line per clock event, snapshot, Spotify notification and window change (`2` adds every reading). Tracks appear only as per-run numbers: keep names, artists, artwork and URIs out of the trace and out of test output.
 
 Spikes (M0 measurements, kept runnable) live in `spikes/`; see the header comment of each script for usage.
 
 ## Architecture rules
 
 - Main process pipeline: `NowPlayingSource` (interface; macOS adapter now) → `SongClock` → `Resolver` → `Store` (SQLite in `userData`). Platform-specific code stays behind interfaces so Windows/Linux adapters can be added without touching the core.
+- Song position never streams to the UI. The main process pushes a `NowPlayingSnapshot` with a clock anchor only when something changes, and both sides work out the position with `positionAt` (`src/shared/now-playing.ts`).
+- A source reports only readings it trusts (`src/main/now-playing/source.ts`). Judgements about a reading belong in `macos/helper-protocol.ts`, which is pure; the JXA helper stays dumb.
 - The song clock and the resolver's scoring core are pure: no I/O, no `Date.now()`, no Electron imports. Time and data come in as arguments. They must stay unit-tested; this is the code people will read.
 - Renderer gets no Node access: `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`. Everything crosses a typed IPC bridge defined once in `src/shared/` and exposed by the preload.
 - Two pages, two origins. `klip://app` is our UI: it has the bridge and runs no remote code. It frames `klip://player` (the "player host", `src/player-host/`), the only place YouTube's script runs: no bridge, and a typed `postMessage` protocol (`src/shared/player-protocol.ts`) validated on both sides. Keep the host small and dumb; decisions belong in code that can be unit tested. Its URL stays exactly `klip://player/`, because YouTube is sent that URL.
@@ -51,6 +58,7 @@ YouTube (these shape the UI; do not work around them):
 Spotify:
 
 - v1 reads the desktop app through AppleScript/JXA only. No Spotify Web API until M6.
+- The app never sends Spotify a command: it reflects playback and has no controls (D-020). Only the live check does, as a test.
 - Never launch Spotify as a side effect of polling: check that it is running before sending it any Apple event.
 - Skip `spotify:ad:` and `spotify:episode:`. Match `spotify:local:` tracks by title and artist.
 
@@ -69,4 +77,6 @@ Other services (MusicBrainz, LRCLIB, Deezer, TheAudioDB, Wikimedia): respect rat
 - The repo path contains a space (`Spotify Project`). Quote paths in scripts.
 - Spotify's AppleScript `duration` is in milliseconds (the dictionary says seconds); `player position` is in seconds. With crossfade on, the reported duration is shorter than the catalogue's by the crossfade time. More in D-011.
 - macOS ties the "control Spotify" permission to the code signature. Packaged builds are ad-hoc signed, so every rebuilt `.app` asks again; in `npm run dev` the permission belongs to the terminal that launched Electron.
-- On macOS, window `show`/`hide` events and the page's visibility follow what the window server reports, not what the code just called. Read state (`isVisible()`, `isMinimized()`) instead of trusting an event name.
+- On macOS, window `show`/`hide` events and the page's visibility follow what the window server reports, not what the code just called. Read state (`isVisible()`, `isMinimized()`) instead of trusting an event name. The one use of the events is deliberate: `src/main/window-shown.ts` requires the last of them to be `show`, because that is macOS saying the window can be seen (D-026).
+- JXA hands back `NSUInteger` values (`NSArray.count`, `NSData.length`) as strings. Convert with `Number()`.
+- Spotify reports "stopped, no track" for a moment while it quits and while it starts, and at the end of a song with crossfade on its position can stick at the duration for about 4.5 s while it says "playing". More in D-027.

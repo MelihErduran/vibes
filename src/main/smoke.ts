@@ -4,7 +4,10 @@
  *
  *   1. the embed plays (no error 153), muted, with time advancing
  *   2. both pages run under a Content-Security-Policy
- *   3. playback pauses while the window is hidden or minimized, and resumes when it is back
+ *   3. playback pauses while the window is hidden, minimized, or covered by another window,
+ *      and resumes when it is back. Covered is the case the app knows only from macOS's
+ *      `show`/`hide` events (docs/DECISIONS.md, D-015): nothing happens to the window itself,
+ *      so this step is what proves that a `show` arrives when it can be seen again.
  *
  *   KLIP_SMOKE_OUT=/tmp/klip-smoke.json  <the app>
  *
@@ -15,7 +18,14 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { app, screen, type BrowserWindow, type WebFrameMain } from 'electron';
+import {
+  app,
+  BaseWindow,
+  screen,
+  type BrowserWindow,
+  type Rectangle,
+  type WebFrameMain,
+} from 'electron';
 import { PLAYER_HOST_ORIGIN } from '@shared/app-identity';
 import type { PlayerReport } from '@shared/ipc';
 import type { HostStatus } from '@shared/player-protocol';
@@ -33,6 +43,11 @@ const HARD_TIMEOUT_MS = 120_000;
 /** The smoke window: small, but with room for a player larger than YouTube's 480x270. */
 const WINDOW_SIZE = { width: 640, height: 440 };
 const SCREEN_MARGIN = 16;
+/**
+ * How far the cover reaches past the smoke window on every side (as far as the screen allows),
+ * so that neither window's rounded corners can leave a gap.
+ */
+const COVER_MARGIN = 24;
 
 const EXIT_CODE = { pass: 0, fail: 2, inconclusive: 3 } as const;
 
@@ -85,6 +100,42 @@ function playedFor(seconds: number): (status: HostStatus) => boolean {
   };
 }
 
+function contains(outer: Rectangle, inner: Rectangle): boolean {
+  return (
+    outer.x <= inner.x &&
+    outer.y <= inner.y &&
+    outer.x + outer.width >= inner.x + inner.width &&
+    outer.y + outer.height >= inner.y + inner.height
+  );
+}
+
+/** `target` grown by COVER_MARGIN on every side, but kept on its display. */
+function coverBounds(target: Rectangle): Rectangle {
+  const display = screen.getDisplayMatching(target).bounds;
+  const x = Math.max(display.x, target.x - COVER_MARGIN);
+  const y = Math.max(display.y, target.y - COVER_MARGIN);
+  const right = Math.min(display.x + display.width, target.x + target.width + COVER_MARGIN);
+  const bottom = Math.min(display.y + display.height, target.y + target.height + COVER_MARGIN);
+  return { x, y, width: right - x, height: bottom - y };
+}
+
+type ShowHide = 'show' | 'hide' | undefined;
+
+/** One way of taking the window off screen, and what happened. */
+interface OffScreenStep {
+  paused: Wait;
+  msToPaused: number | null;
+  playedMeanwhile: boolean;
+  /** Read just before bringing the window back. */
+  meanwhile: { window: string; lastShowHide: ShowHide; page: string };
+  resumed: Wait;
+  /** From bringing it back to the first `playing` report. */
+  msToPlaying: number | null;
+  pageAfterwards: string;
+  /** The smoke window's own events: ms since leaving, and since coming back. */
+  windowEvents: { leave: [number, string][]; comeBack: [number, string][] };
+}
+
 export interface Smoke {
   onPlayerReport(report: PlayerReport): void;
   attach(window: BrowserWindow): void;
@@ -101,6 +152,21 @@ export function createSmoke(outFile: string): Smoke {
   let attached = false;
   /** macOS has reported the window as actually visible on screen at least once. */
   let seenOnScreen = false;
+  /**
+   * The last of the window's `show` and `hide` events, which is what the app goes by: it plays
+   * only while this is `show` (src/main/window-shown.ts; docs/DECISIONS.md, D-015).
+   */
+  let lastShowHide: ShowHide;
+  /** Reads it fresh: event listeners change it while `run` awaits, which narrowing cannot see. */
+  const showHideNow = (): ShowHide => lastShowHide;
+  /** The smoke window's show/hide/minimize/restore events, with Date.now() at each. */
+  const windowEvents: [number, string][] = [];
+  /**
+   * The window that covers the smoke window in the "covered" step. A BaseWindow, so it has no
+   * web contents: it loads nothing, and `BrowserWindow.getAllWindows()` (second-instance,
+   * now-playing pushes) never returns it. It must be gone before the app exits.
+   */
+  let cover: BaseWindow | undefined;
   let firstPlayingAtMs: number | undefined;
   let lastReport: PlayerReport | undefined;
   let everUnmuted = false;
@@ -114,12 +180,56 @@ export function createSmoke(outFile: string): Smoke {
   };
 
   /**
+   * Puts an opaque window over the smoke window: larger on every side, on a higher level than
+   * the smoke window's always-on-top one, without taking focus or activating the app.
+   */
+  function openCover(window: BrowserWindow): { window: Rectangle; cover: Rectangle } {
+    const target = window.getBounds();
+    const opened = new BaseWindow({
+      ...coverBounds(target),
+      show: false,
+      frame: false,
+      roundedCorners: false,
+      hasShadow: false,
+      focusable: false,
+      resizable: false,
+      movable: false,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      backgroundColor: '#000000',
+      title: 'Klip smoke cover',
+    });
+    cover = opened;
+    opened.setAlwaysOnTop(true, 'screen-saver');
+    opened.on('show', () => {
+      note('cover: show');
+    });
+    opened.on('hide', () => {
+      note('cover: hide');
+    });
+    opened.on('closed', () => {
+      note('cover: closed');
+    });
+    opened.showInactive();
+    const bounds = { window: target, cover: opened.getBounds() };
+    note(`smoke: cover ${JSON.stringify(bounds.cover)} over ${JSON.stringify(bounds.window)}`);
+    return bounds;
+  }
+
+  function closeCover(): void {
+    if (cover !== undefined && !cover.isDestroyed()) cover.destroy();
+    cover = undefined;
+  }
+
+  /**
    * `failures` are checks that failed. `environment` lists reasons the run could not prove
    * anything; they only matter when nothing failed.
    */
   function finish(failures: string[], environment: string[], details: object): void {
     if (done) return;
     done = true;
+    closeCover();
     const outcome = failures.length > 0 ? 'fail' : environment.length > 0 ? 'inconclusive' : 'pass';
     const result = {
       outcome,
@@ -171,8 +281,14 @@ export function createSmoke(outFile: string): Smoke {
       else environment.push('window-not-on-screen');
     }
     // The page calls itself visible even when the window was shown somewhere it cannot be
-    // seen, so the operating system's word is needed before the rest means anything.
-    if (!seenOnScreen && environment.length === 0) environment.push('window-never-on-screen');
+    // seen, so the operating system's word is needed before the rest means anything. Since
+    // D-015 the app itself waits for that word: it may play only after macOS has sent the
+    // window a `show` event. So a player that started without one played while it was not
+    // allowed to, which is a failure; otherwise a window never seen on screen proves nothing.
+    if (!seenOnScreen) {
+      if (started === 'met') failures.push('played-while-never-on-screen');
+      else if (environment.length === 0) environment.push('window-never-on-screen');
+    }
     const audible = window.webContents.isCurrentlyAudible();
     if (audible) failures.push('window-is-audible');
 
@@ -192,10 +308,8 @@ export function createSmoke(outFile: string): Smoke {
     if (csp.playerHost === null) failures.push('player-host-has-no-csp');
 
     // 3. No background playback: off screen means paused.
-    const offScreen: Record<
-      string,
-      { paused: Wait; playedMeanwhile: boolean; resumed: Wait; pageAfterwards: string }
-    > = {};
+    const offScreen: Record<string, OffScreenStep> = {};
+    const covering: { window: Rectangle; cover: Rectangle; coversIt: boolean }[] = [];
     if (started === 'met') {
       const ways = [
         {
@@ -216,24 +330,94 @@ export function createSmoke(outFile: string): Smoke {
             window.restore();
           },
         },
+        {
+          // Nothing happens to the smoke window itself: another window goes over it and away.
+          name: 'covered',
+          leave: () => {
+            const bounds = openCover(window);
+            const coversIt = contains(bounds.cover, bounds.window);
+            covering.push({ ...bounds, coversIt });
+            if (!coversIt) environment.push('cover-did-not-cover-the-window');
+          },
+          comeBack: closeCover,
+        },
       ];
+      const eventsSince = (from: number, to = Infinity): [number, string][] =>
+        windowEvents
+          .filter(([at]) => at >= from && at < to)
+          .map(([at, event]) => [at - from, event]);
+
       for (const { name, leave, comeBack } of ways) {
+        // A step proves something only if the window starts it on screen. After an earlier
+        // step left it off screen (already reported), the rest would prove nothing.
+        if (showHideNow() !== 'show' || (await pageVisibility(window)) !== 'visible') {
+          environment.push(`window-not-on-screen-before-${name}`);
+          break;
+        }
+
         note(`smoke: make the window ${name}`);
+        const leftAt = Date.now();
         leave();
         const paused = await until((status) => status.state === 'paused', PAUSE_TIMEOUT_MS);
+        const msToPaused = paused === 'met' ? Date.now() - leftAt : null;
         const playedMeanwhile =
           (await until((status) => status.state === 'playing', STAY_PAUSED_MS)) === 'met';
-        const pageMeanwhile = await pageVisibility(window);
-        note(`smoke: bring it back (window ${windowState(window)}, page ${pageMeanwhile})`);
+        const meanwhile = {
+          window: windowState(window),
+          lastShowHide: showHideNow(),
+          page: await pageVisibility(window),
+        };
+        note(
+          `smoke: bring it back (window ${meanwhile.window}, last show/hide ` +
+            `${meanwhile.lastShowHide ?? 'none'}, page ${meanwhile.page})`,
+        );
+
+        const cameBackAt = Date.now();
         comeBack();
+        const firstPlaying = until((status) => status.state === 'playing', RESUME_TIMEOUT_MS).then(
+          (wait) => (wait === 'met' ? Date.now() - cameBackAt : null),
+        );
         const resumed = await until(playedFor(1), RESUME_TIMEOUT_MS);
+        const msToPlaying = await firstPlaying;
         const pageAfterwards = await pageVisibility(window);
-        offScreen[name] = { paused, playedMeanwhile, resumed, pageAfterwards };
-        if (paused !== 'met' || playedMeanwhile) failures.push(`kept-playing-while-${name}`);
+        offScreen[name] = {
+          paused,
+          msToPaused,
+          playedMeanwhile,
+          meanwhile,
+          resumed,
+          msToPlaying,
+          pageAfterwards,
+          windowEvents: {
+            leave: eventsSince(leftAt, cameBackAt),
+            comeBack: eventsSince(cameBackAt),
+          },
+        };
+
+        if (paused !== 'met' || playedMeanwhile) {
+          // A cover that neither macOS nor the page noticed leaves the app nothing to go by:
+          // the test's cover did not work, which says nothing about the app.
+          const noticed =
+            meanwhile.lastShowHide !== 'show' ||
+            meanwhile.page !== 'visible' ||
+            meanwhile.window !== 'shown';
+          if (name === 'covered' && !noticed) environment.push('cover-not-noticed-by-macos');
+          else failures.push(`kept-playing-while-${name}`);
+        }
         if (resumed !== 'met') {
-          // Shown again, yet the page is hidden: macOS says the window cannot be seen.
-          if (pageAfterwards === 'visible') failures.push(`did-not-resume-after-${name}`);
-          else environment.push(`window-not-on-screen-after-${name}`);
+          // Shown again, yet the page is hidden, or the window's last show/hide event is not
+          // `show`: macOS says the window cannot be seen, and the app is right not to play
+          // (D-015). Only when both say it can be seen is not playing a failure.
+          if (pageAfterwards === 'visible' && showHideNow() === 'show') {
+            failures.push(`did-not-resume-after-${name}`);
+          } else if (name === 'covered' && pageAfterwards === 'visible') {
+            // Uncovering changed nothing about the window, it was on screen before, and the
+            // page says it is on screen again: macOS sent no `show`. That is the way the app's
+            // rule can leave the video stopped for good (D-015), so it is a failure.
+            failures.push('no-show-after-covered');
+          } else {
+            environment.push(`window-not-on-screen-after-${name}`);
+          }
         }
       }
     }
@@ -246,6 +430,7 @@ export function createSmoke(outFile: string): Smoke {
       audible,
       csp,
       offScreen,
+      cover: covering.at(0) ?? null,
     });
   }
 
@@ -269,18 +454,24 @@ export function createSmoke(outFile: string): Smoke {
 
       // On macOS these events follow what the window server says about the window, so the
       // first "show" is the operating system confirming that it can actually be seen.
+      const record = (event: string): void => {
+        windowEvents.push([Date.now(), event]);
+        note(`window: ${event}`);
+      };
       window.on('show', () => {
         seenOnScreen = true;
-        note('window: show');
+        lastShowHide = 'show';
+        record('show');
       });
       window.on('hide', () => {
-        note('window: hide');
+        lastShowHide = 'hide';
+        record('hide');
       });
       window.on('minimize', () => {
-        note('window: minimize');
+        record('minimize');
       });
       window.on('restore', () => {
-        note('window: restore');
+        record('restore');
       });
 
       void run(window).catch((error: unknown) => {

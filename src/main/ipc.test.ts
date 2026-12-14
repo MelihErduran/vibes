@@ -1,8 +1,21 @@
 import { describe, expect, it, vi } from 'vitest';
+import { IPC } from '@shared/ipc';
+import { INITIAL_SNAPSHOT, type NowPlayingSnapshot } from '@shared/now-playing';
 
-vi.mock('electron', () => ({ app: {}, ipcMain: {} }));
+type Handler = (event: unknown, ...args: unknown[]) => unknown;
 
-const { isTrustedSender, parsePlayerReport } = await import('./ipc');
+/** What registerIpc hands to ipcMain, by channel, so the tests can call it like Electron would. */
+const handlers = vi.hoisted(() => new Map<string, Handler>());
+
+vi.mock('electron', () => ({
+  app: {},
+  ipcMain: {
+    handle: (channel: string, handler: Handler) => handlers.set(channel, handler),
+    on: (channel: string, listener: Handler) => handlers.set(channel, listener),
+  },
+}));
+
+const { isTrustedSender, parsePlayerReport, registerIpc } = await import('./ipc');
 
 describe('isTrustedSender', () => {
   const top = (url: string) => ({ url, parent: null });
@@ -60,5 +73,66 @@ describe('parsePlayerReport', () => {
   it('caps the length of error messages', () => {
     const report = parsePlayerReport({ kind: 'error', code: 5, message: 'x'.repeat(5000) });
     expect(report?.kind === 'error' && report.message.length).toBe(200);
+  });
+});
+
+describe('registerIpc', () => {
+  const uiOrigin = 'klip://app';
+  const fromUi = { senderFrame: { url: 'klip://app/index.html', parent: null }, sender: { id: 7 } };
+  const fromPlayerHost = {
+    senderFrame: { url: 'klip://player/', parent: fromUi.senderFrame },
+    sender: { id: 7 },
+  };
+  const fromElsewhere = {
+    senderFrame: { url: 'https://www.youtube.com/', parent: null },
+    sender: { id: 7 },
+  };
+
+  let current: NowPlayingSnapshot = INITIAL_SNAPSHOT;
+  const onPlayerReport = vi.fn();
+  registerIpc({
+    uiOrigin,
+    onPlayerReport,
+    isWindowShown: (id) => id === 7,
+    getNowPlaying: () => current,
+  });
+
+  const call = (channel: string, event: unknown, ...args: unknown[]): unknown => {
+    const handler = handlers.get(channel);
+    if (!handler) throw new Error(`nothing registered on ${channel}`);
+    return handler(event, ...args);
+  };
+
+  it('answers the now-playing request with the state at the time of asking', () => {
+    expect(call(IPC.getNowPlaying, fromUi)).toBe(INITIAL_SNAPSHOT);
+    current = {
+      playback: { status: 'idle', reason: 'episode' },
+      lastEvent: { type: 'track', at: 9 },
+    };
+    expect(call(IPC.getNowPlaying, fromUi)).toBe(current);
+  });
+
+  it('refuses every request from anything but the top-level UI frame', () => {
+    for (const channel of [IPC.getAppInfo, IPC.getWindowShown, IPC.getNowPlaying]) {
+      expect(() => call(channel, fromPlayerHost)).toThrow('untrusted sender');
+      expect(() => call(channel, fromElsewhere)).toThrow('untrusted sender');
+      expect(() => call(channel, { senderFrame: null, sender: { id: 7 } })).toThrow(
+        'untrusted sender',
+      );
+    }
+  });
+
+  it('answers the window question for the window that asks', () => {
+    expect(call(IPC.getWindowShown, fromUi)).toBe(true);
+    expect(call(IPC.getWindowShown, { ...fromUi, sender: { id: 8 } })).toBe(false);
+  });
+
+  it('passes on valid player reports from the UI only', () => {
+    const report = { kind: 'error', code: 150, message: 'not embeddable' };
+    call(IPC.playerReport, fromPlayerHost, report);
+    call(IPC.playerReport, fromUi, { kind: 'error', code: 'x' });
+    expect(onPlayerReport).not.toHaveBeenCalled();
+    call(IPC.playerReport, fromUi, report);
+    expect(onPlayerReport).toHaveBeenCalledWith(report);
   });
 });

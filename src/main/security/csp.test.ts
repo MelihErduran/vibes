@@ -20,9 +20,17 @@ describe('uiCsp (built app)', () => {
   const policy = uiCsp();
   const directives = parse(policy);
 
-  it('denies by default and allows no remote host at all', () => {
+  it('denies by default and allows exactly one remote host: album art, as images only', () => {
     expect(directives.get('default-src')).toEqual(["'none'"]);
-    expect(remoteSources(policy)).toEqual([]);
+    expect(remoteSources(policy)).toEqual(['https://i.scdn.co']);
+    expect(directives.get('img-src')).toEqual(["'self'", 'data:', 'https://i.scdn.co']);
+  });
+
+  it('blocks the smoke check probe (an image from a host nobody allowed)', () => {
+    // src/main/smoke.ts loads https://csp-probe.invalid/x.png and expects img-src to stop it.
+    expect(directives.get('img-src')).not.toContain('https:');
+    expect(policy).not.toContain('csp-probe.invalid');
+    expect(policy).not.toContain('*');
   });
 
   it('runs only our own script, with no inline or eval escape hatch', () => {
@@ -48,8 +56,14 @@ describe('uiCsp (dev server)', () => {
   it('loosens only what Vite needs', () => {
     expect(directives.get('script-src')).toEqual(["'self'", "'unsafe-inline'"]);
     expect(directives.get('connect-src')).toEqual(["'self'", 'ws://localhost:5173']);
-    expect(remoteSources(policy)).toEqual(['ws://localhost:5173']);
+    expect(new Set(remoteSources(policy))).toEqual(
+      new Set(['https://i.scdn.co', 'ws://localhost:5173']),
+    );
     expect(policy).not.toContain('unsafe-eval');
+  });
+
+  it('allows the same album art host as the built app, and no other image host', () => {
+    expect(directives.get('img-src')).toEqual(["'self'", 'data:', 'https://i.scdn.co']);
   });
 
   it('still frames only the player host', () => {

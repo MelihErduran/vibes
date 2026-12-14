@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 // Starts the app in smoke mode (see src/main/smoke.ts) and reports whether the real YouTube
 // player played, muted, under our Content-Security-Policy, and paused while the window was
-// off screen.
+// off screen (hidden, minimized, or covered by another window) and resumed when it was back.
 //
 //   node scripts/smoke.mjs dev        # electron-vite dev server (UI on http://localhost)
 //   node scripts/smoke.mjs preview    # built bundles, unpackaged (UI on klip://app); run `npm run build` first
 //   node scripts/smoke.mjs packaged   # release/mac-arm64/Klip.app; run `npm run package` first
 //
 // Needs a network connection and a desktop you can see: a small window appears in the
-// top-right corner for about 15 seconds, and is hidden and minimized once along the way. If
+// top-right corner for about 20 seconds, and is hidden, minimized, and covered by a black
+// window for a few seconds each along the way. If
 // the window cannot actually be seen (you are in a full-screen app or on another Space, or
 // the screen is locked) the run is inconclusive and is tried again, up to three times.
 //

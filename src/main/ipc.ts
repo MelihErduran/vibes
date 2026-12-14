@@ -7,6 +7,7 @@
 import { app, ipcMain, type WebFrameMain } from 'electron';
 import { APP_BUNDLE_ID, APP_NAME, appReferer, originOf } from '@shared/app-identity';
 import { IPC, type AppInfo, type PlayerReport } from '@shared/ipc';
+import type { NowPlayingSnapshot } from '@shared/now-playing';
 import { parseHostStatus } from '@shared/player-protocol';
 
 export function isTrustedSender(
@@ -55,9 +56,19 @@ export interface IpcOptions {
   onPlayerReport: (report: PlayerReport) => void;
   /** Is the window that holds these web contents shown and not minimized? */
   isWindowShown: (webContentsId: number) => boolean;
+  /**
+   * The now-playing state right now. Changes are pushed separately, on `IPC.nowPlaying`, by
+   * whoever owns the state; this only answers the UI's first question.
+   */
+  getNowPlaying: () => NowPlayingSnapshot;
 }
 
-export function registerIpc({ uiOrigin, onPlayerReport, isWindowShown }: IpcOptions): void {
+export function registerIpc({
+  uiOrigin,
+  onPlayerReport,
+  isWindowShown,
+  getNowPlaying,
+}: IpcOptions): void {
   ipcMain.handle(IPC.getAppInfo, (event) => {
     if (!isTrustedSender(event.senderFrame, uiOrigin)) throw new Error('untrusted sender');
     return getAppInfo();
@@ -66,6 +77,11 @@ export function registerIpc({ uiOrigin, onPlayerReport, isWindowShown }: IpcOpti
   ipcMain.handle(IPC.getWindowShown, (event) => {
     if (!isTrustedSender(event.senderFrame, uiOrigin)) throw new Error('untrusted sender');
     return isWindowShown(event.sender.id);
+  });
+
+  ipcMain.handle(IPC.getNowPlaying, (event) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) throw new Error('untrusted sender');
+    return getNowPlaying();
   });
 
   ipcMain.on(IPC.playerReport, (event, payload: unknown) => {

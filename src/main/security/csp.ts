@@ -17,6 +17,12 @@ function serialize(directives: Directives): string {
 /** The only remote origin any page of ours loads script or frames from. */
 const YOUTUBE = 'https://www.youtube.com';
 
+/**
+ * Spotify's image CDN, where the artwork URL Spotify reports for a track points (every track
+ * measured in M0 was on this host). Images only, and only on the UI page.
+ */
+const SPOTIFY_ARTWORK = 'https://i.scdn.co';
+
 export interface UiCspOptions {
   /** Origin of the Vite dev server when running `npm run dev`; undefined in built apps. */
   devServerOrigin?: string | undefined;
@@ -24,7 +30,8 @@ export interface UiCspOptions {
 
 /**
  * Policy of the UI page. It runs only our own bundled script and may frame only the player
- * host. It makes no network requests itself: the main process does all I/O.
+ * host. It fetches nothing itself (the main process does all I/O); the one remote thing it
+ * loads is album art, as plain images (docs/DECISIONS.md, D-007).
  */
 export function uiCsp({ devServerOrigin }: UiCspOptions = {}): string {
   const dev = devServerOrigin !== undefined;
@@ -34,7 +41,7 @@ export function uiCsp({ devServerOrigin }: UiCspOptions = {}): string {
     // and talks to the dev server over a websocket.
     'script-src': dev ? ["'self'", "'unsafe-inline'"] : ["'self'"],
     'style-src': dev ? ["'self'", "'unsafe-inline'"] : ["'self'"],
-    'img-src': ["'self'", 'data:'],
+    'img-src': ["'self'", 'data:', SPOTIFY_ARTWORK],
     'font-src': ["'self'"],
     'connect-src': dev ? ["'self'", devServerOrigin.replace(/^http/, 'ws')] : ["'none'"],
     'frame-src': [PLAYER_HOST_ORIGIN],
