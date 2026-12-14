@@ -324,7 +324,7 @@ Melih's call, made after M1 was committed. It closes D-004.
 What changes with the name:
 
 - macOS sees a new app, so the packaged app asks for the "control Spotify" permission again. It asks after every rebuild anyway (D-013). `npm run dev` is unaffected: there the permission belongs to the terminal.
-- Electron's user-data folder follows the name: `~/Library/Application Support/vibes`. Nothing is carried over from the old `Klip` folder, which held only the browser's caches; the store arrives in M2.
+- Electron's user-data folder follows the name: `~/Library/Application Support/vibes`. Nothing was carried over from the old `Klip` folder, which held only the browser's caches and was deleted; the store arrives in M2.
 
 Checked after the rename:
 

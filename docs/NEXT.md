@@ -104,6 +104,6 @@ The plan for each is in `docs/BRIEF.md`. These are the findings that change how 
 ## On this machine, not in git
 
 - `release/` holds the packaged app (`release/mac-arm64/vibes.app`) and the spike app. Rebuild with `npm run package`.
-- `~/Library/Application Support/vibes` is the app's user-data folder. `~/Library/Application Support/Klip` is left over from the working title: it holds only the browser's caches and cookies, and can be deleted.
+- `~/Library/Application Support/vibes` is the app's user-data folder. So far it holds only the browser's caches and cookies; the store arrives in M2.
 - `spikes/**/results/` holds raw measurements, including the names of tracks Melih was listening to. Keep it out of git and out of any request to an outside service.
 - The live check writes its trace and results to a directory under the OS temp dir (or `--out`). They contain no track names, artists or URIs: tracks appear as numbers.
