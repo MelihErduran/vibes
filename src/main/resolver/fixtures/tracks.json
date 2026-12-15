@@ -1,7 +1,7 @@
 [
   {
     "id": "kaanwein-sen-and-ben",
-    "kinds": [],
+    "kinds": ["turkish-music-video"],
     "track": {
       "uri": "spotify:track:6HvGh3LtcKnxWsnxpoqDPD",
       "kind": "track",
@@ -11,12 +11,15 @@
       "albumArtist": "kaanwein",
       "durationSeconds": 107.549
     },
-    "expect": null,
+    "expect": {
+      "verdict": "video",
+      "videoIds": ["9z2n-HeTbSs"]
+    },
     "note": null
   },
   {
     "id": "fakemink-chiltern-firehouse",
-    "kinds": [],
+    "kinds": ["other"],
     "track": {
       "uri": "spotify:track:4qS0HFIVCwj0AS3zR7hdyi",
       "kind": "track",
@@ -26,12 +29,15 @@
       "albumArtist": "fakemink",
       "durationSeconds": 142.655
     },
-    "expect": null,
-    "note": null
+    "expect": {
+      "verdict": "video",
+      "videoIds": ["4nKg4uV8H38"]
+    },
+    "note": "The title ends in a detached full stop, and the official video credits a second artist that Spotify does not name."
   },
   {
     "id": "drake-make-them-know",
-    "kinds": [],
+    "kinds": ["other"],
     "track": {
       "uri": "spotify:track:1xO3PpGchMqMmmF6OEtH5Y",
       "kind": "track",
@@ -41,12 +47,15 @@
       "albumArtist": "Drake",
       "durationSeconds": 244.286
     },
-    "expect": null,
-    "note": null
+    "expect": {
+      "verdict": "video",
+      "videoIds": ["rThDEqJsRtk"]
+    },
+    "note": "The official video is 53 s shorter than the song (3:11 for 4:04)."
   },
   {
     "id": "purc-two-faced",
-    "kinds": [],
+    "kinds": ["other"],
     "track": {
       "uri": "spotify:track:56a6CtWeC2XBoYbHIXnJXC",
       "kind": "track",
@@ -56,12 +65,15 @@
       "albumArtist": "purc",
       "durationSeconds": 352.759
     },
-    "expect": null,
-    "note": null
+    "expect": {
+      "verdict": "video",
+      "videoIds": ["Ph7a_LSY6rc"]
+    },
+    "note": "The artist’s own upload says nothing about what kind of video it is."
   },
   {
     "id": "puresnow-i-wanna-be-honest",
-    "kinds": [],
+    "kinds": ["other"],
     "track": {
       "uri": "spotify:track:5anhQfzFw43g2yHDJ8tk8m",
       "kind": "track",
@@ -71,12 +83,15 @@
       "albumArtist": "PureSnow",
       "durationSeconds": 140.983
     },
-    "expect": null,
-    "note": null
+    "expect": {
+      "verdict": "video",
+      "videoIds": ["1_PJiCgloqo"]
+    },
+    "note": "The plain case: an official video on the artist’s own channel."
   },
   {
     "id": "fakemink-wrong-relief",
-    "kinds": [],
+    "kinds": ["deep-cut-no-video"],
     "track": {
       "uri": "spotify:track:4N50ppHmWKVxjbSlDWNk9M",
       "kind": "track",
@@ -86,12 +101,14 @@
       "albumArtist": "fakemink",
       "durationSeconds": 137.159
     },
-    "expect": null,
-    "note": null
+    "expect": {
+      "verdict": "no-video"
+    },
+    "note": "The only official upload is titled Official Audio, which is not shown (D-034; confirmed by Melih, D-039)."
   },
   {
     "id": "drake-b-s-on-the-table-feat-21-savage",
-    "kinds": [],
+    "kinds": ["feat"],
     "track": {
       "uri": "spotify:track:4ygJHbpMGwZknVFaRikdFr",
       "kind": "track",
@@ -101,12 +118,15 @@
       "albumArtist": "Drake",
       "durationSeconds": 133.647
     },
-    "expect": null,
-    "note": null
+    "expect": {
+      "verdict": "video",
+      "videoIds": ["Z8wKeg_nRVI"]
+    },
+    "note": "The official video runs 36 s past the song."
   },
   {
     "id": "pastel-ghost-dark-beach-sped-up",
-    "kinds": [],
+    "kinds": ["remix"],
     "track": {
       "uri": "spotify:track:0OPUznDeQxJZXmRfd2lfY3",
       "kind": "track",
@@ -116,12 +136,15 @@
       "albumArtist": "Pastel Ghost",
       "durationSeconds": 195.8
     },
-    "expect": null,
-    "note": null
+    "expect": {
+      "verdict": "video",
+      "videoIds": ["UhZp1-YIh1M"]
+    },
+    "note": "A sped-up version: the right video is the artist’s sped-up upload, not the original song’s video."
   },
   {
     "id": "serebro",
-    "kinds": [],
+    "kinds": ["other"],
     "track": {
       "uri": "spotify:track:1EaaP14bQipw7QlquktnqA",
       "kind": "track",
@@ -131,12 +154,15 @@
       "albumArtist": "SEREBRO",
       "durationSeconds": 242.908
     },
-    "expect": null,
-    "note": null
+    "expect": {
+      "verdict": "video",
+      "videoIds": ["ivB-uGCnqOc"]
+    },
+    "note": "A Cyrillic title. The official video is on the producer’s channel, which no free source names; it passes at exactly the accept score."
   },
   {
     "id": "puresnow-fr-dom",
-    "kinds": [],
+    "kinds": ["other"],
     "track": {
       "uri": "spotify:track:07HG6F6y452AQlHKpnY2qR",
       "kind": "track",
@@ -146,7 +172,10 @@
       "albumArtist": "PureSnow",
       "durationSeconds": 111
     },
-    "expect": null,
-    "note": null
+    "expect": {
+      "verdict": "video",
+      "videoIds": ["9n8Zk9yWsIg"]
+    },
+    "note": "Spotify spells the title with money signs; YouTube spells it FREEDOM (D-038)."
   }
 ]

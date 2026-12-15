@@ -530,3 +530,10 @@ The brief asks for Vitest fixtures from about ten of Melih's tracks and a right 
 - `npm run smoke -- packaged` does not build: it runs whatever is in `release/`. Twice today it "passed" against yesterday's app. Run `npm run package` first and look at the result's screenshot.
 - The smoke check has a new step: the run's match is switched to "no video" and back. In a real window the player stops (22 ms in dev), its box leaves the layout, the message takes its place, and the video plays again afterwards. That is the first time the `stop` command and the hidden player ran outside unit tests.
 - `npm run live` passed with the resolver wired in (and off, D-036). Spotify was put back; the volume read 27 for 28, the AppleScript quirk in D-027.
+
+## D-039 · 2026-12-14 · Melih's answers on M2: the ten picks, "Official Audio", and branches
+
+- **The ten fixture picks are right**, the "no video" for the track that has only an "Official Audio" upload included. They are in `tracks.json` as `expect`, so the gate in `replay.test.ts` now counts: 10 of 10, against the brief's 9. That is M2's acceptance target met.
+  - `kinds` and `note` were filled in by Claude from the titles and the picks, not by Melih: one Turkish music video, one "feat.", one remix (a sped-up version), one deep cut with no video, and six `other` with a note on what each one tests. The set still has no live version, no visualizer-only track and no English video with a long intro.
+- **"Official Audio" stays rejected** (D-034 stands). His rule: when a song has no music video and no visualizer, show the album art, or later a background video. Album art is M4's fallback. Background videos are a future spec of his, not written down yet (`docs/NEXT.md`).
+- **Branches.** He asked for everything on `main` and the leftover branches deleted. M2 was fast-forwarded into `main` and pushed, and `m0-spike-scaffold`, `m1-now-playing` and `m2-resolver` were deleted here and on GitHub, each after checking that `main` contains it. D-002 still holds with one change: a milestone branch is deleted once it is merged.

@@ -2,53 +2,37 @@
 
 Read this first in a new session. It says where the project stands, what is waiting on Melih, and what to do next. Update it whenever work stops: at the end of a milestone, or midway if a session ends early.
 
-Last updated: 2026-12-14, at the end of M2.
+Last updated: 2026-12-14, after M2 was merged.
 
 ## Where things stand
 
-- **M0 and M1 are done** and merged into `main`.
-- **M2 (resolver + cache) is built and committed on the branch `m2-resolver`**, which is pushed (D-029). It is not merged: `main` takes a milestone only after Melih's go-ahead (D-002).
+- **M0, M1 and M2 are done** and on `main`, which is pushed. There are no other branches: a milestone branch is deleted once it is merged (D-039).
+- **What M2 added (resolver + cache).**
   - When the track changes, the app finds its video: the cache first (SQLite in the user-data folder), then the free sources (TheAudioDB, MusicBrainz, Wikidata), then at most two YouTube searches, with every candidate checked through `videos.list` and scored. The best one plays; the next four are kept for "Wrong video".
   - Under the strip there is a controls row: "Wrong video", a field to paste a YouTube link and pin it, "Unpin", "Try again", and the YouTube API key (stored with `safeStorage`, never shown again). The debug panel shows the match, its reasons, the day's quota and how many tracks are queued for tomorrow.
   - With no video, the player stops and leaves the stage, and a message says why (nothing found, no key, quota used up, offline).
   - The video still starts at 0 and is not synced to the song. That is M3.
-- **What passed on 2026-12-14**, on the code as committed:
+- **What passed on 2026-12-14:**
   - `npm run check`: 71 files, 2,260 tests (10 of them are the fixture replays, which run only where the recordings are).
-  - `npm run package`, then `npm run smoke -- packaged`: pass, including the new "song with no video" step and the store probe (the SQLite module loads from outside the asar).
-  - `npm run live`: pass, with Spotify put back as it was. It now runs the app with the resolver off (D-036).
-  - The ten fixture tracks recorded from the real services and replayed offline: nine get a video, one gets "no video" (D-038).
+  - `npm run package`, then `npm run smoke -- packaged`: pass, including the "song with no video" step and the store probe (the SQLite module loads from outside the asar).
+  - `npm run live`: pass, with Spotify put back as it was. It runs the app with the resolver off (D-036).
+  - The ten fixture tracks, recorded from the real services and replayed offline: 10 of 10 right against the answers Melih confirmed (D-038, D-039). The brief asks for 9.
 - **Not done, and why:** the app has not been run with the real resolver against a real song. That would look up videos for whatever is in Melih's Spotify, which development does not do without him (D-029). It is the first thing in the list below.
-- M2's decisions are D-029 to D-038 in `docs/DECISIONS.md`.
+- **M3 has not been started.** Start it only when Melih says so.
+- M2's decisions are D-029 to D-039 in `docs/DECISIONS.md`.
 
 ## Waiting on Melih
 
-1. **Try M2 and say go, or say what to change.** `npm run dev` with Spotify open. In development the app uses the key in `.env.local`; from then on it asks YouTube and the free sources about whatever plays, as the finished app will. (`VIBES_RESOLVER=off npm run dev` reads Spotify and looks nothing up.) Things to try: skip through a few tracks, "Wrong video", paste a link to pin and "Unpin", a track with no video, then the same track again (it should come from the cache at once: the debug panel says `cached`).
-2. **Confirm the ten fixture picks** (next section). The 9-of-10 target is checked only against answers he has confirmed.
-3. **One policy question from the fixtures: "Official Audio" uploads.** One track's only official upload is titled "Official Audio" on the artist's own channel. D-034 rejects those like art tracks (the brief's reason: a still image is no better than the album art), so that track shows no video. If he would rather see the artist's upload than nothing, it is one cue to remove.
-4. **Choices in the M2 window** that were kept neutral and are his (D-037): the controls row and its labels, every message in `src/renderer/src/match/match-text.ts`, and the debug panel's new fields. The M1 choices (D-025) are still open too.
-5. **The M1 checks that need him at the screen** (below). Still open.
+1. **Say go for M3.**
+2. **Try the app with real songs.** `npm run dev` with Spotify open. In development the app uses the key in `.env.local`; from then on it asks YouTube and the free sources about whatever plays, as the finished app will. (`VIBES_RESOLVER=off npm run dev` reads Spotify and looks nothing up.) Things to try: skip through a few tracks, "Wrong video", paste a link to pin and "Unpin", a track with no video, then the same track again (it should come from the cache at once: the debug panel says `cached`).
+3. **Choices in the M2 window** that were kept neutral and are his (D-037): the controls row and its labels, every message in `src/renderer/src/match/match-text.ts`, and the debug panel's new fields. The M1 choices (D-025) are still open too.
+4. **The M1 checks that need him at the screen** (below). Still open.
+5. **More fixture kinds, if he wants them.** The ten have no live version, no visualizer-only track and no English video with a long intro, which the brief lists. `npm run fixtures:capture` adds the track Spotify is playing; `npm run fixtures:record` then records it (two searches).
 6. **Policy:** the two risks in D-017 and the scoring question in D-031. None blocks a personal build; M6 and open-sourcing need them decided.
 
-## The ten fixture picks to confirm
+## The fixtures
 
-`npm run fixtures:report` prints this with every reason; `--all` adds every candidate that was scored. The recordings behind it are on this machine only and expire on 2027-01-13 (YouTube's 30-day rule); `npm run fixtures:record` makes them again for at most 19 searches.
-
-| #   | Fixture                                 | Pick                                                                                                                               | Score |
-| --- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| 1   | `kaanwein-sen-and-ben`                  | https://youtu.be/9z2n-HeTbSs "kaanwein - sen&ben (Music Video)", channel kaanwein                                                  | 98    |
-| 2   | `fakemink-chiltern-firehouse`           | https://youtu.be/4nKg4uV8H38 "(official music video)", channel fakemink                                                            | 110   |
-| 3   | `drake-make-them-know`                  | https://youtu.be/rThDEqJsRtk "Drake - Make Them Know", DrakeVEVO. **3:11 for a 4:04 song**                                         | 108   |
-| 4   | `purc-two-faced`                        | https://youtu.be/Ph7a_LSY6rc "two faced - purc", channel purc. Not labelled a video of any kind                                    | 77    |
-| 5   | `puresnow-i-wanna-be-honest`            | https://youtu.be/1_PJiCgloqo "(Official Video)", channel PureSnow                                                                  | 105   |
-| 6   | `fakemink-wrong-relief`                 | **no video** (only an "Official Audio" upload; see the question above)                                                             |       |
-| 7   | `drake-b-s-on-the-table-feat-21-savage` | https://youtu.be/Z8wKeg_nRVI DrakeVEVO, 2:49 for 2:13                                                                              | 115   |
-| 8   | `pastel-ghost-dark-beach-sped-up`       | https://youtu.be/UhZp1-YIh1M "Dark Beach (Sped Up)", channel PASTEL GHOST                                                          | 109   |
-| 9   | `serebro`                               | https://youtu.be/ivB-uGCnqOc "SEREBRO – СЛОМАНА", the producer's channel. **Passed at exactly 60**, the lowest score that is shown | 60    |
-| 10  | `puresnow-fr-dom`                       | https://youtu.be/9n8Zk9yWsIg "PureSnow - FREEDOM (Official Music Video)" (found after the fix in D-038)                            | 103   |
-
-For each: is it the right video? If another one is right, its link. Then `expect` and `kinds` are filled in `tracks.json` and the gate in `replay.test.ts` starts to count.
-
-The set has no live version, and the brief's list of kinds asks for one (also a visualizer-only track and an English video with a long intro, if none of these ten is one). `npm run fixtures:capture` adds tracks from what Spotify is playing.
+Ten tracks in `src/main/resolver/fixtures/tracks.json`, each with the answer Melih confirmed (`expect`). `npm run fixtures:report` replays them offline and prints every pick with its reasons; `--all` adds every candidate that was scored. The recordings behind it are on this machine only and expire on 2027-01-13 (YouTube's 30-day rule); `npm run fixtures:record` makes them again for at most 19 searches. Without recordings the replay tests are skipped, not failed.
 
 ## Checks that need Melih at the screen
 
@@ -73,18 +57,16 @@ Use the debug panel: "on screen" says whether the player may play, "spotify" say
 
 ## Starting a session
 
-After Melih's go-ahead for M2:
+After Melih's go-ahead for M3:
 
 ```sh
-git switch main && git merge --ff-only m2-resolver && git push   # D-002, D-029
-git switch -c m3-sync-lock
+git switch main && git pull --ff-only
+git switch -c m3-sync-lock      # D-002: one branch per milestone, deleted once merged (D-039)
 npm install      # only if node_modules is missing
 npm run check    # should pass before anything is changed
 ```
 
 Then read the M3 line and the sync section of `docs/BRIEF.md`, and D-012, D-026 and D-027.
-
-If he asks for changes to M2 instead, stay on `m2-resolver`.
 
 - After touching anything under `src/main/now-playing/`, run `npm run live`; it operates his Spotify, so ask first in each session (D-020).
 - After touching the player, the CSP, window visibility or packaging: `npm run package`, then `npm run smoke -- packaged`. The smoke check does not build (D-038).
@@ -118,6 +100,7 @@ Follow-ups from M2, none of them blocking:
   - If it earns its place it is one more adapter behind `FreeSources` (`src/main/resolver/sources/`), a new host in the allowlist and a DECISIONS entry. Its link is a candidate like any other: checked with `videos.list` and scored.
   - Why it matters more than it did: on the ten fixture tracks the free sources gave no video link at all, and an official channel for two of seven artists (D-038). Every new track costs one or two of the day's 100 searches.
   - Not for lyrics: the API returns no lyric text, getting it would mean scraping genius.com, and Genius lyrics carry no timestamps. Synced lyrics stay with LRCLIB (M4).
+- **Background videos** (Melih, 2026-12-14): something to show when a song has no music video and no visualizer, besides the album art. He has it in mind as a future spec; it is not written down yet. Ask him for it before M4's fallbacks are designed. An artist's "Official Audio" upload is not that fallback (D-039).
 - **LRCLIB's coverage of small Turkish artists** is unmeasured. Start M4's lyrics work with a quick spike on the fixture tracks.
 
 ## Later milestones: what M0, M1 and M2 already tell us
