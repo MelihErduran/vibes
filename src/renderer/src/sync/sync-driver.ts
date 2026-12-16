@@ -143,6 +143,7 @@ export function reportCommand(
     case 'play':
     case 'pause':
     case 'stop':
+    case 'speed':
       return { seq, type: command.type, reason, seconds: null };
     case 'hello':
       return null; // a handshake, which the engine never sends

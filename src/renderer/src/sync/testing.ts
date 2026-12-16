@@ -52,6 +52,10 @@ export const SIM_PLAYER = {
   /** A black player (a load paused before it played) plays this soon after `play` (M3). */
   blackPlayMs: 115,
   blackLagMs: [63, 81, 102],
+  /** Another speed for a moment leaves it this far behind, whichever way it went (D-064)... */
+  speedLagMs: [14, 21, 26],
+  /** ...and its time is steady again this long after. It says `playing` throughout. */
+  speedSettleMs: [0, 280],
   /** A pause takes effect this soon (D-012). */
   pauseMs: 10,
   /** `ended` comes this long before the true end (M3: 0 to 0.08 s). */
@@ -151,6 +155,8 @@ export interface PlayerQuirks {
   preRollAd: { ms: number; reports: 'frozen' | 'ad-clock' } | null;
   /** The duration the player reports, if it is wrong (a video that ends before it says). */
   wrongDurationS: number | null;
+  /** The video has one speed only, as live ones do: it takes no notice of another. */
+  oneSpeed: boolean;
 }
 
 export const DEFAULT_QUIRKS: PlayerQuirks = {
@@ -158,6 +164,7 @@ export const DEFAULT_QUIRKS: PlayerQuirks = {
   stallAfterSeekMs: null,
   preRollAd: null,
   wrongDurationS: null,
+  oneSpeed: false,
 };
 
 /** The host page and the YouTube player in it, as far as the engine can tell them apart. */
@@ -226,6 +233,7 @@ export class SimPlayer {
   receive({ seq, command }: NumberedCommand, now: number): void {
     if (command.type === 'hello') return;
     this.lastSeq = seq;
+    this.endSpeed(now);
     this.stale = { until: now + draw(this.random, SIM_PLAYER.staleMs), ...this.reported(now) };
     if (!this.exists) {
       this.whileBuilding(command, now);
@@ -261,6 +269,7 @@ export class SimPlayer {
       case 'stop':
         this.pending = null;
         break;
+      case 'speed':
       case 'hello':
         break;
     }
@@ -282,6 +291,9 @@ export class SimPlayer {
         break;
       case 'stop':
         this.stop(now);
+        break;
+      case 'speed':
+        this.speed(command.rate, command.durationMs, now);
         break;
       case 'hello':
         break;
@@ -483,6 +495,24 @@ export class SimPlayer {
     this.stillUntil = now + stall;
     this.buffer(target, now, stall);
     this.transientEnd(target, now);
+  }
+
+  /** The host plays at another speed for a moment, and then at the normal one (D-064). */
+  private speed(rate: number, durationMs: number, now: number): void {
+    if (this.quirks.oneSpeed || this.state !== 'playing' || this.ad !== null) return;
+    const lagS = draw(this.random, SIM_PLAYER.speedLagMs) / 1000;
+    this.picture = { time: read(this.picture, now), at: now, rate };
+    this.later(now + durationMs, () => {
+      this.endSpeed(this.scheduledNow);
+    });
+    this.later(now + durationMs + draw(this.random, SIM_PLAYER.speedSettleMs), () => {
+      this.picture = { ...this.picture, time: this.picture.time - lagS };
+    });
+  }
+
+  private endSpeed(now: number): void {
+    if (this.picture.rate === 0 || this.picture.rate === 1) return;
+    this.picture = { time: read(this.picture, now), at: now, rate: 1 };
   }
 
   /** M3: a seek or load close to the end brings a passing `ended`. */

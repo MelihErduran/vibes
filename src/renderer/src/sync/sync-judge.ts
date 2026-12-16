@@ -1,9 +1,11 @@
 /**
  * The judgements behind the drift loop (sync-engine.ts): how far off the video is, whether
- * that is worth a seek yet, how long to wait between seeks, and how far ahead to aim one.
+ * that is worth correcting yet and how, how long to wait between corrections, and how far ahead
+ * to aim a seek.
  *
  * Pure functions of their arguments. The numbers are in sync-tuning.ts.
  */
+import type { OtherSpeed } from '@shared/player-protocol';
 import {
   COLD_LOAD_LAG_MS,
   DRIFT_PATIENCE_MS,
@@ -20,7 +22,11 @@ import {
   MIN_DRIFT_SAMPLES,
   MIN_LOAD_LAG_MS,
   MIN_SEEK_LAG_MS,
+  MAX_SPEED_SHIFT_MS,
   QUIET_SPELL_MS,
+  SPEED_LAG_MS,
+  SPEED_MISS_MS,
+  SPEED_STEP,
 } from './sync-tuning';
 
 /** One report of a playing video: where it was (seconds) at `at` (epoch ms). */
@@ -95,6 +101,36 @@ export function patienceFor(driftMs: number): number {
   return DRIFT_PATIENCE_MS * Math.min(1, Math.max(0, 1 - excess));
 }
 
+// ---- Another speed instead of a seek -------------------------------------------------------
+
+export interface SpeedChange {
+  readonly rate: OtherSpeed;
+  readonly durationMs: number;
+}
+
+/** Less than this at another speed is not told apart from this. */
+const MIN_SPEED_MS = 20;
+
+/**
+ * Which speed puts right a video that is `offMs` ahead (negative: behind), and for how long; null
+ * when it is too far off for that. The change itself costs SPEED_LAG_MS, which helps a video that
+ * is ahead and not one that is behind.
+ */
+export function speedChangeFor(offMs: number): SpeedChange | null {
+  if (Math.abs(offMs) > MAX_SPEED_SHIFT_MS) return null;
+  const ahead = offMs > 0;
+  const byMs = ahead ? offMs - SPEED_LAG_MS : SPEED_LAG_MS - offMs;
+  return {
+    rate: ahead ? 0.75 : 1.25,
+    durationMs: Math.max(MIN_SPEED_MS, Math.round(byMs / SPEED_STEP)),
+  };
+}
+
+/** Whether a video that was `offMs` off and is now `leftMs` off took no notice of the change. */
+export function ignoredSpeed(offMs: number, leftMs: number): boolean {
+  return Math.abs(leftMs) > Math.max(SPEED_MISS_MS, Math.abs(offMs) / 2);
+}
+
 // ---- Not stuttering ------------------------------------------------------------------------
 
 /** How often the drift loop may correct, and what it has learnt about corrections lately. */
@@ -117,7 +153,7 @@ export const initialBackoff: Backoff = {
 };
 
 /**
- * Whether the drift read is worth a seek now. `starting` says that the video has not been in
+ * Whether the drift read is worth a correction now. `starting` says that the video has not been in
  * step since the song started, jumped or changed: what is off then is how it started, which
  * does not go away, so there is nothing to wait for.
  */

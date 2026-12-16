@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MAX_SPEED_MS,
   PLAYER_CHANNEL,
   commandEnvelope,
   describePlayerError,
@@ -56,6 +57,8 @@ describe('commands', () => {
     { type: 'stop' },
     { type: 'load', videoId: 'M7lc1UVf-VE', startSeconds: 12.5 },
     { type: 'seek', seconds: 0 },
+    { type: 'speed', rate: 1.25, durationMs: 400 },
+    { type: 'speed', rate: 0.75, durationMs: MAX_SPEED_MS },
   ];
 
   it('survive a round trip through the envelope', () => {
@@ -82,6 +85,10 @@ describe('commands', () => {
       { channel: PLAYER_CHANNEL, seq: 1, type: 'load', videoId: 'M7lc1UVf-VE' },
       { channel: PLAYER_CHANNEL, seq: 1, type: 'load', videoId: 'M7lc1UVf-VE', startSeconds: -1 },
       { channel: PLAYER_CHANNEL, seq: 1, type: 'load', videoId: 'M7lc1UVf-VE', startSeconds: '3' },
+      { channel: PLAYER_CHANNEL, seq: 1, type: 'speed', rate: 2, durationMs: 400 },
+      { channel: PLAYER_CHANNEL, seq: 1, type: 'speed', rate: 1.25, durationMs: 0 },
+      { channel: PLAYER_CHANNEL, seq: 1, type: 'speed', rate: 1.25, durationMs: MAX_SPEED_MS + 1 },
+      { channel: PLAYER_CHANNEL, seq: 1, type: 'speed', rate: 1.25 },
       { channel: PLAYER_CHANNEL, seq: 1, type: 'seek', seconds: Number.NaN },
       { channel: PLAYER_CHANNEL, seq: 1, type: 'seek', seconds: Number.POSITIVE_INFINITY },
     ];

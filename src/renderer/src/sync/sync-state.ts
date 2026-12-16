@@ -30,11 +30,12 @@ export interface Loaded {
 }
 
 /**
- * The last command that moved or started the video (a load, a play, or a seek while playing),
+ * The last command that moved or started the video (a load, a play, or a seek or another speed
+ * while playing),
  * until its outcome is known. Reports say where the video is only once it has taken effect.
  */
 export interface Move {
-  readonly kind: 'load' | 'play' | 'seek';
+  readonly kind: 'load' | 'play' | 'seek' | 'speed';
   readonly seq: number;
   readonly at: number;
   readonly reason: SyncReason;
@@ -42,6 +43,8 @@ export interface Move {
   readonly learnMs: number | null;
   /** For a drift correction, the drift it corrected. */
   readonly corrected: number | null;
+  /** For another speed: for how long, and how far off the video was. */
+  readonly speed: { readonly durationMs: number; readonly offMs: number } | null;
   /** A play that must be followed by a seek at once: the paused video was in the wrong place. */
   readonly resync: boolean;
   /** A report with its number has shown a state other than `playing`. */
@@ -89,8 +92,11 @@ export interface SyncState {
   readonly lastPlaying: Sample | null;
   readonly subject: Subject | null;
   readonly latencySeconds: number;
-  /** An offset or latency change not carried out yet: when the first and the last came. */
-  readonly nudge: { readonly since: number; readonly last: number } | null;
+  /**
+   * An offset or latency change not carried out yet: when the first and the last came, and how
+   * far they move the video in all.
+   */
+  readonly nudge: { readonly since: number; readonly last: number; readonly byMs: number } | null;
   /** Spotify was sought while playing, and the video has not followed yet. */
   readonly jumpPending: boolean;
   /** Since when the target has named another track than Spotify's. */
@@ -110,6 +116,8 @@ export interface SyncState {
   readonly quietUntil: number;
   readonly backoff: Backoff;
   readonly lags: Lags;
+  /** This video did not follow a change of speed: it is only sought (SPEED_MISS_MS). */
+  readonly oneSpeed: boolean;
   /** A load has been sent since the host started: the player exists, and loads are quicker. */
   readonly warm: boolean;
 }
@@ -138,6 +146,7 @@ export const initialSyncState: SyncState = {
   quietUntil: Number.NEGATIVE_INFINITY,
   backoff: initialBackoff,
   lags: initialLags,
+  oneSpeed: false,
   warm: false,
 };
 

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { MAX_SPEED_MS } from '@shared/player-protocol';
 import {
   afterCorrection,
   afterReading,
   correctionDue,
+  ignoredSpeed,
   initialBackoff,
   initialLags,
   learnLag,
@@ -11,6 +13,7 @@ import {
   patienceFor,
   readDrift,
   seekLagMs,
+  speedChangeFor,
   type Sample,
 } from './sync-judge';
 import {
@@ -21,10 +24,38 @@ import {
   LAG_WINDOW,
   MAX_CORRECTION_GAP_MS,
   MAX_SEEK_LAG_MS,
+  MAX_SPEED_SHIFT_MS,
   MIN_CORRECTION_GAP_MS,
   MIN_SEEK_LAG_MS,
   QUIET_SPELL_MS,
+  SPEED_LAG_MS,
 } from './sync-tuning';
+
+describe('another speed instead of a seek', () => {
+  it('takes the video where it should be, whichever way, with what the change costs', () => {
+    for (let offMs = -MAX_SPEED_SHIFT_MS; offMs <= MAX_SPEED_SHIFT_MS; offMs += 7) {
+      const change = speedChangeFor(offMs);
+      if (change === null) throw new Error(`nothing for ${offMs}`);
+      expect(change.durationMs).toBeGreaterThan(0);
+      expect(change.durationMs).toBeLessThanOrEqual(MAX_SPEED_MS);
+      const left = offMs + (change.rate - 1) * change.durationMs - SPEED_LAG_MS;
+      // Exact, but for a video so little ahead that the change alone takes it too far.
+      expect(Math.abs(left)).toBeLessThan(offMs > 0 && offMs < 30 ? 30 : 0.001);
+    }
+  });
+
+  it('is no way to go far', () => {
+    expect(speedChangeFor(MAX_SPEED_SHIFT_MS + 1)).toBeNull();
+    expect(speedChangeFor(-MAX_SPEED_SHIFT_MS - 1)).toBeNull();
+  });
+
+  it('was ignored if most of the way is still to go', () => {
+    expect(ignoredSpeed(100, 98)).toBe(true);
+    expect(ignoredSpeed(-300, -290)).toBe(true);
+    expect(ignoredSpeed(300, 20)).toBe(false);
+    expect(ignoredSpeed(40, 45)).toBe(false); // too little to tell
+  });
+});
 
 /** The video should be at `ms / 1000` seconds at `ms`. */
 const clock = (ms: number) => ms / 1000;

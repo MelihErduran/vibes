@@ -198,6 +198,7 @@ const SYNC_COMMAND_TYPES: Readonly<Record<SyncCommandType, true>> = {
   pause: true,
   stop: true,
   seek: true,
+  speed: true,
 };
 
 function isOneOf<K extends string>(table: Readonly<Record<K, true>>, value: unknown): value is K {

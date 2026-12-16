@@ -274,8 +274,7 @@ export class World {
 
   /** The rules every command keeps, whatever else happens. */
   private check(input: SyncInput, command: HostCommand): void {
-    const starts = command.type === 'load' || command.type === 'play' || command.type === 'seek';
-    if (!starts) return;
+    if (command.type === 'pause' || command.type === 'stop') return;
     if (!input.onScreen) this.violate(`${command.type} while off screen`);
     if (input.target?.trackUri !== this.spotify.uri)
       this.violate(`${command.type} for another song`);
@@ -368,7 +367,9 @@ export class World {
             ? ` ${command.seconds.toFixed(3)}`
             : command.type === 'load'
               ? ` ${command.startSeconds.toFixed(3)}`
-              : '';
+              : command.type === 'speed'
+                ? ` ${String(command.rate)} for ${command.durationMs.toFixed(0)} ms`
+                : '';
         return `${((at - T0) / 1000).toFixed(3)} ${command.type}${where} (${reason})`;
       })
       .join('\n');

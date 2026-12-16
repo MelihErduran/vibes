@@ -10,6 +10,9 @@
  * `playing` one that came after a report of another state with the same command number (or,
  * failing that, a second after the command). A report with an older number is about an earlier
  * state, and one sampled far from now is from before a sleep: neither is judged at all.
+ *
+ * A change of speed is the exception (D-064): the player says `playing` throughout, and is believed
+ * again once the speed has been back to normal for a moment (SPEED_SETTLE_MS).
  */
 import type { HostStatus, PlayerState } from '@shared/player-protocol';
 import type { NowPlayingSnapshot } from '@shared/now-playing';
@@ -34,6 +37,7 @@ import {
   SAMPLE_MAX_AGE_MS,
   SLEEP_GAP_MS,
   SONG_SETTLE_MS,
+  SPEED_SETTLE_MS,
   STALE_REPORT_MS,
   STATUS_SKEW_MS,
   WAKE_GRACE_MS,
@@ -115,10 +119,14 @@ function noteTarget(s: SyncState, view: View): SyncState {
   // for it locks it, and is carried out like any nudge.
   if (loose) return { ...next, subject: { ...subject, offsetSeconds, loose }, nudge: null };
   if (subject.offsetSeconds === offsetSeconds && !subject.loose && !latencyChanged) return next;
+  // A loose clip was nowhere in particular: it has any distance to go.
+  const byMs = subject.loose
+    ? Number.POSITIVE_INFINITY
+    : (offsetSeconds - subject.offsetSeconds - (view.latency - s.latencySeconds)) * 1000;
   return {
     ...next,
     subject: { ...subject, offsetSeconds, loose },
-    nudge: { since: s.nudge?.since ?? now, last: now },
+    nudge: { since: s.nudge?.since ?? now, last: now, byMs: (s.nudge?.byMs ?? 0) + byMs },
   };
 }
 
@@ -207,6 +215,10 @@ function followMove(move: Move, status: HostStatus): Move {
   if (move.effectAt !== null || status.seq < move.seq) return move;
   if (status.state !== 'playing') return move.sawStill ? move : { ...move, sawStill: true };
   const age = status.sampledAt - move.at;
+  if (move.speed !== null) {
+    const settled = age >= move.speed.durationMs + SPEED_SETTLE_MS;
+    return settled ? { ...move, effectAt: status.sampledAt } : move;
+  }
   const effect = age >= STALE_REPORT_MS && (move.sawStill || age >= EFFECT_FALLBACK_MS);
   return effect ? { ...move, effectAt: status.sampledAt } : move;
 }

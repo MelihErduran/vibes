@@ -20,6 +20,7 @@ import {
   INITIAL_LOAD_LAG_MS,
   INITIAL_SEEK_LAG_MS,
   MAX_SEEK_LAG_MS,
+  MAX_SPEED_SHIFT_MS,
   MIN_CORRECTION_GAP_MS,
   MISMATCH_GRACE_MS,
   NUDGE_DEBOUNCE_MS,
@@ -29,6 +30,9 @@ import {
   RESEND_MS,
   SLEEP_GAP_MS,
   SONG_SETTLE_MS,
+  SPEED_LAG_MS,
+  SPEED_SETTLE_MS,
+  SPEED_STEP,
   WAKE_GRACE_MS,
 } from './sync-tuning';
 
@@ -444,26 +448,56 @@ describe('the drift loop', () => {
   it('corrects a drift just over the tolerance only once it has lasted', () => {
     const rig = new Rig().locked(1500);
     rig.plays(1750, 1750 + DRIFT_PATIENCE_MS - 500, 120);
-    expect(rig.commands('seek')).toEqual([]);
+    expect(rig.commands()).toHaveLength(1);
     rig.plays(1750 + DRIFT_PATIENCE_MS - 250, 1750 + DRIFT_PATIENCE_MS + 500, 120);
-    const [seek] = rig.commands('seek');
-    expect(seek?.reason).toBe('drift');
+    expect(rig.lastCommand()).toMatchObject({ type: 'speed', reason: 'drift' });
   });
 
   it('corrects what a play left as soon as the anchor has settled, then is patient again', () => {
     const rig = new Rig({ nowPlaying: song(60, true, 0, 'play') });
     rig.locked(SONG_SETTLE_MS - 50, 190);
-    expect(rig.commands('seek')).toEqual([]);
+    expect(rig.commands()).toHaveLength(1);
     // The reports from before the anchor settled count, now that it has.
     rig.plays(SONG_SETTLE_MS, SONG_SETTLE_MS + 300, 190);
-    const [seek] = rig.commands('seek');
-    expect(seek).toMatchObject({ reason: 'drift' });
-    expect(seek?.atMs).toBeLessThanOrEqual(SONG_SETTLE_MS + 250);
+    expect(rig.lastCommand()).toMatchObject({ type: 'speed', rate: 0.75, reason: 'drift' });
+    expect(rig.lastCommand()?.atMs).toBeLessThanOrEqual(SONG_SETTLE_MS + 250);
     // In step again: the next drift has to last before it is chased.
-    rig.report(1200, { state: 'buffering' });
-    rig.plays(1400, 6000);
+    rig.plays(2250, 6000);
     rig.plays(6250, 6250 + DRIFT_PATIENCE_MS - 500, 120);
-    expect(rig.commands('seek')).toHaveLength(1);
+    expect(rig.commands()).toHaveLength(2);
+  });
+
+  it('seeks where there is too far to go for another speed', () => {
+    const rig = new Rig({ nowPlaying: song(60, true, 0, 'play') });
+    rig.locked(SONG_SETTLE_MS + 300, MAX_SPEED_SHIFT_MS + 1);
+    expect(rig.lastCommand()).toMatchObject({ type: 'seek', reason: 'drift' });
+  });
+
+  it('believes no report until a change of speed is over', () => {
+    const rig = new Rig().locked(1500);
+    let ms = 1750;
+    for (; rig.commands('speed').length === 0; ms += 250) rig.plays(ms, ms, -300);
+    const sent = rig.lastCommand();
+    if (sent?.type !== 'speed') throw new Error('no change of speed');
+    expect(sent).toMatchObject({ rate: 1.25, durationMs: (300 + SPEED_LAG_MS) / SPEED_STEP });
+    const over = sent.atMs + sent.durationMs + SPEED_SETTLE_MS;
+    // Still on its way: neither a drift, nor a reason for another correction.
+    expect(rig.plays(sent.atMs + 100, over - 1, -200)).toMatchObject({
+      phase: 'settling',
+      driftMs: null,
+    });
+    expect(rig.plays(over, over + 600)).toMatchObject({ phase: 'locked', driftMs: 0 });
+    expect(rig.commands()).toHaveLength(2);
+  });
+
+  it('seeks a video that takes no notice of the speed, and goes back to it for the next', () => {
+    const rig = new Rig().locked(1500);
+    rig.plays(1750, 7_500, 150);
+    expect(rig.commands().map(({ type }) => type)).toEqual(['load', 'speed', 'seek']);
+    expect(rig.state.oneSpeed).toBe(true);
+    rig.at(7_600, { target: { ...TARGET, videoId: OTHER } });
+    expect(rig.lastCommand()?.type).toBe('load');
+    expect(rig.state.oneSpeed).toBe(false);
   });
 
   it('corrects a drift of more than a second as soon as two reports agree', () => {
@@ -525,10 +559,61 @@ describe('nudges', () => {
     rig.at(3100, { target: { ...TARGET, offsetSeconds: 0.1 } });
     expect(rig.last?.wakeAtMs).toBe(T0 + 3100 + NUDGE_DEBOUNCE_MS);
     expect(rig.at(3100 + NUDGE_DEBOUNCE_MS - 1).command).toBeNull();
+    // 0.1 s to go, and what the change of speed itself costs.
     expect(rig.at(3100 + NUDGE_DEBOUNCE_MS).command).toMatchObject({
-      command: { type: 'seek', seconds: rig.should(3400) + INITIAL_SEEK_LAG_MS / 1000 },
+      command: { type: 'speed', rate: 1.25, durationMs: (100 + SPEED_LAG_MS) / SPEED_STEP },
       reason: 'offset-changed',
     });
+  });
+
+  it('count from where the video is, not from where it should have been', () => {
+    const rig = new Rig().locked(3000, 80);
+    rig.at(3100, { target: { ...TARGET, offsetSeconds: -0.1 } });
+    expect(rig.at(3100 + NUDGE_DEBOUNCE_MS).command?.command).toEqual({
+      type: 'speed',
+      rate: 0.75,
+      durationMs: (180 - SPEED_LAG_MS) / SPEED_STEP,
+    });
+  });
+
+  it('move the video with a seek where it is far, or where nobody can say how far', () => {
+    const far = new Rig().locked(3000);
+    far.at(3100, { target: { ...TARGET, offsetSeconds: 1 } });
+    expect(far.at(3100 + NUDGE_DEBOUNCE_MS).command).toMatchObject({
+      command: { type: 'seek', seconds: far.should(3400) + INITIAL_SEEK_LAG_MS / 1000 },
+      reason: 'offset-changed',
+    });
+    // Right after that seek, before a report has shown where it went.
+    far.at(3450, { target: { ...TARGET, offsetSeconds: 1.1 } });
+    expect(far.at(3450 + NUDGE_DEBOUNCE_MS).command?.command.type).toBe('seek');
+  });
+
+  it('wait for the last change of speed, but not if they are large', () => {
+    const start = () => {
+      const rig = new Rig().locked(3000);
+      rig.at(3100, { target: { ...TARGET, offsetSeconds: 0.1 } });
+      rig.at(3400);
+      return rig;
+    };
+    const small = start();
+    small.at(3500, { target: { ...TARGET, offsetSeconds: 0.2 } });
+    small.plays(3800, 4100, -100);
+    expect(small.commands('speed')).toHaveLength(1);
+    small.plays(4200, 4200, -100);
+    expect(small.commands('speed')).toHaveLength(2);
+    expect(small.commands('seek')).toEqual([]);
+
+    const large = start();
+    large.at(3500, { target: { ...TARGET, offsetSeconds: 5.1 } });
+    expect(large.at(3800).command?.command.type).toBe('seek');
+  });
+
+  it('seek a video that took no notice of the speed, however small they are', () => {
+    const rig = new Rig().locked(3000);
+    rig.at(3100, { target: { ...TARGET, offsetSeconds: 0.1 } });
+    rig.plays(3400, 5500, -100);
+    expect(rig.commands().map(({ type }) => type)).toEqual(['load', 'speed', 'seek']);
+    expect(rig.lastCommand()?.reason).toBe('offset-changed');
   });
 
   it('end a burst of clicks in one seek, to where the last click put it', () => {
@@ -564,13 +649,13 @@ describe('nudges', () => {
 
   it('teach nothing about the seek before them, whose outcome was for the old offset', () => {
     const rig = new Rig().locked(3000);
-    rig.at(3100, { target: { ...TARGET, offsetSeconds: 0.1 } });
+    rig.at(3100, { target: { ...TARGET, offsetSeconds: 1 } });
     const seekAt = 3100 + NUDGE_DEBOUNCE_MS;
-    rig.at(seekAt);
+    expect(rig.at(seekAt).command?.command.type).toBe('seek');
     rig.report(seekAt + 60, { state: 'buffering' });
     rig.plays(seekAt + 320, seekAt + 570); // two reports: one short of a reading
     // The next click comes just before the third, which is in step with the offset before it.
-    rig.at(seekAt + 800, { target: { ...TARGET, offsetSeconds: 0.2 } });
+    rig.at(seekAt + 800, { target: { ...TARGET, offsetSeconds: 1.1 } });
     rig.report(seekAt + 820, { videoTime: rig.should(seekAt + 820) - 0.1 });
     expect(rig.state.lags.seekMs).toEqual([]);
   });

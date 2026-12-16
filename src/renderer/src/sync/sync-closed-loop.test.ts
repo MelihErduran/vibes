@@ -38,7 +38,8 @@ describe.each(SEEDS)('seed %i', (seed) => {
     const w = world(seed).run(60);
     expectSafeAndLocked(w);
     expect(w.count('load')).toBe(1);
-    expect(w.count('seek'), w.log()).toBeLessThanOrEqual(1);
+    // Nothing that brings YouTube's title back (D-062).
+    expect(w.count('seek'), w.log()).toBe(0);
     expect(w.phase).toBe('locked');
   });
 
@@ -100,15 +101,60 @@ describe.each(SEEDS)('seed %i', (seed) => {
 
   it('moves the video for a nudge smaller than the drift tolerance', () => {
     const w = world(seed).run(15);
-    const before = w.sent.length;
-    w.nudge(-0.1).run(10);
-    expect(sentSince(w, before, 'seek'), w.log()).toBeGreaterThanOrEqual(1);
+    for (const by of [-0.1, 0.1, 0.1, 0.3, -0.3]) {
+      const before = w.sent.length;
+      w.nudge(by).run(5);
+      expect(w.sent[before], w.log()).toMatchObject({ command: { type: 'speed' } });
+      // It went, and to within a frame or two of where it was sent.
+      expect(Math.abs(w.trueDriftMs() ?? Infinity), w.log()).toBeLessThan(40);
+      expect(sentSince(w, before, 'seek'), w.log()).toBe(0);
+    }
     expectSafeAndLocked(w);
+  });
+
+  it('follows slow clicks one after the other, unseen', () => {
+    const w = world(seed).run(15);
+    const before = w.sent.length;
+    for (let i = 0; i < 8; i++) w.nudge(0.1).run(0.6);
+    w.run(8);
+    expect(sentSince(w, before, 'seek'), w.log()).toBe(0);
+    expect(Math.abs(w.trueDriftMs() ?? Infinity), w.log()).toBeLessThan(40);
+    expectSafeAndLocked(w);
+  });
+
+  it('seeks for nudges and drift a video that has one speed only', () => {
+    const w = world(seed, { quirks: { oneSpeed: true } }).run(15);
+    w.nudge(0.1).run(8);
+    expect(w.count('seek', 'offset-changed'), w.log()).toBe(1);
+    w.nudge(0.1).run(8);
+    expect(w.count('seek', 'offset-changed'), w.log()).toBe(2);
+    expect(w.count('speed', 'offset-changed'), w.log()).toBeLessThanOrEqual(1);
+    expect(Math.abs(w.trueDriftMs() ?? Infinity), w.log()).toBeLessThan(100);
+    expectSafeAndLocked(w);
+  });
+
+  it('is back at the normal speed whatever comes during a change of speed', () => {
+    const during = (then: (w: World) => World): World =>
+      then(world(seed).run(15).nudge(0.25).run(0.7));
+    for (const w of [
+      during((x) => x.seekSong(150)),
+      during((x) => x.pauseSong().run(3).resumeSong()),
+      during((x) => x.show(false).run(3).show(true)),
+      during((x) => x.nudge(5)),
+      during((x) => x.nextTrack('spotify:track:B', OTHER, 40)),
+      during((x) => x.stall(1500)),
+    ]) {
+      expect(w.sent.some(({ command }) => command.type === 'speed')).toBe(true);
+      w.run(20);
+      expect(w.player.picture.rate, w.log()).toBe(1);
+      expect(w.phase, w.log()).toBe('locked');
+      expectSafeAndLocked(w);
+    }
   });
 
   it('moves the video when the output latency changes', () => {
     const w = world(seed).run(15).setLatency(0.25).run(10);
-    expect(w.count('seek', 'offset-changed'), w.log()).toBe(1);
+    expect(w.count('speed', 'offset-changed'), w.log()).toBe(1);
     expectSafeAndLocked(w);
   });
 

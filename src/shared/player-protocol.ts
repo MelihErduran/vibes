@@ -37,6 +37,10 @@ export function playerStateFromCode(code: number): PlayerState {
 /**
  * UI -> host.
  *
+ * `speed` plays at another speed for a moment and then at the normal one again, which moves the
+ * video a little without the title YouTube shows after a seek (D-064). The host ends it by itself,
+ * and at once when any other command comes, so nothing can leave the video at the wrong speed.
+ *
  * `hello` comes first, and says whether the player shows YouTube's own controls. That is fixed when
  * the player is created, so it holds for as long as the page does.
  *
@@ -50,7 +54,14 @@ export type HostCommand =
   | { type: 'play' }
   | { type: 'pause' }
   | { type: 'stop' }
-  | { type: 'seek'; seconds: number };
+  | { type: 'seek'; seconds: number }
+  | { type: 'speed'; rate: OtherSpeed; durationMs: number };
+
+/** The speeds beside the normal one that the lock uses: the nearest ones YouTube offers. */
+export type OtherSpeed = 0.75 | 1.25;
+
+/** The longest the video may play at another speed in one go. */
+export const MAX_SPEED_MS = 2_000;
 
 /**
  * A command as it travels: numbered by the sender, 1, 2, 3 and so on. Every status says which
@@ -160,6 +171,13 @@ function parseCommand(message: Record<string, unknown>): HostCommand | null {
         : null;
     case 'seek':
       return isSeconds(message.seconds) ? { type: 'seek', seconds: message.seconds } : null;
+    case 'speed': {
+      const { rate, durationMs } = message;
+      if (rate !== 0.75 && rate !== 1.25) return null;
+      return isFiniteNumber(durationMs) && durationMs > 0 && durationMs <= MAX_SPEED_MS
+        ? { type: 'speed', rate, durationMs }
+        : null;
+    }
     default:
       return null;
   }

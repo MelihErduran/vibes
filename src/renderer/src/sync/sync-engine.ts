@@ -22,7 +22,9 @@
  * 4. With the song paused it is paused, and put at the right frame with one seek.
  * 5. Before the video's start it is held, paused at its first frame, and started on time.
  * 6. Otherwise it plays where the song is: loaded, resumed, sent after a seek or a nudge at
- *    once, and corrected for drift when that has lasted.
+ *    once, and corrected for drift when that has lasted. Where it has only a little to go, for a
+ *    small nudge or drift, it plays at another speed for a moment instead of a seek, because
+ *    YouTube shows the title for 4 s after every seek (D-062, D-064).
  *
  * Every command is remembered with its number, and a report is judged only once it is known to
  * come after the command (see sync-observe.ts), so the same input twice never sends a command
@@ -41,10 +43,13 @@ import {
   afterCorrection,
   afterReading,
   correctionDue,
+  ignoredSpeed,
   learnLag,
   loadLagMs,
+  median,
   readDrift,
   seekLagMs,
+  speedChangeFor,
   type DriftReading,
 } from './sync-judge';
 import { observe } from './sync-observe';
@@ -61,6 +66,7 @@ import {
 } from './sync-state';
 import {
   DRIFT_TOLERANCE_MS,
+  DRIFT_WINDOW,
   END_MARGIN_S,
   FOLLOW_UP_MS,
   PLAY_AFTER_SEEK_LAG_MS,
@@ -69,6 +75,7 @@ import {
   HOLD_MIN_S,
   MAX_ANCHOR_LEAD_MS,
   MAX_LEARNABLE_RESIDUAL_MS,
+  MAX_SPEED_SHIFT_MS,
   MISMATCH_GRACE_MS,
   NUDGE_DEBOUNCE_MS,
   NUDGE_MAX_WAIT_MS,
@@ -142,6 +149,8 @@ interface Order {
   learnMs: number | null;
   /** The drift a correction corrects. */
   corrected: number | null;
+  /** For another speed, how far off the video is; null for the other commands. */
+  offMs: number | null;
   /** A play to be followed at once by a seek. */
   resync: boolean;
 }
@@ -190,10 +199,25 @@ function readDriftOf(s: SyncState, view: View): DriftReading | null {
   if (s.nudge !== null || view.now < s.settleUntil) return null;
   const clock = videoClockOf(view);
   if (clock === null || view.song?.anchor.playing !== true) return null;
-  const usable = s.samples.filter(
+  return readDrift(usableSamples(s, view), clock, view.now);
+}
+
+function usableSamples(s: SyncState, view: View): SyncState['samples'] {
+  return s.samples.filter(
     (sample) => sample.at >= s.songEventAt && sample.at >= view.now - SAMPLE_MAX_AGE_MS,
   );
-  return readDrift(usable, clock, view.now);
+}
+
+/**
+ * How far a nudge has to move the video, in ms and negative for forwards: where the last reports
+ * put it, against where the new offset wants it. One report will do, as they are exact (D-012).
+ * Null when none can say, and then only a seek will do.
+ */
+function offForNudge(s: SyncState, view: View): number | null {
+  const clock = videoClockOf(view);
+  if (clock === null || view.now < s.settleUntil) return null;
+  const off = usableSamples(s, view).map(({ at, videoTime }) => (videoTime - clock(at)) * 1000);
+  return off.length === 0 ? null : median(off.slice(-DRIFT_WINDOW));
 }
 
 /**
@@ -205,6 +229,11 @@ function learn(s: SyncState, reading: DriftReading | null, now: number): SyncSta
   const { move } = s;
   if (move?.effectAt != null && !move.judged && reading !== null) {
     const left = reading.driftMs;
+    if (move.speed !== null && ignoredSpeed(move.speed.offMs, left)) {
+      // Seeks from here on, and at once for a nudge, which must move the video.
+      const nudge = move.reason === 'offset-changed' ? { since: 0, last: 0, byMs: left } : s.nudge;
+      return { ...s, move: { ...move, judged: true }, oneSpeed: true, nudge };
+    }
     const taught = move.learnMs !== null && Math.abs(left) <= MAX_LEARNABLE_RESIDUAL_MS;
     next = {
       ...s,
@@ -330,15 +359,28 @@ function whilePlaying(c: Context, reading: DriftReading | null): Plan {
     const aim = clampToVideo(videoTime + lagMs / 1000, end);
     return act('settling', order(seek(aim), reason, { learnMs, ...extra }));
   };
+  /** Moves a video that is `offMs` off: unseen by its speed if that will do, or with a seek. */
+  const putRight = (offMs: number | null, reason: SyncReason, corrected: number | null): Plan => {
+    const change = offMs === null || s.oneSpeed ? null : speedChangeFor(offMs);
+    if (change === null) return seekTo(reason, { corrected });
+    return act('settling', order({ type: 'speed', ...change }, reason, { corrected, offMs }));
+  };
   if (s.move?.kind === 'play' && s.move.resync) return seekTo(s.move.reason);
   if (isUnobeyedPlay(s, loaded, input.status, now)) {
     return act('settling', order({ type: 'play' }, 'unexpected-state', { resync: true }));
   }
   if (s.jumpPending) return seekTo('song-seeked');
-  if (s.nudge !== null && loaded.switched && isNudgeDue(s, now)) return seekTo('offset-changed');
 
   const overAt = end === null ? null : stillToCome(now, end - END_MARGIN_S - videoTime);
   const wakeAtMs = earliest(overAt, nudgeDueAt(s), s.settleUntil > now ? s.settleUntil : null);
+  if (s.nudge !== null && loaded.switched && isNudgeDue(s, now)) {
+    // A small one waits for the end of the last, when the reports say again where the video is.
+    const small = Math.abs(s.nudge.byMs) <= MAX_SPEED_SHIFT_MS;
+    if (small && s.move?.kind === 'speed' && s.move.effectAt === null) {
+      return { ...still('settling'), wakeAtMs: overAt };
+    }
+    return putRight(offForNudge(s, view), 'offset-changed', null);
+  }
   if (s.move?.kind === 'load' && s.move.effectAt === null) {
     return { phase: 'loading', order: null, driftMs: null, wakeAtMs };
   }
@@ -346,7 +388,7 @@ function whilePlaying(c: Context, reading: DriftReading | null): Plan {
     return { phase: 'settling', order: null, driftMs: null, wakeAtMs };
   }
   if (correctionDue(reading, s.backoff, now, s.startUnjudged)) {
-    return seekTo('drift', { corrected: reading.driftMs });
+    return putRight(reading.driftMs, 'drift', reading.driftMs);
   }
   return { phase: 'locked', order: null, driftMs: wholeMs(reading.driftMs / 1000), wakeAtMs };
 }
@@ -573,7 +615,15 @@ function act(phase: SyncPhase, chosen: Order): Plan {
 }
 
 function order(command: HostCommand, reason: SyncReason, extra: Partial<Order> = {}): Order {
-  return { command, reason, learnMs: null, corrected: null, resync: false, ...extra };
+  return {
+    command,
+    reason,
+    learnMs: null,
+    corrected: null,
+    offMs: null,
+    resync: false,
+    ...extra,
+  };
 }
 
 function load(videoId: string, startSeconds: number): HostCommand {
@@ -593,13 +643,17 @@ function record(s: SyncState, chosen: Order, view: View): SyncState {
   const sent: SyncState = { ...s, seq, lastCommandAt: now, samples: [], lastPlaying: null };
   const { command, reason } = chosen;
   const told = (kind: Told['kind']): Told => ({ kind, seq, reason });
-  const move = (kind: 'load' | 'play' | 'seek'): SyncState['move'] => ({
+  const move = (kind: 'load' | 'play' | 'seek' | 'speed'): SyncState['move'] => ({
     kind,
     seq,
     at: now,
     reason,
     learnMs: chosen.learnMs,
     corrected: chosen.corrected,
+    speed:
+      command.type === 'speed'
+        ? { durationMs: command.durationMs, offMs: chosen.offMs ?? 0 }
+        : null,
     resync: chosen.resync,
     sawStill: false,
     effectAt: null,
@@ -619,6 +673,7 @@ function record(s: SyncState, chosen: Order, view: View): SyncState {
         lastVideoId: command.videoId,
         move: move('load'),
         warm: true,
+        oneSpeed: false,
         nudge: null,
         jumpPending: false,
         subject: afresh,
@@ -626,13 +681,14 @@ function record(s: SyncState, chosen: Order, view: View): SyncState {
     case 'play':
       return { ...sent, told: told('play'), move: move('play'), subject: atFrame(null) };
     case 'seek':
-      if (s.told?.kind !== 'play') {
+    case 'speed':
+      if (command.type === 'seek' && s.told?.kind !== 'play') {
         // A seek while paused stays paused (M3), and its time is exact at once.
         return { ...sent, move: null, nudge: null, subject: atFrame(command.seconds) };
       }
       return {
         ...sent,
-        move: move('seek'),
+        move: move(command.type),
         nudge: null,
         jumpPending: false,
         backoff: chosen.corrected === null ? s.backoff : { ...s.backoff, lastAt: now },

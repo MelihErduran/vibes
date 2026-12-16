@@ -59,7 +59,21 @@ addEventListener('message', ({ data }) => {
   if (data.type === 'pause') player.pauseVideo();
   if (data.type === 'play') player.playVideo();
   if (data.type === 'rate') { player.setPlaybackRate(data.rate); }
-  if (data.type === 'time') say({ type: 'time', time: player.getCurrentTime(), at: performance.now() });
+  if (data.type === 'slip') {
+    const samples = [];
+    const from = performance.now() + 400;
+    const timer = setInterval(() => {
+      samples.push({ at: performance.now() - from, time: player.getCurrentTime(), state: player.getPlayerState() });
+    }, 20);
+    setTimeout(() => {
+      player.setPlaybackRate(data.rate);
+      setTimeout(() => player.setPlaybackRate(1), data.ms);
+      setTimeout(() => {
+        clearInterval(timer);
+        say({ ...data, samples });
+      }, data.ms + 1200);
+    }, 400);
+  }
 });
 const script = document.createElement('script');
 script.src = 'https://www.youtube.com/iframe_api';
@@ -194,41 +208,40 @@ async function main() {
   await step('faster', { type: 'rate', rate: 1.25 }, 1_000);
   await step('normal-speed', { type: 'rate', rate: 1 }, 4_000);
 
-  // What a second or so at another speed moves the video by, against the 25% it should.
+  // How a short change of speed moves the video, timed by the page as the app would: the reported
+  // time against a clock at normal speed, every 20 ms, from before the change until after it.
   if (flag('rates', false) === true) {
-    const tell = (message) =>
-      win.webContents.executeJavaScript(`window.tell(${JSON.stringify(message)})`);
-    const ahead = async () => {
-      const told = (await events()).length;
-      await tell({ type: 'time' });
-      await wait(100);
-      const heard = (await events()).slice(told).find(([, data]) => data.type === 'time')?.[1];
-      return heard.time - heard.at / 1000;
-    };
-    result.rates = [];
-    for (const [rate, ms] of [
-      [1.25, 400],
-      [0.75, 400],
-      [1.25, 800],
-      [0.75, 800],
-      [1.25, 400],
-      [0.75, 400],
-      [1.25, 800],
-      [0.75, 800],
-      [1.25, 1600],
-      [0.75, 1600],
-    ]) {
-      const before = await ahead();
-      const from = Date.now();
-      await tell({ type: 'rate', rate });
-      await wait(ms);
-      await tell({ type: 'rate', rate: 1 });
-      const lasted = Date.now() - from;
-      await wait(1_000);
-      const moved = Math.round(((await ahead()) - before) * 1000);
-      result.rates.push({ rate, lasted, expected: Math.round(lasted * (rate - 1)), moved });
+    result.slips = [];
+    for (const ms of [200, 400, 800, 1_600, 200, 400, 800, 1_600]) {
+      for (const rate of [1.25, 0.75]) {
+        const told = (await events()).length;
+        await win.webContents.executeJavaScript(
+          `window.tell(${JSON.stringify({ type: 'slip', rate, ms })})`,
+        );
+        await wait(ms + 1_800);
+        const heard = (await events()).slice(told).map(([, data]) => data);
+        result.slips.push(heard.find((data) => data.type === 'slip'));
+      }
     }
-    console.log(result.rates.map((r) => JSON.stringify(r)).join('\n'));
+    for (const { rate, ms, samples } of result.slips) {
+      const ahead = samples.map(({ at, time }) => ({ at, ms: time * 1000 - at }));
+      const mean = (list) => list.reduce((sum, { ms: value }) => sum + value, 0) / list.length;
+      const before = mean(ahead.filter(({ at }) => at < 0));
+      const end = mean(ahead.filter(({ at }) => at > ms + 900));
+      // The last report that is more than 5 ms from where it ended up, after the speed was back.
+      const unsettled = ahead.filter((x) => x.at > ms && Math.abs(x.ms - end) > 5).at(-1);
+      const round = Math.round;
+      console.log(
+        JSON.stringify({
+          rate,
+          ms,
+          asked: round(ms * (rate - 1)),
+          moved: round(end - before),
+          settledAfter: unsettled === undefined ? 0 : round(unsettled.at - ms),
+          states: samples.filter(({ state }) => state !== 1).length,
+        }),
+      );
+    }
   }
   await step('pause', { type: 'pause' }, 3_000);
   await step('play', { type: 'play' }, 6_000);

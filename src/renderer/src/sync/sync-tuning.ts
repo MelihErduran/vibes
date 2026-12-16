@@ -13,7 +13,8 @@
 // ---- The drift loop --------------------------------------------------------------------------
 
 /**
- * Drift up to this is left alone. A correction is a seek: the picture jumps, and it lands
+ * Drift up to this is left alone. The number is from when every correction was a seek (since
+ * D-064 only those over MAX_SPEED_SHIFT_MS are): the picture jumps, and it lands
  * within about 30 ms either side of where it was aimed (M3: 55 to 95 ms behind for a median of
  * 67), so correcting less than this gains little for a visible jump. D-012 put the cost of a
  * seek at about 80 ms of frozen picture; M3 saw at most a frame. The target is a steady drift
@@ -70,6 +71,36 @@ export const MAX_CORRECTION_GAP_MS = 16_000;
 
 /** After this long within the tolerance, the gap is back to MIN_CORRECTION_GAP_MS. */
 export const QUIET_SPELL_MS = 20_000;
+
+// ---- Moving the video by its speed -----------------------------------------------------------
+
+/**
+ * After a seek YouTube shows the title and more over the video for 4 s, even after one of 0.3 s;
+ * after a moment at another speed it shows nothing (D-062). So the video is moved by its speed
+ * where it has no further to go than this. 400 ms take 1.7 s, the longest that was measured.
+ */
+export const MAX_SPEED_SHIFT_MS = 400;
+
+/** How far from the normal speed the two speeds used are: 1.25 and 0.75. */
+export const SPEED_STEP = 0.25;
+
+/**
+ * The video ends up this far behind where the speed alone would take it, whichever way it was
+ * moved: 21 [14, 26] ms in 16 trials of 0.2 to 1.6 s on two videos, with no trend (D-064).
+ */
+export const SPEED_LAG_MS = 21;
+
+/**
+ * The player goes on saying `playing` throughout. This long after the speed is back to normal
+ * its time is steady again (0 to 280 ms in 15 of the 16 trials), and says where the video is.
+ */
+export const SPEED_SETTLE_MS = 300;
+
+/**
+ * A video that is further off than this afterwards, and by more than half of what it was before,
+ * did not follow: some videos (live ones) have one speed only. It is sought from then on.
+ */
+export const SPEED_MISS_MS = 50;
 
 // ---- What the player's commands take ---------------------------------------------------------
 //

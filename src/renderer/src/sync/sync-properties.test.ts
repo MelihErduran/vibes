@@ -112,7 +112,7 @@ function nextInput(random: Random, input: SyncInput, state: SyncState): SyncInpu
 }
 
 function startsPlayback(command: HostCommand): boolean {
-  return command.type === 'load' || command.type === 'play' || command.type === 'seek';
+  return command.type !== 'pause' && command.type !== 'stop';
 }
 
 function songUri(input: SyncInput): string | null {

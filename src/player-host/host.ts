@@ -37,6 +37,9 @@ let lastSeq = 0;
  * screen) means cue it and wait. A `stop` drops it.
  */
 let pendingLoad: (LoadCommand & { play: boolean }) | undefined;
+/** The speed the video is to play at: normal but for the moments of a `speed` command. */
+let speed = 1;
+let speedTimer: ReturnType<typeof setTimeout> | undefined;
 
 function post(event: HostEvent): void {
   if (uiOrigin === undefined) return;
@@ -98,9 +101,9 @@ function createPlayer(videoId: string): void {
       onPlaybackQualityChange: (event) => {
         post({ type: 'quality', quality: event.data });
       },
-      // YouTube's settings menu offers other speeds. The song has one.
+      // YouTube's settings menu offers other speeds, but the song has one.
       onPlaybackRateChange: (event) => {
-        if (event.data !== 1) event.target.setPlaybackRate(1);
+        if (event.data !== speed) event.target.setPlaybackRate(speed);
       },
       onError: (event) => {
         post({ type: 'error', code: event.data });
@@ -125,7 +128,21 @@ function load(command: LoadCommand): void {
   document.head.append(script);
 }
 
+function setSpeed(rate: number): void {
+  speed = rate;
+  player?.setPlaybackRate(rate);
+}
+
+/** Ends a `speed` command, if one is being carried out. */
+function endSpeed(): void {
+  if (speedTimer === undefined) return;
+  clearTimeout(speedTimer);
+  speedTimer = undefined;
+  setSpeed(1);
+}
+
 function handle(command: HostCommand): void {
+  if (command.type !== 'hello') endSpeed();
   switch (command.type) {
     case 'hello':
       controls = command.controls;
@@ -153,6 +170,11 @@ function handle(command: HostCommand): void {
     case 'seek':
       if (playerReady) player?.seekTo(command.seconds, true);
       else if (pendingLoad) pendingLoad.startSeconds = command.seconds;
+      break;
+    case 'speed':
+      if (!playerReady) break;
+      setSpeed(command.rate);
+      speedTimer = setTimeout(endSpeed, command.durationMs);
       break;
   }
 }
