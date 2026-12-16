@@ -41,19 +41,32 @@ describe('videoTimeAt', () => {
 
 describe('readSync', () => {
   const offsetSeconds = 0;
+  const outputLatencySeconds = 0;
 
   it('is n/a without a song or without a video', () => {
-    expect(readSync({ song: null, video: null, offsetSeconds, nowMs: t0 })).toEqual({
+    expect(
+      readSync({ song: null, video: null, offsetSeconds, outputLatencySeconds, nowMs: t0 }),
+    ).toEqual({
       songTime: null,
       videoTime: null,
       driftMs: null,
     });
-    expect(readSync({ song: song(), video: null, offsetSeconds, nowMs: t0 + 500 })).toEqual({
+    expect(
+      readSync({ song: song(), video: null, offsetSeconds, outputLatencySeconds, nowMs: t0 + 500 }),
+    ).toEqual({
       songTime: 40.5,
       videoTime: null,
       driftMs: null,
     });
-    expect(readSync({ song: null, video: video(), offsetSeconds, nowMs: t0 + 500 })).toEqual({
+    expect(
+      readSync({
+        song: null,
+        video: video(),
+        offsetSeconds,
+        outputLatencySeconds,
+        nowMs: t0 + 500,
+      }),
+    ).toEqual({
       songTime: null,
       videoTime: 40.5,
       driftMs: null,
@@ -61,7 +74,13 @@ describe('readSync', () => {
   });
 
   it('is zero when both are at the same place', () => {
-    const readout = readSync({ song: song(), video: video(), offsetSeconds, nowMs: t0 + 2000 });
+    const readout = readSync({
+      song: song(),
+      video: video(),
+      offsetSeconds,
+      outputLatencySeconds,
+      nowMs: t0 + 2000,
+    });
     expect(readout.driftMs).toBe(0);
     expect(readout.songTime).toBeCloseTo(42);
   });
@@ -71,6 +90,7 @@ describe('readSync', () => {
       song: song(),
       video: video({ videoTime: 40.12 }),
       offsetSeconds,
+      outputLatencySeconds,
       nowMs: t0 + 1000,
     });
     expect(ahead.driftMs).toBe(120);
@@ -78,6 +98,7 @@ describe('readSync', () => {
       song: song({ position: 40.25 }),
       video: video(),
       offsetSeconds,
+      outputLatencySeconds,
       nowMs: t0 + 1000,
     });
     expect(behind.driftMs).toBe(-250);
@@ -89,9 +110,30 @@ describe('readSync', () => {
       song: song(),
       video: video({ videoTime: 52 }),
       offsetSeconds: 12,
+      outputLatencySeconds,
       nowMs: t0 + 300,
     });
     expect(readout.driftMs).toBe(0);
+  });
+
+  it('holds the video back by the output latency', () => {
+    // Headphones 200 ms late: the video is in step 200 ms behind the song's position.
+    const inStep = readSync({
+      song: song(),
+      video: video({ videoTime: 51.8 }),
+      offsetSeconds: 12,
+      outputLatencySeconds: 0.2,
+      nowMs: t0 + 300,
+    });
+    expect(inStep.driftMs).toBe(0);
+    const unheld = readSync({
+      song: song(),
+      video: video({ videoTime: 52 }),
+      offsetSeconds: 12,
+      outputLatencySeconds: 0.2,
+      nowMs: t0 + 300,
+    });
+    expect(unheld.driftMs).toBe(200);
   });
 
   it('reads both at the same instant, even when the samples were taken at different times', () => {
@@ -100,23 +142,45 @@ describe('readSync', () => {
       song: song(),
       video: video({ videoTime: 40.18, sampledAt: t0 + 180 }),
       offsetSeconds,
+      outputLatencySeconds,
       nowMs: t0 + 250,
     });
     expect(readout.driftMs).toBe(0);
   });
 
   it('gives the same drift when its own clock is a tick behind the samples', () => {
-    const fresh = readSync({ song: song(), video: video(), offsetSeconds, nowMs: t0 + 400 });
-    const stale = readSync({ song: song(), video: video(), offsetSeconds, nowMs: t0 - 5000 });
+    const fresh = readSync({
+      song: song(),
+      video: video(),
+      offsetSeconds,
+      outputLatencySeconds,
+      nowMs: t0 + 400,
+    });
+    const stale = readSync({
+      song: song(),
+      video: video(),
+      offsetSeconds,
+      outputLatencySeconds,
+      nowMs: t0 - 5000,
+    });
     expect(stale.driftMs).toBe(fresh.driftMs);
     expect(stale.songTime).toBe(40);
   });
 
   it('grows while the song is paused and the video plays', () => {
     const paused = song({ playing: false });
-    expect(readSync({ song: paused, video: video(), offsetSeconds, nowMs: t0 }).driftMs).toBe(0);
     expect(
-      readSync({ song: paused, video: video(), offsetSeconds, nowMs: t0 + 3000 }).driftMs,
+      readSync({ song: paused, video: video(), offsetSeconds, outputLatencySeconds, nowMs: t0 })
+        .driftMs,
+    ).toBe(0);
+    expect(
+      readSync({
+        song: paused,
+        video: video(),
+        offsetSeconds,
+        outputLatencySeconds,
+        nowMs: t0 + 3000,
+      }).driftMs,
     ).toBe(3000);
   });
 
@@ -125,6 +189,7 @@ describe('readSync', () => {
       song: song({ playing: false }),
       video: video({ state: 'paused', videoTime: 39.9 }),
       offsetSeconds,
+      outputLatencySeconds,
       nowMs: t0 + 60_000,
     });
     expect(readout.driftMs).toBe(-100);

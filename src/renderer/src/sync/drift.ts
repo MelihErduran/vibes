@@ -1,11 +1,14 @@
 /**
- * Where the song is, where the video is, and how far apart they are: the numbers the debug
- * panel shows, and the quantity M3's sync lock will drive towards zero.
+ * Where the song is, where the video is, and how far apart they are, read straight from the last
+ * status: the numbers the debug panel shows.
  *
- *   drift = video time - (song position + offset)
+ *   drift = video time - (song position + offset - output latency)
  *
  * in milliseconds; positive means the video is ahead. `offset` is the number of seconds into
- * the video where the song's 0:00 lands (docs/BRIEF.md, "Sync engine"). Until M3 it is 0.
+ * the video where the song's 0:00 lands, and the output latency how long the listener hears the
+ * song after Spotify plays it (src/shared/sync.ts). This is the raw reading of one status; the
+ * sync lock judges its own drift from several, and only from statuses it believes
+ * (sync-observe.ts), so the two differ while it settles.
  *
  * Pure, with the time passed in (drift.test.ts). Neither clock is polled for this: the song
  * comes as a clock anchor and the video as the player host's last status report, and both
@@ -13,6 +16,7 @@
  */
 import type { ClockAnchor } from '@shared/now-playing';
 import type { HostStatus } from '@shared/player-protocol';
+import { videoPositionFor } from '@shared/sync';
 import { displayPosition } from '../now-playing/song-position';
 
 /**
@@ -33,6 +37,7 @@ export interface SyncInput {
   /** The player's last status report, or null when there is no video (or it failed). */
   video: HostStatus | null;
   offsetSeconds: number;
+  outputLatencySeconds: number;
   /** The caller's idea of now, in epoch ms. It may be a little stale: see below. */
   nowMs: number;
 }
@@ -53,7 +58,13 @@ export interface SyncReadout {
  * instant, as long as it is the same one for both; while only one plays, the latest instant
  * known is the best guess at now. Either way neither clock is ever read backwards.
  */
-export function readSync({ song, video, offsetSeconds, nowMs }: SyncInput): SyncReadout {
+export function readSync({
+  song,
+  video,
+  offsetSeconds,
+  outputLatencySeconds,
+  nowMs,
+}: SyncInput): SyncReadout {
   const instant = Math.max(
     nowMs,
     song?.anchor.at ?? Number.NEGATIVE_INFINITY,
@@ -62,7 +73,8 @@ export function readSync({ song, video, offsetSeconds, nowMs }: SyncInput): Sync
   const songTime = song ? displayPosition(song.anchor, song.durationSeconds, instant) : null;
   const videoTime = video ? videoTimeAt(video, instant) : null;
   if (songTime === null || videoTime === null) return { songTime, videoTime, driftMs: null };
-  const driftMs = Math.round((videoTime - (songTime + offsetSeconds)) * 1000);
+  const should = videoPositionFor(songTime, offsetSeconds, outputLatencySeconds);
+  const driftMs = Math.round((videoTime - should) * 1000);
   // Float noise can round to -0, which would print as a signed zero.
   return { songTime, videoTime, driftMs: driftMs === 0 ? 0 : driftMs };
 }

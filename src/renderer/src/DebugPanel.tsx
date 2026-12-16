@@ -1,14 +1,16 @@
 /**
- * Developer readout, in two rows under the match controls and never on top of the player.
+ * Developer readout, in two rows under the sync controls and never on top of the player.
  *
- *   Sync    what Spotify reports, song time, video time, drift, offset, the last clock event,
- *           then the match: why this video was picked (kind, score, confidence, rank, pinned,
- *           cached, sources), the scorer's reasons, today's YouTube quota, and the queue
+ *   Sync    what Spotify reports, song time, video time, drift, the offset in force (and the
+ *           output latency), what the sync lock is doing and last told the player, the last
+ *           clock event, then the match: why this video was picked (kind, score, confidence,
+ *           rank, pinned, cached, sources), the scorer's reasons, today's YouTube quota, and
+ *           the queue
  *   Player  the player, whether it may play, the matched video, the build
  *
- * Drift is video time minus (song position + offset), in signed milliseconds (src/renderer/
- * src/sync/drift.ts). Until M3 the offset is a constant 0 and the video is not synced to the
- * song, so the drift says how far apart two unrelated clocks are.
+ * Drift is video time minus (song position + offset - output latency), in signed milliseconds:
+ * the lock's own while it has one, and otherwise read from the last status (src/renderer/src/
+ * sync/drift.ts, sync-readout.ts).
  *
  * Both rows scroll sideways when they do not fit; a field whose text runs long shows all of it
  * on hover.
@@ -18,11 +20,13 @@ import type { MatchSnapshot } from '@shared/match';
 import type { NowPlayingSnapshot, Playback } from '@shared/now-playing';
 import type { HostStatus } from '@shared/player-protocol';
 import { readMatch } from './match/match-readout';
-import { formatPreciseClock, formatSignedMs, formatTimeOfDay } from './now-playing/time-format';
+import { formatPreciseClock, formatTimeOfDay } from './now-playing/time-format';
 import { useNow } from './now-playing/useNow';
 import type { PlayerError } from './player/usePlayerHost';
 import type { PlayerVisibility } from './player/usePlayerVisibility';
 import { readSync } from './sync/drift';
+import type { SyncView } from './sync/sync-driver';
+import { readDrift, readLock, readOffset } from './sync/sync-readout';
 
 /** How often the moving numbers are redrawn while the song or the video plays. */
 const DEBUG_TICK_MS = 100;
@@ -34,11 +38,13 @@ export interface DebugPanelProps {
   error: PlayerError | null;
   visibility: PlayerVisibility;
   nowPlaying: NowPlayingSnapshot;
-  /** Seconds into the video where the song's 0:00 lands. */
-  offsetSeconds: number;
   match: MatchSnapshot;
   /** The video on the stage, or null for none. */
   videoId: string | null;
+  /** What the sync lock is doing (useSyncLock). */
+  lock: SyncView;
+  /** The output latency in force. */
+  outputLatencySeconds: number;
 }
 
 function describeVisibility({ pageVisible, windowShown }: PlayerVisibility): string {
@@ -64,9 +70,10 @@ export function DebugPanel({
   error,
   visibility,
   nowPlaying,
-  offsetSeconds,
   match,
   videoId,
+  lock,
+  outputLatencySeconds,
 }: DebugPanelProps) {
   const { playback, lastEvent } = nowPlaying;
   const song =
@@ -80,7 +87,15 @@ export function DebugPanel({
     song !== null && (song.anchor.playing || video?.state === 'playing'),
     DEBUG_TICK_MS,
   );
-  const { songTime, videoTime, driftMs } = readSync({ song, video, offsetSeconds, nowMs: now });
+  // The offset in force travels with the matched video (src/shared/match.ts).
+  const offset = match.match.status === 'matched' ? match.match.offset : null;
+  const { songTime, videoTime, driftMs } = readSync({
+    song,
+    video,
+    offsetSeconds: offset?.seconds ?? 0,
+    outputLatencySeconds,
+    nowMs: now,
+  });
   const readout = readMatch(match);
 
   const player = error
@@ -99,8 +114,9 @@ export function DebugPanel({
           <Field name="spotify" value={describeSource(playback)} />
           <Field name="song" value={songTime === null ? 'n/a' : formatPreciseClock(songTime)} />
           <Field name="video" value={videoTime === null ? 'n/a' : formatPreciseClock(videoTime)} />
-          <Field name="drift" value={driftMs === null ? 'n/a' : formatSignedMs(driftMs)} />
-          <Field name="offset" value={`${formatSignedMs(offsetSeconds * 1000)} (fixed until M3)`} />
+          <Field name="drift" value={readDrift(lock, driftMs)} />
+          <Field name="offset" value={readOffset(offset, outputLatencySeconds)} />
+          <Field name="lock" value={readLock(lock)} />
           <Field
             name="event"
             value={lastEvent ? `${lastEvent.type} at ${formatTimeOfDay(lastEvent.at)}` : 'none yet'}

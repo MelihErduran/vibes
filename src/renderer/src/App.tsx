@@ -102,9 +102,10 @@ export function App() {
         error={error}
         visibility={visibility}
         nowPlaying={nowPlaying}
-        offsetSeconds={match.match.status === 'matched' ? match.match.offset.seconds : 0}
         match={match}
         videoId={videoId}
+        lock={sync}
+        outputLatencySeconds={syncSettings.settings.outputLatencySeconds}
       />
     </div>
   );
