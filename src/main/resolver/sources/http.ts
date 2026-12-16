@@ -1,8 +1,8 @@
 /**
- * The one place the resolver's sources make HTTP requests (docs/DECISIONS.md, D-030 and D-032).
+ * The one place the main process makes HTTP requests: the resolver's sources and the lyrics (docs/DECISIONS.md, D-030 and D-032).
  * Everything the outside world is owed is kept here, once, for every adapter:
  *
- * - Only four hosts, over HTTPS, and nothing else: a request for any other URL is refused before
+ * - Only five hosts, over HTTPS, and nothing else: a request for any other URL is refused before
  *   it is made. A redirect is followed only on the same host (MusicBrainz answers a merged id
  *   with a 301 to the id it became), and never for YouTube.
  * - One request at a time per host, and per-host pacing: MusicBrainz allows one request a
@@ -49,7 +49,7 @@ interface HostRule {
 export const FREE_RETRIES = 5;
 
 /**
- * The hosts the main process may call for the resolver, and how (D-032). The renderer's CSP is
+ * The hosts the main process may call, and how (D-032, and D-048 for LRCLIB). The renderer's CSP is
  * separate and does not list them: the UI makes none of these requests.
  */
 const HOST_RULES: Readonly<Record<string, HostRule>> = {
@@ -72,9 +72,17 @@ const HOST_RULES: Readonly<Record<string, HostRule>> = {
   // Wikimedia asks for requests in series, from a client that says who it is. The resolver
   // makes at most one per artist it has not seen, so no pacing beyond that.
   'www.wikidata.org': { limit: null, retries: FREE_RETRIES, identify: true, followRedirects: true },
+  // Lyrics. No published limit, so a modest one of our own: the app asks once per new song. The
+  // adapter sends its own User-Agent, without the contact (src/main/lyrics/lrclib.ts).
+  'lrclib.net': {
+    limit: { requests: 1, perMs: 500 },
+    retries: 2,
+    identify: false,
+    followRedirects: true,
+  },
 };
 
-/** Every host the resolver's sources may ask. Anything else is refused before it is asked. */
+/** Every host that may be asked. Anything else is refused before it is asked. */
 export const ALLOWED_HOSTS: readonly string[] = Object.freeze(Object.keys(HOST_RULES));
 
 /**

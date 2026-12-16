@@ -91,6 +91,7 @@ afterEach(() => {
 describe('the allowlist', () => {
   it('is exactly the four hosts of D-032', () => {
     expect([...ALLOWED_HOSTS].sort()).toEqual([
+      'lrclib.net',
       'musicbrainz.org',
       'www.googleapis.com',
       'www.theaudiodb.com',

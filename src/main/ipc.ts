@@ -17,6 +17,7 @@
 import { app, ipcMain, type WebFrameMain } from 'electron';
 import { APP_BUNDLE_ID, APP_NAME, appReferer, originOf } from '@shared/app-identity';
 import { IPC, MAX_UI_TEXT_LENGTH, type AppInfo, type PlayerReport } from '@shared/ipc';
+import type { LyricsSnapshot } from '@shared/lyrics';
 import { isTrackUri, type PinResult, type SetApiKeyResult } from '@shared/match';
 import type { NowPlayingSnapshot } from '@shared/now-playing';
 import { isVideoId, isVideoUnplayable, parseHostStatus } from '@shared/player-protocol';
@@ -85,6 +86,8 @@ export interface IpcOptions {
    * owns the state.
    */
   match: MatchController;
+  /** The song's lyrics. Changes are pushed on `IPC.lyrics` by their owner. */
+  getLyrics: () => LyricsSnapshot;
   /** The output latency. Changes are pushed on `IPC.syncSettings` by its owner. */
   sync: SyncSettingsOwner;
 }
@@ -129,6 +132,7 @@ export function registerIpc({
   onPlayerReport,
   isWindowShown,
   getNowPlaying,
+  getLyrics,
   match,
   sync,
 }: IpcOptions): void {
@@ -145,6 +149,11 @@ export function registerIpc({
   ipcMain.handle(IPC.getNowPlaying, (event) => {
     if (!isTrustedSender(event.senderFrame, uiOrigin)) throw new Error('untrusted sender');
     return getNowPlaying();
+  });
+
+  ipcMain.handle(IPC.getLyrics, (event) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) throw new Error('untrusted sender');
+    return getLyrics();
   });
 
   ipcMain.on(IPC.playerReport, (event, payload: unknown) => {

@@ -6,6 +6,7 @@ import {
   type MatchSnapshot,
   type PinResult,
 } from '@shared/match';
+import { INITIAL_LYRICS } from '@shared/lyrics';
 import { INITIAL_SNAPSHOT, type NowPlayingSnapshot } from '@shared/now-playing';
 import {
   DEFAULT_SYNC_SETTINGS,
@@ -248,6 +249,7 @@ describe('registerIpc', () => {
     onPlayerReport,
     isWindowShown: (id) => id === 7,
     getNowPlaying: () => current,
+    getLyrics: () => INITIAL_LYRICS,
     match,
     sync,
   });
@@ -298,6 +300,7 @@ describe('registerIpc', () => {
       [IPC.getAppInfo],
       [IPC.getWindowShown],
       [IPC.getNowPlaying],
+      [IPC.getLyrics],
       [IPC.getMatch],
       [IPC.pinVideo, TRACK, VIDEO],
       [IPC.setApiKey, KEY],

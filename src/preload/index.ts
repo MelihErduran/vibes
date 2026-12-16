@@ -9,6 +9,7 @@
  */
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { IPC, type AppInfo, type VibesBridge } from '@shared/ipc';
+import { parseLyricsSnapshot, type LyricsSnapshot } from '@shared/lyrics';
 import {
   parseMatchSnapshot,
   parsePinResult,
@@ -116,6 +117,9 @@ const bridge: VibesBridge = {
   setOutputLatency: (seconds) => {
     ipcRenderer.send(IPC.setOutputLatency, seconds);
   },
+
+  getLyrics: (): Promise<LyricsSnapshot> => request(parseLyricsSnapshot, 'lyrics', IPC.getLyrics),
+  onLyrics: (listener) => subscribe(IPC.lyrics, parseLyricsSnapshot, listener, 'lyrics'),
 };
 
 contextBridge.exposeInMainWorld('vibes', bridge);

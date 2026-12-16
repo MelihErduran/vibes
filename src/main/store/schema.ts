@@ -149,6 +149,16 @@ CREATE TABLE offsets (
 ) STRICT, WITHOUT ROWID;
 `;
 
+const VERSION_3 = `
+-- What LRCLIB had for a track (src/main/lyrics/): a cache, "none" included. Not tied to the
+-- tracks table, which holds what the resolver has looked at.
+CREATE TABLE lyrics (
+  track_uri  TEXT PRIMARY KEY,
+  lyrics     TEXT NOT NULL, -- JSON, src/shared/lyrics.ts
+  fetched_at INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   {
     version: 1,
@@ -163,6 +173,13 @@ export const MIGRATIONS: readonly Migration[] = [
     description: 'sync offsets per track and video (M3)',
     up(db) {
       db.exec(VERSION_2);
+    },
+  },
+  {
+    version: 3,
+    description: 'lyrics per track (M4)',
+    up(db) {
+      db.exec(VERSION_3);
     },
   },
 ];

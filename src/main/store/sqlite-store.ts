@@ -9,6 +9,7 @@
  * transaction, so a bad record leaves nothing half-written.
  */
 import type Database from 'better-sqlite3';
+import { parseLyrics } from '@shared/lyrics';
 import { isOffsetSeconds } from '@shared/sync';
 import type { TrackQuery, VideoFacts } from '../resolver/types';
 import { openDatabase, type OpenedDatabase } from './database';
@@ -334,6 +335,15 @@ export function createSqliteStore(
     removePending: db.prepare<[string]>(`DELETE FROM pending WHERE track_uri = ?`),
 
     // Settings
+    getLyrics: db.prepare<[string], Row>(
+      `SELECT lyrics, fetched_at FROM lyrics WHERE track_uri = ?`,
+    ),
+    putLyrics: db.prepare<[string, string, number]>(`
+      INSERT INTO lyrics (track_uri, lyrics, fetched_at) VALUES (?, ?, ?)
+      ON CONFLICT (track_uri) DO UPDATE SET
+        lyrics = excluded.lyrics, fetched_at = excluded.fetched_at`),
+    deleteLyricsBefore: db.prepare<[number]>(`DELETE FROM lyrics WHERE fetched_at < ?`),
+
     getSetting: db.prepare<[string]>(`SELECT value FROM settings WHERE key = ?`).pluck(),
     setSetting: db.prepare<[string, string]>(`
       INSERT INTO settings (key, value) VALUES (?, ?)
@@ -737,6 +747,29 @@ export function createSqliteStore(
 
     countPending() {
       return statements.countPending.get() ?? 0;
+    },
+
+    getLyrics(uri) {
+      requireValue(uri, isId, 'uri');
+      const found = statements.getLyrics.get(uri);
+      if (found === undefined) return null;
+      const fetchedAt = timeOrNull(found.fetched_at);
+      const lyrics = parseLyrics(parseJson(found.lyrics));
+      if (fetchedAt !== null && lyrics !== null) return { lyrics, fetchedAt };
+      damaged('lyrics', lyrics === null ? 'lyrics' : 'fetchedAt');
+      return null;
+    },
+
+    putLyrics(uri, lyrics, fetchedAt) {
+      requireValue(uri, isId, 'uri');
+      requireValue(fetchedAt, isTime, 'fetchedAt');
+      requireValue(lyrics, (value) => parseLyrics(value) !== null, 'lyrics');
+      statements.putLyrics.run(uri, JSON.stringify(lyrics), fetchedAt);
+    },
+
+    deleteLyricsFetchedBefore(cutoff) {
+      requireValue(cutoff, isTime, 'cutoff');
+      return statements.deleteLyricsBefore.run(cutoff).changes;
     },
 
     getSetting(key) {

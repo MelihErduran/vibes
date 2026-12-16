@@ -3,10 +3,13 @@ import { join } from 'node:path';
 import { app, BrowserWindow, safeStorage, session } from 'electron';
 import { APP_NAME, APP_UI_ORIGIN, appUserAgent, originOf } from '@shared/app-identity';
 import { IPC } from '@shared/ipc';
+import { INITIAL_LYRICS } from '@shared/lyrics';
 import { INITIAL_SNAPSHOT, type TrackInfo } from '@shared/now-playing';
 import { registerAppScheme, serveAppProtocol } from './app-protocol';
 import { readDevApiKey } from './dev-api-key';
 import { registerIpc } from './ipc';
+import { createLrclib } from './lyrics/lrclib';
+import { createIdleLyrics, createLyricsService, type LyricsService } from './lyrics/service';
 import { createSimulatedSong } from './now-playing/simulated';
 import { startNowPlaying, type NowPlaying } from './now-playing/start';
 import type { MatchController, ResolverService, ResolverTimers } from './resolver/controller';
@@ -20,6 +23,7 @@ import {
 } from './resolver/fixed';
 import { createResolverService } from './resolver/service';
 import { createSources, timerSleep } from './resolver/sources';
+import { createHttp } from './resolver/sources/http';
 import type { TrackQuery } from './resolver/types';
 import { createApiKeyStore } from './store/api-key';
 import { denyAllPermissions, hardenApp } from './security/guards';
@@ -55,6 +59,9 @@ let appStore: AppStore | null = null;
 
 /** Which video goes with the song (src/main/resolver/); null until the app is ready. */
 let match: MatchController | null = null;
+
+/** The song's lyrics (src/main/lyrics/); null until the app is ready. */
+let lyrics: LyricsService | null = null;
 
 // In `npm run dev` electron-vite serves the UI from its dev server and tells us where.
 const devServerUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
@@ -97,7 +104,7 @@ function trackQueryOf(track: TrackInfo): TrackQuery {
 
 /**
  * The resolver over the real sources. Its requests go out with Node's own `fetch`, not through
- * the browser session: they are the main process's, carry no cookies, and are held to four
+ * the browser session: they are the main process's, carry no cookies, and are held to a few
  * hosts by src/main/resolver/sources/http.ts rather than by the pages' CSP.
  */
 function startResolver(store: AppStore['store']): ResolverService {
@@ -147,6 +154,32 @@ function chooseResolver(store: AppStore['store']): ResolverService {
     });
   }
   return startResolver(store);
+}
+
+/**
+ * The lyrics for a run that reads Spotify. With VIBES_RESOLVER set to a stand-in, no outside
+ * service is asked anything about the track, LRCLIB included.
+ */
+function chooseLyrics(store: AppStore['store']): LyricsService {
+  if (isResolverOff(process.env) || isResolverFixed(process.env)) return createIdleLyrics();
+  const http = createHttp({
+    fetch: globalThis.fetch,
+    now: Date.now,
+    sleep: timerSleep,
+    userAgent: appUserAgent(app.getVersion()),
+  });
+  return createLyricsService({
+    store,
+    source: createLrclib(http, app.getVersion()),
+    now: Date.now,
+    timers: nodeTimers,
+    onSnapshot: (snapshot) => {
+      sendToAllWindows(IPC.lyrics, snapshot);
+    },
+    trace: (event) => {
+      tracer.resolver(event);
+    },
+  });
 }
 
 function openMainWindow(): BrowserWindow {
@@ -239,10 +272,14 @@ if (!app.requestSingleInstanceLock()) {
     // every track gets the known video, and without either the real resolver looks.
     if (smoke === undefined) {
       const resolver = chooseResolver(appStore.store);
+      const words = chooseLyrics(appStore.store);
       match = resolver;
+      lyrics = words;
       nowPlaying = startNowPlaying(tracer, {
         onTrack: (track) => {
-          resolver.setTrack(track === null ? null : trackQueryOf(track));
+          const query = track === null ? null : trackQueryOf(track);
+          resolver.setTrack(query);
+          words.setTrack(query);
         },
       });
     } else {
@@ -279,6 +316,7 @@ if (!app.requestSingleInstanceLock()) {
       },
       isWindowShown: (webContentsId) => shownWatchers.get(webContentsId)?.current() ?? false,
       getNowPlaying: () => nowPlaying?.current() ?? INITIAL_SNAPSHOT,
+      getLyrics: () => lyrics?.current() ?? INITIAL_LYRICS,
       match,
       sync,
     });
@@ -297,6 +335,8 @@ if (!app.requestSingleInstanceLock()) {
     nowPlaying = null;
     match?.stop();
     match = null;
+    lyrics?.stop();
+    lyrics = null;
     appStore?.store.close();
     appStore = null;
   });

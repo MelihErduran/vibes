@@ -4,6 +4,7 @@
  * The preload implements `VibesBridge` and exposes it as `window.vibes`; the main process
  * registers a handler per channel. The UI gets nothing else: no Node, no Electron.
  */
+import type { LyricsSnapshot } from './lyrics';
 import type { MatchSnapshot, PinResult, SetApiKeyResult } from './match';
 import type { NowPlayingSnapshot } from './now-playing';
 import type { HostStatus } from './player-protocol';
@@ -54,6 +55,10 @@ export const IPC = {
   syncSettings: 'sync:settings',
   /** UI -> main, one way: `(seconds)`. */
   setOutputLatency: 'sync:set-output-latency',
+  /** UI -> main, request/response: the current `LyricsSnapshot`. */
+  getLyrics: 'lyrics:get',
+  /** main -> UI: a new `LyricsSnapshot`, sent whenever it changes. */
+  lyrics: 'lyrics:state',
 } as const;
 
 /**
@@ -163,4 +168,12 @@ export interface VibesBridge {
    * range is ignored.
    */
   setOutputLatency(seconds: number): void;
+
+  /**
+   * The lyrics of the song that is playing (src/shared/lyrics.ts). Rejects if the main process
+   * answers with something that is not a valid snapshot.
+   */
+  getLyrics(): Promise<LyricsSnapshot>;
+  /** As `onNowPlaying`, for the lyrics. */
+  onLyrics(listener: (snapshot: LyricsSnapshot) => void): () => void;
 }

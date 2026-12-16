@@ -1203,3 +1203,35 @@ describe('the database itself', () => {
     expect(() => store.getSetting('a')).toThrow();
   });
 });
+
+describe('lyrics', () => {
+  const uri = testTrack(1).uri;
+
+  it('keeps them by track, "none" included, until they are old', () => {
+    const { db, store, damage } = memoryStore();
+    expect(store.getLyrics(uri)).toBeNull();
+    store.putLyrics(uri, { status: 'synced', lines: [{ at: 1.5, text: 'bir' }] }, 1_000);
+    expect(store.getLyrics(uri)).toEqual({
+      lyrics: { status: 'synced', lines: [{ at: 1.5, text: 'bir' }] },
+      fetchedAt: 1_000,
+    });
+    store.putLyrics(uri, { status: 'none' }, 2_000);
+    expect(store.getLyrics(uri)).toEqual({ lyrics: { status: 'none' }, fetchedAt: 2_000 });
+    expect(store.deleteLyricsFetchedBefore(2_000)).toBe(0);
+    expect(store.deleteLyricsFetchedBefore(2_001)).toBe(1);
+    expect(store.getLyrics(uri)).toBeNull();
+
+    // A damaged row reads as "never looked up".
+    store.putLyrics(uri, { status: 'none' }, 3_000);
+    db.prepare(`UPDATE lyrics SET lyrics = '{"status":"synced"}'`).run();
+    expect(store.getLyrics(uri)).toBeNull();
+    expect(damage).toEqual([{ table: 'lyrics', field: 'lyrics' }]);
+  });
+
+  it('refuses what is not lyrics', () => {
+    const { store } = memoryStore();
+    expect(() => {
+      store.putLyrics(uri, { status: 'plain', lines: [] }, 1);
+    }).toThrow(TypeError);
+  });
+});

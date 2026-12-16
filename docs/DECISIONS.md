@@ -665,6 +665,9 @@ Measured with `spikes/lyrics/probe.mjs` on the ten fixture tracks.
 - **`/api/search` finds 8 of 10**, 7 of them with times: title and artist only, up to 20 entries, about 0.2 to 0.6 s. The two without any are a small artist's song and a sped-up version. So the app searches, and judges the length itself.
 - **The entries need judging.** The same text comes several times, with lengths from 244 s short to 167 s long. Where the length fits, times can still differ between entries by a second or two, so the version most entries agree on is the one to take.
 - **The User-Agent** is the app's name and version, without the contact of D-029: LRCLIB asks for a descriptive one, not for a contact, and that decision named the services it was for.
+- **What is taken** (`src/main/lyrics/pick.ts`): an entry named like the track counts; its times are used only if it is the same version and from 3 s shorter to 14 s longer. Otherwise its words are shown without times. With that, and asking for the title without credits and versions, the app finds lyrics for 9 of the 10, 7 with times: the sped-up track gets the original's words as plain text.
+- **When it asks:** once per new song, after it has played 1.5 s. What is found is kept for 90 days and "none" for a week, in a table of its own (migration 3). With `VIBES_RESOLVER=off` or `fixed` LRCLIB is not asked either, so a test that plays his Spotify still tells nobody what is playing.
+- `lrclib.net` is the fifth host the main process may call (`sources/http.ts`): one request at a time, at most two a second, which is our own limit. The pages' CSP is unchanged.
 - The probe prints coverage only, never a line of lyrics, and asks only about the committed fixture tracks.
 
 ## D-049 · 2026-12-15 · No official video: look for a live or studio clip, and let it play freely

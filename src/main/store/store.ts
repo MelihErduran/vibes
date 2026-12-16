@@ -14,6 +14,7 @@
  * - per video: YouTube's facts (`VideoFacts`), and a mark when the embedded player could not
  *   play it (item 3);
  * - per artist: official channels and ids from the free sources (item 2);
+ * - per track: its lyrics, or that there are none ("Fallback visuals");
  * - the day's YouTube quota use, and the tracks waiting for tomorrow's quota (item 3);
  * - app settings.
  *
@@ -37,6 +38,7 @@
  *   data, so the 30-day deletes leave them alone. So does the count of searches sent.
  * - No track names, artists, URIs, video titles or keys in any error message or log line.
  */
+import type { Lyrics } from '@shared/lyrics';
 import type { CandidateSource, NoMatchReason } from '@shared/match';
 import type { OfficialChannel, ScoredCandidate, TrackQuery, VideoFacts } from '../resolver/types';
 
@@ -228,6 +230,13 @@ export interface PendingEntry {
  */
 export type EnqueueResult = 'added' | 'already-queued' | 'full';
 
+// ---- Lyrics -----------------------------------------------------------------------------------
+
+export interface StoredLyrics {
+  lyrics: Lyrics;
+  fetchedAt: number;
+}
+
 // ---- Settings ---------------------------------------------------------------------------------
 
 export type JsonValue =
@@ -351,6 +360,14 @@ export interface Store {
   /** False if the track was not queued. */
   removePending(uri: string): boolean;
   countPending(): number;
+
+  // Lyrics (from LRCLIB, not YouTube API data)
+
+  /** Null when the track's lyrics were never looked up, or the row is damaged. */
+  getLyrics(uri: string): StoredLyrics | null;
+  putLyrics(uri: string, lyrics: Lyrics, fetchedAt: number): void;
+  /** How many were deleted. */
+  deleteLyricsFetchedBefore(cutoff: number): number;
 
   // Settings
 
