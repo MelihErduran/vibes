@@ -1,14 +1,15 @@
 /**
  * The window: the player stage on top, then the now-playing strip, the match controls, the sync
- * controls and the debug panel. Each is its own grid row, so nothing is ever drawn over the
- * player (CLAUDE.md, YouTube rules).
+ * controls and the debug panel, all over a blurred copy of the album art. Each is its own grid
+ * row, so nothing is ever drawn over the player (CLAUDE.md, YouTube rules).
  *
  * The video is the one the resolver in the main process matched to the song (useMatch), and the
  * sync lock (useSyncLock) keeps it with the song: it alone tells the player what to do. With no
- * video, or once the song has gone past the end of its video, the stage says so instead.
+ * video, or once the song has gone past the end of its video, the stage shows the album art.
  */
 import { useEffect, useState } from 'react';
 import type { AppInfo } from '@shared/ipc';
+import { Backdrop } from './art/Backdrop';
 import { DebugPanel } from './DebugPanel';
 import { MatchControls } from './match/MatchControls';
 import { describeMatch } from './match/match-text';
@@ -79,14 +80,19 @@ export function App() {
     reportUnplayable(error, match.match);
   }, [reportUnplayable, error, match.match]);
 
+  const { playback } = nowPlaying;
+  const artworkUrl = playback.status === 'track' ? playback.track.artworkUrl : undefined;
+
   return (
     <div className="app">
+      <Backdrop url={artworkUrl ?? null} />
       <PlayerStage
         frameRef={host.frameRef}
         showPlayer={stage === 'player'}
+        artworkUrl={artworkUrl}
         message={stage === 'video-over' ? VIDEO_OVER : describeMatch(match)}
       />
-      <NowPlaying playback={nowPlaying.playback} devBuild={info?.packaged === false} />
+      <NowPlaying playback={playback} devBuild={info?.packaged === false} />
       <MatchControls snapshot={match} />
       <SyncControls
         match={match.match}

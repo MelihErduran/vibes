@@ -1,13 +1,16 @@
 import type { RefObject } from 'react';
 import { PLAYER_HOST_URL } from '@shared/app-identity';
+import { Artwork } from '../art/Artwork';
 import type { MatchMessage } from '../match/match-text';
 
 export interface PlayerStageProps {
   /** `PlayerHost.frameRef`: the frame the player host page runs in. */
   frameRef: RefObject<HTMLIFrameElement | null>;
-  /** Show the player (stage-plan.ts, `stageContent`); otherwise the message takes its place. */
+  /** Show the player (stage-plan.ts, `stageContent`); otherwise the album art takes its place. */
   showPlayer: boolean;
-  /** What to say in place of the player; null leaves the stage empty. */
+  /** There is a song: its cover, or null when Spotify gives none. Without a song, undefined. */
+  artworkUrl: string | null | undefined;
+  /** Why there is no video, under the cover; null for nothing to say. */
   message: MatchMessage | null;
 }
 
@@ -17,12 +20,13 @@ export interface PlayerStageProps {
  * else on screen belongs outside this component's `.player` box.
  *
  * When the song has no video, or has gone past the end of its video, the player is hidden and
- * the message takes its place: the two are never on screen together. The player stays in the
+ * the album art takes its place, with a line under it that says why: cover and player are never
+ * on screen together. The player stays in the
  * page meanwhile, so the host keeps its state and the next video loads without starting over.
  * This component only shows things: what the player is told, and when, is the sync lock's
  * business (src/renderer/src/sync/useSyncLock.ts), and it has stopped the player by then.
  */
-export function PlayerStage({ frameRef, showPlayer, message }: PlayerStageProps) {
+export function PlayerStage({ frameRef, showPlayer, artworkUrl, message }: PlayerStageProps) {
   return (
     <div className="stage">
       <div className="player" hidden={!showPlayer}>
@@ -33,10 +37,15 @@ export function PlayerStage({ frameRef, showPlayer, message }: PlayerStageProps)
           allow="autoplay; encrypted-media; picture-in-picture"
         />
       </div>
-      {!showPlayer && message && (
-        <div className="stage-message" data-attention={message.needsAction} role="status">
-          <p className="stage-message-title">{message.title}</p>
-          <p className="stage-message-detail">{message.detail}</p>
+      {!showPlayer && artworkUrl !== undefined && (
+        <div className="cover-stage">
+          <Artwork url={artworkUrl} className="cover" />
+          {message && (
+            <div className="stage-message" data-attention={message.needsAction} role="status">
+              <p className="stage-message-title">{message.title}</p>
+              <p className="stage-message-detail">{message.detail}</p>
+            </div>
+          )}
         </div>
       )}
     </div>

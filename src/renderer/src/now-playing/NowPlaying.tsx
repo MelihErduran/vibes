@@ -6,8 +6,8 @@
  * rule: nothing may overlay or obscure it; CLAUDE.md). vibes only reflects what Spotify does,
  * so nothing here is a control: no buttons, nothing clickable.
  */
-import { useState } from 'react';
 import type { ClockAnchor, Playback, TrackInfo } from '@shared/now-playing';
+import { Artwork } from '../art/Artwork';
 import { describeEmptyState } from './empty-state';
 import { displayPosition, progressFraction } from './song-position';
 import { formatClock } from './time-format';
@@ -35,7 +35,7 @@ export function NowPlaying({ playback, devBuild }: NowPlayingProps) {
   return (
     <section className="now-playing" data-empty="true" data-attention={text.needsAction}>
       <div className="np-progress" aria-hidden="true" />
-      <Artwork url={null} />
+      <Artwork url={null} className="np-art" />
       <div className="np-text">
         <p className="np-title">
           <span className="np-name">{text.title}</span>
@@ -65,7 +65,7 @@ function TrackStrip({ track, anchor }: TrackStripProps) {
       <div className="np-progress" aria-hidden="true">
         <div className="np-progress-fill" style={{ transform: `scaleX(${fraction})` }} />
       </div>
-      <Artwork url={track.artworkUrl} />
+      <Artwork url={track.artworkUrl} className="np-art" />
       <div className="np-text">
         <p className="np-title">
           <span className="np-name" title={track.name}>
@@ -84,35 +84,5 @@ function TrackStrip({ track, anchor }: TrackStripProps) {
         </span>
       </div>
     </section>
-  );
-}
-
-interface ArtworkProps {
-  url: string | null;
-}
-
-/**
- * Album art from Spotify's CDN (the only image host the UI's CSP allows: src/main/security/
- * csp.ts), or a neutral square when there is none or it fails to load. Sent without a Referer:
- * the CDN has no need to know which app asked.
- */
-function Artwork({ url }: ArtworkProps) {
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  if (url === null || url === failedUrl) {
-    return <div className="np-art np-art-placeholder" aria-hidden="true" />;
-  }
-  return (
-    <img
-      key={url}
-      className="np-art"
-      src={url}
-      alt=""
-      referrerPolicy="no-referrer"
-      decoding="async"
-      draggable={false}
-      onError={() => {
-        setFailedUrl(url);
-      }}
-    />
   );
 }
