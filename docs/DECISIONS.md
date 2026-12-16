@@ -575,3 +575,44 @@ Melih noticed in his first run with real songs that the song starts at once and 
 - **What did not change.** The 1.5 s before anything is asked, which keeps skipping free. With no searches left or no key, and in the background queue, the free sources still get up to a minute.
 
 The trace's `head-start` line says why the wait ended (`quick`, `complete` or `cap`). Not yet seen in the app with a real song. Revisit if `cap` turns up often.
+
+## D-042 · 2026-12-15 · The offset: one per track and video, the user's or a guess
+
+`video time = song position + offset - output latency` (`src/shared/sync.ts`).
+
+- **What belongs to what.** The offset is how many seconds into the video the song's 0:00 lands, so it belongs to one video of one track. The output latency is how late the listener's headphones or speakers play a sound, so it is one setting for the whole app (0 to 3 s). A video that was found late changes neither: it only starts further in.
+- **Whose offset it is** travels with it. `user`: set or confirmed by the user, and the only kind that is stored (`offsets`, migration 2). `expected`: 0 s for a lyric video or visualizer as long as the song, with nothing to confirm. `guess`: 0 s for everything else, shown as "unconfirmed sync". Any nudge makes the offset the user's.
+- **"As long as the song"** is the scorer's own window, from 5 s shorter to 17 s longer. It is that wide because crossfade can shorten the length Spotify reports by up to 12 s (D-011, D-027).
+- **No cleverer first guess yet.** The brief asks for intro-length heuristics tested against the fixtures. Nobody has measured where the song starts in any of them, so there is nothing to test against. Six of the nine picks are 1 to 5 s longer than their song, and for four of those the difference is about 4 s, the crossfade time set on the Mac they were captured on: the extra length is probably not an intro at all. Offsets set by hand are what a heuristic should be tested on.
+- **This adds a fourth thing that may not be lost** to the three in D-033: pins, rejections, settings and now offsets. They are copied out of a damaged file like the others.
+
+## D-043 · 2026-12-15 · The sync lock: one pure engine that decides every command
+
+`src/renderer/src/sync/`. `stepSync(state, input)` returns at most one command for the player and the time it wants to be called again. It has no clock, timers or I/O. Nothing else in the app commands the player.
+
+- **Why one reducer.** Loading, pausing off screen, stopping at the end and correcting drift used to be separate rules that each watched the player. With drift corrections among them, two rules could answer the same report. One ordered list of rules cannot contradict itself, and whole songs can be run through it in a test.
+- **Reports are numbered.** Every command carries a number and every status says which command it comes after. A `playing` report counts only once the player has been seen in another state since the command (D-040), or after a second. So each status goes to the engine by itself, straight from the message handler: React may merge two that arrive together, and the one lost could be the one that matters.
+- **Drift under 100 ms is left alone.** The brief suggested correcting beyond about 250 ms, but its acceptance target is a steady drift under 150 ms, so the line has to be lower. A seek lands within about 30 ms of where it is aimed, so correcting less than 100 ms would cost a visible jump for little.
+- **It does not stutter.** Drift is the median of the last five reports. A drift just over the line must last 2 s; from 1 s of drift there is no wait. Corrections are at least 2 s apart, and that gap doubles, up to 16 s, when they do not help (a stalling connection, an ad in front of the video).
+- **It aims ahead** by the player's lag: 70 ms for a seek and 280 ms for a load at first, then what its own last five showed. The first load of a run is aimed 850 ms ahead.
+- **Spotify's clock** runs ahead for half a second after a play, seek or track change (D-027). The video follows at once, but drift is not judged until 750 ms after.
+- **No speed changes.** Only seeks. The brief advised against counting on `setPlaybackRate`.
+- **A video shorter than its song** is stopped 1 s before its end, so that YouTube's end screen never shows, and leaves the stage for a message, as when there is no video. M4's fallbacks go there. Seeking back in the song brings it back.
+- **A nudge** waits 300 ms for the next click, so a burst ends in one seek. Meanwhile there is no drift reading: the video is still where the old offset put it. (The first version read it anyway, called itself locked a second off, and could learn a seek lag 100 ms too long from it.)
+
+Not measured: ads in front of a video, and real sleep (the engine treats 5 s of silence on screen as one).
+
+## D-044 · 2026-12-15 · The sync controls: a second row, neutral, and Melih's to change
+
+- **A row of its own** under the match controls, so nothing overlaps the player. It is 23 px, so the smallest window went from 380 to 403 px to keep YouTube's 200 px minimum, and the smoke window to 640x480.
+- **Order:** offset, the four nudges, "Song starts now", then whatever comes and goes ("unconfirmed sync" with "Sync is right", or "Reset"), and the output latency at the far end. The badge first sat beside the offset, and the first nudge removed it and moved every button under the pointer.
+- **"Song starts now"** sets the offset to the time of the frame on screen. The latency does not enter into it: it delays what is heard, not what is seen.
+- **With no video** the offset controls are there but disabled, so that nothing jumps when one arrives.
+- **The words** are all in `src/renderer/src/sync/sync-text.ts`.
+- Known: under about 800 px of width the row scrolls sideways, so in a narrow window the latency field can be out of sight.
+
+## D-045 · 2026-12-15 · Stand-ins for a song and for the resolver
+
+- **A smoke run plays a made-up song** (`src/main/now-playing/simulated.ts`), read by the real engine and song clock, so that the lock runs against the real player without Spotify. It can be paused and sought by the check.
+- **`VIBES_RESOLVER=fixed`** gives every track one known public video and asks nobody about the track. It is for measuring the lock against Melih's own Spotify, where what he listens to may go into no request (D-029).
+- **The trace** has two more kinds of line, `player` and `sync`: numbers and fixed words, never a video id.

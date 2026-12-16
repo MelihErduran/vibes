@@ -29,7 +29,7 @@ npm run fixtures:capture    # adds the track Spotify is playing to the fixtures
 
 `npm run fixtures:record` uses the YouTube key in `.env.local` and up to 19 of the day's 100 searches (`--dry-run` shows the plan). Its recordings (`src/main/resolver/fixtures/recordings/`) are YouTube API data: never committed, deleted after 30 days. `npm run fixtures:report -- --all` lists every candidate scored; use it after touching the scorer (D-038).
 
-`npm run dev` looks up a video for whatever Spotify plays, with the key in `.env.local` when none is stored. `VIBES_RESOLVER=off npm run dev` reads Spotify and asks no outside service; the live check runs that way (D-036).
+`npm run dev` looks up a video for whatever Spotify plays, with the key in `.env.local` when none is stored. `VIBES_RESOLVER=off npm run dev` reads Spotify and asks no outside service; the live check runs that way (D-036). `VIBES_RESOLVER=fixed` shows one known public video for every track and asks nobody about the track: for work on the sync lock (D-045).
 
 `VIBES_TRACE=1 npm run dev` prints a JSON line per clock event, snapshot, Spotify notification and window change (`2` adds every reading). Tracks appear only as per-run numbers: keep names, artists, artwork and URIs out of the trace and out of test output.
 
@@ -40,12 +40,13 @@ Spikes (M0 measurements, kept runnable) live in `spikes/`; see the header commen
 - Main process pipeline: `NowPlayingSource` (interface; macOS adapter now) → `SongClock` → `Resolver` (`src/main/resolver/`: `core/` is the pure scorer, `sources/` the HTTP adapters, `service.ts` decides what happens when) → `Store` (SQLite in `userData`, `src/main/store/`). Platform-specific code stays behind interfaces so Windows/Linux adapters can be added without touching the core.
 - Song position never streams to the UI. The main process pushes a `NowPlayingSnapshot` with a clock anchor only when something changes, and both sides work out the position with `positionAt` (`src/shared/now-playing.ts`).
 - A source reports only readings it trusts (`src/main/now-playing/source.ts`). Judgements about a reading belong in `macos/helper-protocol.ts`, which is pure; the JXA helper stays dumb.
-- The song clock and the resolver's scoring core are pure: no I/O, no `Date.now()`, no Electron imports. Time and data come in as arguments. They must stay unit-tested; this is the code people will read.
+- The song clock, the resolver's scoring core and the sync engine (`src/renderer/src/sync/sync-engine.ts`) are pure: no I/O, no `Date.now()`, no Electron imports. Time and data come in as arguments. They must stay unit-tested; this is the code people will read.
+- The sync engine is the only thing that commands the player. Its numbers are in `sync-tuning.ts`, each with its measurement. Every player status must reach it one by one, never through React state (D-043).
 - Renderer gets no Node access: `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`. Everything crosses a typed IPC bridge defined once in `src/shared/` and exposed by the preload.
 - Two pages, two origins. `vibes://app` is our UI: it has the bridge and runs no remote code. It frames `vibes://player` (the "player host", `src/player-host/`), the only place YouTube's script runs: no bridge, and a typed `postMessage` protocol (`src/shared/player-protocol.ts`) validated on both sides. Keep the host small and dumb; decisions belong in code that can be unit tested. Its URL stays exactly `vibes://player/`, because YouTube is sent that URL.
 - CSP is strict, per page, sent as response headers, and allowlists only hosts we actually use (`src/main/security/csp.ts`). Adding a host means editing the CSP and saying why in `docs/DECISIONS.md`.
 - The resolver's requests are made by the main process, not by a page, and only to the hosts listed in `src/main/resolver/sources/http.ts`. Adding one means editing that list and saying why in `docs/DECISIONS.md`. Every YouTube request goes through the quota gate (`src/main/resolver/youtube-gate.ts`).
-- The store's schema changes only by adding a migration (`src/main/store/schema.ts`). A read never throws because of what is stored. Pins, rejections and settings are the user's; everything else is a cache.
+- The store's schema changes only by adding a migration (`src/main/store/schema.ts`). A read never throws because of what is stored. Pins, rejections, sync offsets and settings are the user's; everything else is a cache.
 - No backend server. Bring-your-own API keys, stored with Electron `safeStorage`, never written to the repo, logs, or the renderer.
 - Ask before adding heavy dependencies or changing this architecture.
 
