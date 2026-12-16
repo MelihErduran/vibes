@@ -2,12 +2,13 @@
 
 Read this first in a new session. It says where the project stands, what is waiting on Melih, and what to do next. Update it whenever work stops: at the end of a milestone, or midway if a session ends early.
 
-Last updated: 2026-12-15, when M3 was finished.
+Last updated: 2026-12-15, after Melih approved M3.
 
 ## Where things stand
 
-- **M0, M1 and M2 are done** and on `main`, which is pushed.
-- **M3 (the sync lock) is done** on the branch `m3-sync-lock`, in small commits. It is not merged or pushed, and waits for Melih's look. M4 has not been started.
+- **M0 to M3 are done and approved**, and on `main`. There are no other branches.
+- **Melih tried M3 with real songs on 2026-12-15:** "it works really good". Some songs are offset because their video has an intro; he wants that worked out later, and to move on.
+- **M4 (fallbacks) is next** and has not been started. Before designing it, ask him for his background videos idea (below).
 - **What M3 added.**
   - The video plays where the song is. It pauses, resumes and jumps with Spotify, is put right when it drifts, and comes back in step when the window does.
   - A second controls row: the offset, nudges of 0.1 s and 1 s, "Song starts now", "Sync is right" with an "unconfirmed sync" badge, "Reset", and the output latency for Bluetooth. Offsets are remembered per track and video.
@@ -21,12 +22,7 @@ Last updated: 2026-12-15, when M3 was finished.
 
 ## Waiting on Melih
 
-1. **Try the sync with real songs** (`npm run dev`). The checks used one known video, so a different video for each song has not been seen with the lock yet. Things to try:
-   - a music video with an intro: press "Song starts now" when the song begins in the video, then fine-tune with the nudges, skip away and come back (the offset should still be there);
-   - a lyric video: it should need nothing, and show no badge;
-   - pausing, seeking and skipping in Spotify;
-   - Bluetooth headphones, with the output latency set;
-   - how long a new song's video takes to appear, compared with before.
+1. **His background videos idea**, for M4 (see "To explore after M2").
 2. **The M3 wording and look** (D-044): everything in `src/renderer/src/sync/sync-text.ts`, and the row itself. Under about 800 px of width it scrolls sideways.
 3. **Choices in the M2 window** that were kept neutral and are his (D-037): the controls row and its labels, every message in `src/renderer/src/match/match-text.ts`, and the debug panel's new fields. The M1 choices (D-025) are still open too.
 4. **The M1 checks that need him at the screen** (below). Still open.
@@ -60,10 +56,10 @@ Use the debug panel: "on screen" says whether the player may play, "spotify" say
 
 ## Starting a session
 
-After Melih's go-ahead for M4, and once `m3-sync-lock` is merged into `main`:
+For M4:
 
 ```sh
-git switch main && git pull --ff-only
+git switch main
 git switch -c m4-fallbacks      # D-002: one branch per milestone, deleted once merged (D-039)
 npm install      # only if node_modules is missing
 npm run check    # should pass before anything is changed
@@ -77,7 +73,7 @@ npm run check    # should pass before anything is changed
 
 ## Left over from M3, none of it blocking
 
-- **A first guess for music videos.** The brief asks for intro-length heuristics tested against the fixtures. It needs offsets measured by ear first (D-042): Melih sets them in the app for the ten fixture tracks, they go into `tracks.json`, and a report compares guesses with them. Not built.
+- **A first guess for music videos with an intro.** Melih noticed it with real songs and put it off (2026-12-15); until then "Song starts now" sets it by hand. The brief asks for intro-length heuristics tested against the fixtures. It needs offsets measured by ear first (D-042): Melih sets them in the app for the ten fixture tracks, they go into `tracks.json`, and a report compares guesses with them. Not built.
 - **The first seconds after play or a seek.** Spotify's sound starts 75 to 350 ms after it says "playing", so the video can be up to about 0.2 s ahead until it is corrected, 2.6 to 3 s later (D-046). Starting it a little late on purpose would shorten that.
 - **Not measured:** ads in front of a video, a slow connection, real sleep, Bluetooth, and the brief's "video on screen within about 1.5 s of a track change when cached".
 - **The video's own end cards** can show in its last 10 s or so. They are part of the video, and nothing may cover them (D-040).
