@@ -10,7 +10,7 @@ Last updated: 2026-12-16, with Melih's list of improvements built on the branch 
 - **His list of improvements is built** (D-058 to D-064), except that YouTube's title cannot be removed. It waits for his look and his word before it is merged (D-039).
 - **After it:** M7 (match manager), then M8 (demo mode); he has not settled the order. M6 waits for the D-017 decision.
 - **What last passed, on 2026-12-16:** `npm run check` (3,067 tests) and `npm run smoke -- packaged --full`, full screen included: the video plays on while it makes room for the strip, and three small nudges go by speed, with no seek.
-- **Still to pass, because D-064 changes the sync engine:** `npm run live -- --lock` and `npm run live -- --plays`. The first was tried on 2026-12-16 and proved nothing: something other than the test paused Spotify 4 to 4.5 s after each of its three plays. The app sends Spotify nothing (D-020). Find out what it was before trying again; the same account playing on another device is the first thing to rule out.
+- **Not passed since D-064 changed the sync engine:** `npm run live -- --lock` and `npm run live -- --plays`. The first was tried on 2026-12-16 and proved nothing: something other than the test paused Spotify 4 to 5 s after each of its three plays. The app sends Spotify nothing (D-020). Melih said not to worry about it, so it was not looked into and the second was not run. If the sync ever seems off with the real Spotify, start with these two.
 
 ## The improvements, for Melih to look at
 
