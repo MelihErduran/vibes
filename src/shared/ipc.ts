@@ -7,6 +7,7 @@
 import type { MatchSnapshot, PinResult, SetApiKeyResult } from './match';
 import type { NowPlayingSnapshot } from './now-playing';
 import type { HostStatus } from './player-protocol';
+import type { SyncSettings } from './sync';
 
 export const IPC = {
   /** UI -> main, request/response. */
@@ -39,6 +40,20 @@ export const IPC = {
   clearApiKey: 'match:clear-api-key',
   /** UI -> main, one way: `(videoId, code)`, when the player could not play a video. */
   videoUnplayable: 'match:video-unplayable',
+  /** UI -> main, one way: `(trackUri, videoId, deltaSeconds)`. */
+  nudgeOffset: 'sync:nudge-offset',
+  /** UI -> main, one way: `(trackUri, videoId, seconds)`. */
+  setOffset: 'sync:set-offset',
+  /** UI -> main, one way: `(trackUri, videoId)`. */
+  confirmOffset: 'sync:confirm-offset',
+  /** UI -> main, one way: `(trackUri, videoId)`. */
+  resetOffset: 'sync:reset-offset',
+  /** UI -> main, request/response: the current `SyncSettings`. */
+  getSyncSettings: 'sync:get-settings',
+  /** main -> UI: new `SyncSettings`, sent whenever they change. */
+  syncSettings: 'sync:settings',
+  /** UI -> main, one way: `(seconds)`. */
+  setOutputLatency: 'sync:set-output-latency',
 } as const;
 
 /**
@@ -111,4 +126,33 @@ export interface VibesBridge {
    * true). The resolver remembers that and moves to the next candidate.
    */
   reportUnplayable(videoId: string, code: number): void;
+
+  /**
+   * Move the sync offset of `videoId`, the video the match shows for the track, by
+   * `deltaSeconds` (src/shared/sync.ts). Relative, so that quick clicks add up without waiting
+   * for an answer; the main process keeps the result as the user's offset for that video of
+   * that track, in whole milliseconds. Like the match actions above it names what the user was
+   * looking at, and is ignored if that is no longer what the match shows. The result arrives
+   * as a new match snapshot, whose `offset` is the one to steer by.
+   */
+  nudgeOffset(trackUri: string, videoId: string, deltaSeconds: number): void;
+  /** "Song starts now": keep `seconds` as the user's offset for the video. */
+  setOffset(trackUri: string, videoId: string, seconds: number): void;
+  /** The offset in force is right: keep it as the user's, so the sync is no longer unconfirmed. */
+  confirmOffset(trackUri: string, videoId: string): void;
+  /** Forget the user's offset for the video, and go back to vibes's first guess. */
+  resetOffset(trackUri: string, videoId: string): void;
+  /**
+   * The app's sync settings (src/shared/sync.ts). Rejects if the main process answers with
+   * something that is not valid settings.
+   */
+  getSyncSettings(): Promise<SyncSettings>;
+  /** As `onNowPlaying`, for the sync settings. */
+  onSyncSettings(listener: (settings: SyncSettings) => void): () => void;
+  /**
+   * Set the output latency for the whole app, in seconds from 0 to
+   * MAX_OUTPUT_LATENCY_SECONDS. The new settings arrive through `onSyncSettings`; a value out of
+   * range is ignored.
+   */
+  setOutputLatency(seconds: number): void;
 }

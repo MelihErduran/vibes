@@ -18,6 +18,7 @@ import {
   type SetApiKeyResult,
 } from '@shared/match';
 import { parseNowPlayingSnapshot, type NowPlayingSnapshot } from '@shared/now-playing';
+import { parseSyncSettings, type SyncSettings } from '@shared/sync';
 
 /**
  * Subscribes `listener` to pushes on `channel`, passing on only what `parse` accepts. Returns a
@@ -94,6 +95,26 @@ const bridge: VibesBridge = {
   },
   reportUnplayable: (videoId, code) => {
     ipcRenderer.send(IPC.videoUnplayable, videoId, code);
+  },
+
+  nudgeOffset: (trackUri, videoId, deltaSeconds) => {
+    ipcRenderer.send(IPC.nudgeOffset, trackUri, videoId, deltaSeconds);
+  },
+  setOffset: (trackUri, videoId, seconds) => {
+    ipcRenderer.send(IPC.setOffset, trackUri, videoId, seconds);
+  },
+  confirmOffset: (trackUri, videoId) => {
+    ipcRenderer.send(IPC.confirmOffset, trackUri, videoId);
+  },
+  resetOffset: (trackUri, videoId) => {
+    ipcRenderer.send(IPC.resetOffset, trackUri, videoId);
+  },
+  getSyncSettings: (): Promise<SyncSettings> =>
+    request(parseSyncSettings, 'sync settings', IPC.getSyncSettings),
+  onSyncSettings: (listener) =>
+    subscribe(IPC.syncSettings, parseSyncSettings, listener, 'sync settings'),
+  setOutputLatency: (seconds) => {
+    ipcRenderer.send(IPC.setOutputLatency, seconds);
   },
 };
 

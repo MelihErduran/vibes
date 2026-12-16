@@ -7,7 +7,14 @@ import {
   type PinResult,
 } from '@shared/match';
 import { INITIAL_SNAPSHOT, type NowPlayingSnapshot } from '@shared/now-playing';
+import {
+  DEFAULT_SYNC_SETTINGS,
+  MAX_OFFSET_SECONDS,
+  MAX_OUTPUT_LATENCY_SECONDS,
+  type SyncSettings,
+} from '@shared/sync';
 import type { MatchController } from './resolver/controller';
+import type { SyncSettingsOwner } from './sync-settings';
 
 type Handler = (event: unknown, ...args: unknown[]) => unknown;
 
@@ -55,6 +62,19 @@ const BAD_VIDEO_IDS: unknown[] = [
   'short',
   `${VIDEO}x`,
   `https://youtu.be/${VIDEO}`,
+];
+
+/** Numbers no offset handler may pass on, as an offset or as a nudge. */
+const BAD_OFFSETS: unknown[] = [
+  undefined,
+  null,
+  '1',
+  Number.NaN,
+  Number.POSITIVE_INFINITY,
+  MAX_OFFSET_SECONDS + 0.001,
+  -MAX_OFFSET_SECONDS - 0.001,
+  [1],
+  { seconds: 1 },
 ];
 
 describe('isTrustedSender', () => {
@@ -183,6 +203,7 @@ describe('registerIpc', () => {
 
   let current: NowPlayingSnapshot = INITIAL_SNAPSHOT;
   let currentMatch: MatchSnapshot = INITIAL_MATCH_SNAPSHOT;
+  let currentSync: SyncSettings = DEFAULT_SYNC_SETTINGS;
   const onPlayerReport = vi.fn();
   const match = {
     current: vi.fn(() => currentMatch),
@@ -199,12 +220,17 @@ describe('registerIpc', () => {
     resetOffset: vi.fn(),
     stop: vi.fn(),
   } satisfies MatchController;
+  const sync = {
+    current: vi.fn(() => currentSync),
+    setOutputLatency: vi.fn(() => true),
+  } satisfies SyncSettingsOwner;
   registerIpc({
     uiOrigin,
     onPlayerReport,
     isWindowShown: (id) => id === 7,
     getNowPlaying: () => current,
     match,
+    sync,
   });
 
   beforeEach(() => {
@@ -227,6 +253,12 @@ describe('registerIpc', () => {
     match.setApiKey,
     match.clearApiKey,
     match.playerFailed,
+    match.nudgeOffset,
+    match.setOffset,
+    match.confirmOffset,
+    match.resetOffset,
+    sync.current,
+    sync.setOutputLatency,
   ];
   const expectNoAction = (): void => {
     for (const action of actions) expect(action).not.toHaveBeenCalled();
@@ -250,6 +282,7 @@ describe('registerIpc', () => {
       [IPC.getMatch],
       [IPC.pinVideo, TRACK, VIDEO],
       [IPC.setApiKey, KEY],
+      [IPC.getSyncSettings],
     ];
     for (const [channel, ...args] of requests) {
       expect(() => call(channel, fromPlayerHost, ...args)).toThrow('untrusted sender');
@@ -261,13 +294,18 @@ describe('registerIpc', () => {
     expectNoAction();
   });
 
-  it('ignores every one-way message about the match from anything but the top-level UI frame', () => {
+  it('ignores every one-way message about the match or the sync from anything but the top-level UI frame', () => {
     const messages: [string, ...unknown[]][] = [
       [IPC.wrongVideo, TRACK, VIDEO],
       [IPC.unpinVideo, TRACK],
       [IPC.retryMatch, TRACK],
       [IPC.clearApiKey],
       [IPC.videoUnplayable, VIDEO, 150],
+      [IPC.nudgeOffset, TRACK, VIDEO, 0.1],
+      [IPC.setOffset, TRACK, VIDEO, 12],
+      [IPC.confirmOffset, TRACK, VIDEO],
+      [IPC.resetOffset, TRACK, VIDEO],
+      [IPC.setOutputLatency, 0.2],
     ];
     for (const [channel, ...args] of messages) {
       call(channel, fromPlayerHost, ...args);
@@ -411,6 +449,64 @@ describe('registerIpc', () => {
       [VIDEO, 101],
       [VIDEO, 150],
     ]);
+  });
+
+  it('passes the four offset actions on only for a valid track, video and number', () => {
+    for (const uri of BAD_TRACK_URIS) {
+      call(IPC.nudgeOffset, fromUi, uri, VIDEO, 0.1);
+      call(IPC.setOffset, fromUi, uri, VIDEO, 12);
+      call(IPC.confirmOffset, fromUi, uri, VIDEO);
+      call(IPC.resetOffset, fromUi, uri, VIDEO);
+    }
+    for (const id of BAD_VIDEO_IDS) {
+      call(IPC.nudgeOffset, fromUi, TRACK, id, 0.1);
+      call(IPC.setOffset, fromUi, TRACK, id, 12);
+      call(IPC.confirmOffset, fromUi, TRACK, id);
+      call(IPC.resetOffset, fromUi, TRACK, id);
+    }
+    for (const seconds of BAD_OFFSETS) {
+      call(IPC.nudgeOffset, fromUi, TRACK, VIDEO, seconds);
+      call(IPC.setOffset, fromUi, TRACK, VIDEO, seconds);
+    }
+    expectNoAction();
+
+    call(IPC.nudgeOffset, fromUi, TRACK, VIDEO, -0.1, 'extra');
+    call(IPC.nudgeOffset, fromUi, LOCAL, VIDEO, MAX_OFFSET_SECONDS);
+    call(IPC.setOffset, fromUi, TRACK, VIDEO, -12.5);
+    call(IPC.confirmOffset, fromUi, TRACK, VIDEO);
+    call(IPC.resetOffset, fromUi, LOCAL, VIDEO);
+    expect(match.nudgeOffset.mock.calls).toEqual([
+      [TRACK, VIDEO, -0.1],
+      [LOCAL, VIDEO, MAX_OFFSET_SECONDS],
+    ]);
+    expect(match.setOffset).toHaveBeenCalledExactlyOnceWith(TRACK, VIDEO, -12.5);
+    expect(match.confirmOffset).toHaveBeenCalledExactlyOnceWith(TRACK, VIDEO);
+    expect(match.resetOffset).toHaveBeenCalledExactlyOnceWith(LOCAL, VIDEO);
+  });
+
+  it('answers the sync settings request with the settings at the time of asking', () => {
+    expect(call(IPC.getSyncSettings, fromUi)).toBe(DEFAULT_SYNC_SETTINGS);
+    currentSync = { outputLatencySeconds: 0.18 };
+    expect(call(IPC.getSyncSettings, fromUi)).toBe(currentSync);
+  });
+
+  it('passes an output latency on only when it is in range', () => {
+    const bad: unknown[] = [
+      undefined,
+      null,
+      '0.2',
+      -0.001,
+      MAX_OUTPUT_LATENCY_SECONDS + 0.001,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      { outputLatencySeconds: 0.2 },
+    ];
+    for (const seconds of bad) call(IPC.setOutputLatency, fromUi, seconds);
+    expectNoAction();
+
+    call(IPC.setOutputLatency, fromUi, 0);
+    call(IPC.setOutputLatency, fromUi, MAX_OUTPUT_LATENCY_SECONDS);
+    expect(sync.setOutputLatency.mock.calls).toEqual([[0], [MAX_OUTPUT_LATENCY_SECONDS]]);
   });
 
   it('answers the window question for the window that asks', () => {

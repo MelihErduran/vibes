@@ -25,6 +25,7 @@ import { installYoutubeReferer } from './security/youtube-referer';
 import { createSmoke, smokeOutputPath } from './smoke';
 import { describeOpening, openAppStore, type AppStore } from './store/app-store';
 import { probeStore } from './store/probe';
+import { createSyncSettings } from './sync-settings';
 import { tracerFromEnvironment } from './trace';
 import { createMainWindow } from './window';
 import { watchWindowShown, type WindowShownWatcher } from './window-shown';
@@ -59,7 +60,7 @@ const uiUrl = devServerUrl ?? `${APP_UI_ORIGIN}/index.html`;
 /** Per window (by web contents id): is it shown and not minimized? The UI plays only if so. */
 const shownWatchers = new Map<number, WindowShownWatcher>();
 
-/** Sends a pushed state (a match snapshot) to every open window. */
+/** Sends a pushed state (a match snapshot, the sync settings) to every open window. */
 function sendToAllWindows(channel: string, value: unknown): void {
   for (const window of BrowserWindow.getAllWindows()) {
     const { webContents } = window;
@@ -188,6 +189,14 @@ if (!app.requestSingleInstanceLock()) {
     if (storeNote !== null) console.warn(storeNote);
     smoke?.onStore(probeStore(appStore, `${String(process.pid)}-${String(Date.now())}`));
 
+    // The output latency, kept in the store's settings, in a smoke run too.
+    const sync = createSyncSettings({
+      store: appStore.store,
+      onChange: (settings) => {
+        sendToAllWindows(IPC.syncSettings, settings);
+      },
+    });
+
     // The smoke check is about the player, not Spotify, and it runs an ad-hoc signed build that
     // macOS would ask the "control Spotify" question for after every rebuild (D-013). So a
     // smoke run reads nothing from Spotify and its UI stays at "starting"; it asks no outside
@@ -217,6 +226,7 @@ if (!app.requestSingleInstanceLock()) {
       isWindowShown: (webContentsId) => shownWatchers.get(webContentsId)?.current() ?? false,
       getNowPlaying: () => nowPlaying?.current() ?? INITIAL_SNAPSHOT,
       match,
+      sync,
     });
     openMainWindow();
 

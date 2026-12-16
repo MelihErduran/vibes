@@ -6,10 +6,12 @@
  *
  * Then it checks every argument, because the renderer is less trusted than the main process:
  * strings only, track URIs of a plausible shape, video ids by `isVideoId`, integer error codes,
- * and pasted text and API keys no longer than `MAX_UI_TEXT_LENGTH` (longer is refused, never
- * cut). A bad message on a one-way channel is dropped. A bad request gets the refusal that fits
- * (`not-a-video`, `empty`) when there is one, and is rejected otherwise. Error messages are
- * fixed strings: no argument, and above all no API key, ever ends up in one.
+ * offsets and latencies as finite numbers within their limits (`isOffsetSeconds`,
+ * `isOutputLatencySeconds`, src/shared/sync.ts), and pasted text and API keys no longer than
+ * `MAX_UI_TEXT_LENGTH` (longer is refused, never cut). A bad message on a one-way channel is
+ * dropped. A bad request gets the refusal that fits (`not-a-video`, `empty`) when there is
+ * one, and is rejected otherwise. Error messages are fixed strings: no argument, and above all
+ * no API key, ever ends up in one.
  */
 import { app, ipcMain, type WebFrameMain } from 'electron';
 import { APP_BUNDLE_ID, APP_NAME, appReferer, originOf } from '@shared/app-identity';
@@ -17,7 +19,9 @@ import { IPC, MAX_UI_TEXT_LENGTH, type AppInfo, type PlayerReport } from '@share
 import { isTrackUri, type PinResult, type SetApiKeyResult } from '@shared/match';
 import type { NowPlayingSnapshot } from '@shared/now-playing';
 import { isVideoId, isVideoUnplayable, parseHostStatus } from '@shared/player-protocol';
+import { isOffsetSeconds, isOutputLatencySeconds } from '@shared/sync';
 import type { MatchController } from './resolver/controller';
+import type { SyncSettingsOwner } from './sync-settings';
 
 export function isTrustedSender(
   frame: Pick<WebFrameMain, 'url' | 'parent'> | null,
@@ -71,10 +75,13 @@ export interface IpcOptions {
    */
   getNowPlaying: () => NowPlayingSnapshot;
   /**
-   * Which video goes with the song, and the user's say in it ("wrong video", pin, the API key).
-   * As with now playing, changes are pushed on `IPC.match` by whoever owns the state.
+   * Which video goes with the song, and the user's say in it ("wrong video", pin, the API key,
+   * the video's sync offset). As with now playing, changes are pushed on `IPC.match` by whoever
+   * owns the state.
    */
   match: MatchController;
+  /** The output latency. Changes are pushed on `IPC.syncSettings` by its owner. */
+  sync: SyncSettingsOwner;
 }
 
 /** Text the user typed or pasted: a string of at most `MAX_UI_TEXT_LENGTH` characters. */
@@ -118,6 +125,7 @@ export function registerIpc({
   isWindowShown,
   getNowPlaying,
   match,
+  sync,
 }: IpcOptions): void {
   ipcMain.handle(IPC.getAppInfo, (event) => {
     if (!isTrustedSender(event.senderFrame, uiOrigin)) throw new Error('untrusted sender');
@@ -199,5 +207,45 @@ export function registerIpc({
     if (isVideoId(videoId) && Number.isInteger(code) && isVideoUnplayable(code as number)) {
       match.playerFailed(videoId, code as number);
     }
+  });
+
+  // ---- The sync lock: the offset of the video showing, and the output latency ----
+
+  ipcMain.on(
+    IPC.nudgeOffset,
+    (event, trackUri: unknown, videoId: unknown, deltaSeconds: unknown) => {
+      if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+      // A nudge further than any offset can be is a broken call, not a click.
+      if (isTrackUri(trackUri) && isVideoId(videoId) && isOffsetSeconds(deltaSeconds)) {
+        match.nudgeOffset(trackUri, videoId, deltaSeconds);
+      }
+    },
+  );
+
+  ipcMain.on(IPC.setOffset, (event, trackUri: unknown, videoId: unknown, seconds: unknown) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    if (isTrackUri(trackUri) && isVideoId(videoId) && isOffsetSeconds(seconds)) {
+      match.setOffset(trackUri, videoId, seconds);
+    }
+  });
+
+  ipcMain.on(IPC.confirmOffset, (event, trackUri: unknown, videoId: unknown) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    if (isTrackUri(trackUri) && isVideoId(videoId)) match.confirmOffset(trackUri, videoId);
+  });
+
+  ipcMain.on(IPC.resetOffset, (event, trackUri: unknown, videoId: unknown) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    if (isTrackUri(trackUri) && isVideoId(videoId)) match.resetOffset(trackUri, videoId);
+  });
+
+  ipcMain.handle(IPC.getSyncSettings, (event) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) throw new Error('untrusted sender');
+    return sync.current();
+  });
+
+  ipcMain.on(IPC.setOutputLatency, (event, seconds: unknown) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    if (isOutputLatencySeconds(seconds)) sync.setOutputLatency(seconds);
   });
 }
