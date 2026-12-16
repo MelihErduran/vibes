@@ -918,4 +918,4 @@ What follows from it:
 - The duties in D-031, point 3 (YouTube's terms linked in the app, a privacy policy the user accepts, YouTube named as the source) are not met by the app. The README links the terms and says what is sent to whom. They come before any build is shared.
 - Everyone builds with their own YouTube key, so the 100 searches a day are theirs too. They also build with Melih's bundle ID and contact address (`src/shared/app-identity.ts`), so a fork that is passed on should change both.
 - A fresh clone has no fixture recordings (D-038), so its replay tests are skipped.
-- The git history was searched, not rewritten: no key, no recorded API data and no personal paths in it. The earlier wording of the brief and of `docs/NEXT.md` can still be read there.
+- The git history was searched, not rewritten: no key, no personal paths and no recorded API response in it. What it has from YouTube is the ids of the nine confirmed videos, and a few of their titles in an early `docs/NEXT.md` and in one test. The earlier wording of the brief and of `docs/NEXT.md` can still be read there too.
