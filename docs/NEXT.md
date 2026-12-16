@@ -2,42 +2,68 @@
 
 Read this first in a new session. It says where the project stands, what is waiting on Melih, and what to do next. Update it whenever work stops: at the end of a milestone, or midway if a session ends early.
 
-Last updated: 2026-12-15, with M5 built and waiting for Melih's checks at the screen.
+Last updated: 2026-12-15, with M5 merged and Melih's list of improvements written down. Nothing on the list is started.
 
 ## Where things stand
 
-- **M0 to M4 are done and approved**, and on `main`.
-- **M5 (Mac polish) is built** on the branch `m5-mac-polish`, not merged. Its decisions are D-053 to D-057. What is left is Melih's: the checks at the screen below (the first one above all), and his go-ahead to merge.
-- **What M5 added:**
-  - The video is in step about half a second after a play (D-053).
-  - Builds are signed with this Mac's own certificate (D-055).
-  - A menu bar icon and menu, global hotkeys, a settings window, a first-run setup, and a disk image (D-056). Closing the window hides it.
-  - Icons, chosen by Melih for now; D-057 says how to change them.
-- **What passed on 2026-12-15:**
-  - `npm run check`: 104 files, 2,966 tests.
-  - `npm run package:dmg`, then `npm run smoke -- packaged`, signed with the certificate: pass.
-  - `npm run live`, on the finished version: every step passed.
-  - `npm run live -- --plays`: 21 of 21 in step, at most 0.54 s after the play.
-  - `npm run live -- --lock`, after the sync change and before the rest of M5: every step passed but Spotify's reopening, which cannot be judged while his Spotify is in full screen (D-053).
-- M4's decisions are D-047 to D-052 in `docs/DECISIONS.md`.
-- **The store moved to version 3** (lyrics). A build from `main` older than M4 finds the file too new and runs without its memory for that session; the file is left alone.
+- **M0 to M5 are done** and on `main`. Melih merged M5 (Mac polish, D-053 to D-057) on 2026-12-15. Apart from the list below, his words were "everything else is really good so far".
+- **Next: the list below**, which he wants to work on from 2026-12-16. Suggested after it: M7 (match manager), then M8 (demo mode); he has not settled the order. M6 waits for the D-017 decision.
+- **Not reported yet:** whether he did the checks at the screen further down, the first run of the packaged app above all.
+- **What last passed, on 2026-12-15 before the merge:** `npm run check` (104 files, 2,966 tests), the packaged smoke check, `npm run live`, and `npm run live -- --plays`. `npm run live -- --lock` passed but for Spotify's reopening, which cannot be judged while his Spotify is in full screen (D-053).
 
-## Merging M5
+## Improvements: Melih's list (2026-12-15)
 
-Melih tests M5 in his own time, then merges or asks for changes. The branch is ready: `main` has not moved, so it is a plain fast-forward (D-002), and a fresh clone passes `npm run check` and builds.
+In the order suggested for building them. Work on a branch of its own (D-002), with a commit per item. What YouTube allows was read in its player documentation on 2026-12-15.
 
-To test: `release/mac-arm64/vibes.app` is built from this branch. Do check 1 under "Checks that need Melih at the screen". To see the setup again later: `open --env VIBES_SETUP=show release/mac-arm64/vibes.app`, with vibes quit first.
+### 1. Bigger nudges
 
-To merge, from the project folder:
+- **Asked for:** larger steps in the video sync. He expects it to matter less once M7 can edit offsets.
+- **Today:** `NUDGES` in `src/renderer/src/sync/sync-actions.ts` is ±0.1 s and ±1 s. An offset may be up to an hour either way, so only the buttons are missing.
+- **Suggested:** add ±5 s, and let the offset itself be typed. The sync row already scrolls sideways under about 800 px, so check the narrow window.
 
-```sh
-git switch main
-git merge --ff-only m5-mac-polish
-git push
-git branch -d m5-mac-polish
-```
+### 2. Full screen: the song's name without a smaller video
 
-Then say in this file that M5 is approved and M6 is next.
+- **Asked for:** the name and artist in a block, transparent or not, instead of making the video slightly smaller.
+- **Not possible as a block on the video:** YouTube forbids overlays in front of any part of the player, see-through ones included (CLAUDE.md, guardrails).
+- **Today:** a 40 px strip under the video (`.app[data-mode='full'] .now-playing` in `styles.css`). On a 16:9 display it costs the video those 40 px. On a 16:10 one it should cost nothing, because the video leaves more than that free anyway.
+- **Suggested:** the video takes the whole height, and the strip appears for a few seconds when the song changes or the mouse moves, with the video giving way for it and growing back. On an ultrawide the left panel already names the song, so the strip can go there.
+- **Check:** that resizing the player does not make it stutter or load again, and that Exit and the other buttons in the strip stay reachable.
+
+### 3. Album cover instead of the video
+
+- **Asked for:** a switch to the cover, above all together with the lyrics.
+- **Today:** the cover screen exists, with the lyrics on its right half, but shows only when there is no video (`stageContent` in `src/renderer/src/player/stage-plan.ts`, `layoutFor` with `video: false`).
+- **Suggested:** a "Cover" button beside "Lyrics", a menu bar item, and perhaps a hotkey. The video must stop while the cover shows, because a player nobody sees may not play. Going back to the video puts it where the song is.
+- **Worth having:** while the cover is the choice for every song, a new song need not be searched for, which saves the day's 100 searches.
+
+### 4. Options saved per song
+
+- **Asked for:** "save per song options".
+- **Today, saved per song:** the sync offset (per video), a pinned video, and the videos turned down. **For all songs at once:** the "Lyrics" button.
+- **Suggested:** also save per song cover or video (item 3), lyrics shown or not, and a shift for the lyrics' times (under "Left over from M4"). A song with no choice of its own follows the general setting.
+- **How:** a new table (migration 4). These are the user's data, so `salvage.ts` has to copy them out of a damaged file too. Do it together with item 3.
+- **To ask Melih:** whether he means anything beyond these.
+
+### 5. More YouTube options: captions, quality
+
+- **Asked for:** captions off, quality, and so on.
+- **What YouTube offers:**
+  - Captions: no documented way to turn them off. `cc_load_policy=1` forces them on; without it the viewer's own preference decides. We do not set it.
+  - Quality: nothing. The functions for it have done nothing since before 2019, and YouTube chooses by "viewing conditions". `onPlaybackQualityChange` still reports what it chose.
+- **First find out** whether the captions he saw are YouTube's or part of the picture. Part of the picture cannot be removed; "Wrong video" may find another upload.
+- **Suggested:** a setting that shows YouTube's own controls (`controls: 1` in `src/player-host/host.ts`, now 0), which should bring its captions button and its settings menu. To test: whether the choice lasts to the next video, and what the sync lock does when someone pauses or seeks in the player. The app must stay silent whatever is pressed there (D-009). It needs the player to be created again.
+- **Also:** show the quality in the debug panel, then see whether a larger player gets a better one.
+
+### 6. YouTube's title when a song first opens
+
+- **Asked for:** not to see the title and the rest that also show when the mouse moves over the player.
+- **What YouTube says:** the title and channel always show before playback, when paused and at the end. The parameter that hid them (`showinfo`) was removed in 2018. Covering or cropping them is forbidden, so this may not be fixable completely.
+- **First measure**, with `spikes/youtube`: how long it stays, and whether it comes with every song, or only with the first one, a seek or a pause. `controls: 1` (item 5) may change it too.
+- **If it always shows:** one allowed way is to start the video small beside the cover and let it grow once the title has gone. Whether that looks better is for Melih to say.
+
+### Small things that could go with these
+
+Claude's suggestions, described further down: hide the mouse pointer in full screen (with item 2), shift the lyrics' times (with item 4), a first guess for videos with an intro, and the Genius spike.
 
 ## Waiting on Melih
 
@@ -78,7 +104,7 @@ Use the debug panel: "on screen" says whether the player may play, "spotify" say
 
 ## Starting a session
 
-While M5 is open, stay on `m5-mac-polish`; merge it and delete the branch when Melih approves (D-039).
+Start the improvements on a new branch from `main`; merge it and delete the branch when Melih approves (D-039).
 
 ```sh
 npm install      # only if node_modules is missing
@@ -131,6 +157,7 @@ Follow-ups from M2, none of them blocking:
 The plan for each is in `docs/BRIEF.md`. These are the findings that change how they should be built.
 
 - **M6 (Spotify login)**: blocked on the D-017 decision.
+- **M7 (match manager)**: comes after the improvements. Pins, rejections and offsets are already stored per song; the store has no way yet to list every song.
 - **M9 (other platforms)**: only macOS has a now-playing source. Elsewhere the UI stays at "Looking for Spotify…" (D-023).
 
 ## On this machine, not in git
