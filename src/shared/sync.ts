@@ -27,10 +27,16 @@ export type OffsetOrigin =
    */
   | 'expected'
   /** A first guess (a music video may have an intro). The UI marks the sync as unconfirmed. */
-  | 'guess';
+  | 'guess'
+  /**
+   * There is no offset: the clip is another performance of the song (live, a studio session,
+   * behind the scenes), so the video plays loosely, from its start and round again, and only
+   * pauses with the song. The user's own offset turns it into a locked video.
+   */
+  | 'loose';
 
 export interface VideoOffset {
-  /** Seconds into the video where the song's 0:00 lands. May be negative. */
+  /** Seconds into the video where the song's 0:00 lands. May be negative; 0 when `loose`. */
   seconds: number;
   origin: OffsetOrigin;
 }
@@ -83,6 +89,8 @@ export type SyncPhase =
   /** A seek, a resume, a nudge or an unsettled song clock: the drift means nothing yet. */
   | 'settling'
   | 'locked'
+  /** A clip that is not time-locked is playing (`OffsetOrigin`, `loose`). */
+  | 'loose'
   /** The song is paused, and so is the video. */
   | 'paused'
   /** The song has gone past the video's end. The stage shows no player. */
@@ -105,6 +113,8 @@ export type SyncReason =
   | 'song-seeked'
   | 'offset-changed'
   | 'drift'
+  /** A loose clip has come to its end and starts again. */
+  | 'loop'
   | 'unexpected-state';
 
 /** The commands the lock sends the player: all of them but the handshake. */
@@ -153,6 +163,7 @@ const OFFSET_ORIGINS: Readonly<Record<OffsetOrigin, true>> = {
   user: true,
   expected: true,
   guess: true,
+  loose: true,
 };
 const SYNC_PHASES: Readonly<Record<SyncPhase, true>> = {
   idle: true,
@@ -161,6 +172,7 @@ const SYNC_PHASES: Readonly<Record<SyncPhase, true>> = {
   loading: true,
   settling: true,
   locked: true,
+  loose: true,
   paused: true,
   over: true,
   failed: true,
@@ -177,6 +189,7 @@ const SYNC_REASONS: Readonly<Record<SyncReason, true>> = {
   'song-seeked': true,
   'offset-changed': true,
   drift: true,
+  loop: true,
   'unexpected-state': true,
 };
 const SYNC_COMMAND_TYPES: Readonly<Record<SyncCommandType, true>> = {

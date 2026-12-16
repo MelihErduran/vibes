@@ -96,6 +96,8 @@ export function DebugPanel({
     outputLatencySeconds,
     nowMs: now,
   });
+  // A loose clip belongs nowhere in particular, so it has no drift.
+  const rawDriftMs = offset?.origin === 'loose' ? null : driftMs;
   const readout = readMatch(match);
 
   const player = error
@@ -114,7 +116,7 @@ export function DebugPanel({
           <Field name="spotify" value={describeSource(playback)} />
           <Field name="song" value={songTime === null ? 'n/a' : formatPreciseClock(songTime)} />
           <Field name="video" value={videoTime === null ? 'n/a' : formatPreciseClock(videoTime)} />
-          <Field name="drift" value={readDrift(lock, driftMs)} />
+          <Field name="drift" value={readDrift(lock, rawDriftMs)} />
           <Field name="offset" value={readOffset(offset, outputLatencySeconds)} />
           <Field name="lock" value={readLock(lock)} />
           <Field

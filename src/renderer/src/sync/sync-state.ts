@@ -57,6 +57,7 @@ export interface Subject {
   readonly trackUri: string;
   readonly videoId: string;
   readonly offsetSeconds: number;
+  readonly loose: boolean;
   /** The duration the player gave while it was believed to be playing this video. */
   readonly playerDuration: number | null;
   /** The song has gone past the video's end, and the player was stopped. */
@@ -151,13 +152,14 @@ export function viewOf(input: SyncInput): View {
 }
 
 /**
- * Where the video should be at `atMs`, while there is a song and a target for it. The song's
+ * Where the video should be at `atMs`, while there is a song and a target for it that is locked
+ * to it: a loose clip belongs nowhere in particular. The song's
  * duration is left out of `positionAt` on purpose: it is the less reliable of Spotify's numbers
  * (crossfade shortens it, D-011, D-027), and with crossfade on the song plays on past it.
  */
 export function videoClockOf(view: View): ((atMs: number) => number) | null {
   const { song, target, latency } = view;
-  if (song === null || target?.trackUri !== song.uri) return null;
+  if (song === null || target?.trackUri !== song.uri || target.loose) return null;
   return (atMs) => videoPositionFor(positionAt(song.anchor, atMs), target.offsetSeconds, latency);
 }
 

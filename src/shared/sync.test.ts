@@ -92,6 +92,7 @@ describe('parseVideoOffset', () => {
     const valid: VideoOffset[] = [
       { seconds: 0, origin: 'guess' },
       { seconds: 0, origin: 'expected' },
+      { seconds: 0, origin: 'loose' },
       { seconds: 12.345, origin: 'user' },
       { seconds: -30, origin: 'user' },
       { seconds: MAX_OFFSET_SECONDS, origin: 'user' },

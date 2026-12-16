@@ -45,6 +45,7 @@ function randomTarget(random: Random): SyncTarget | null {
     videoId: pick(random, VIDEOS),
     offsetSeconds: pick(random, [0, 0, 0.1, -3, 5]),
     durationSeconds: pick(random, [null, 120, LONGEST]),
+    loose: chance(random, 0.2),
   };
 }
 

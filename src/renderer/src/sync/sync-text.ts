@@ -20,8 +20,14 @@ export const SYNC_TEXT = {
   offset: {
     label: 'Offset',
     title: 'How far into the video the song’s 0:00 lands',
-    /** While the song has no video. */
+    /** While the song has no video, or one that plays freely. */
     none: '—',
+  },
+  loose: {
+    label: 'plays freely',
+    title:
+      'A live or studio clip is another performance of the song, so it is not kept in time. ' +
+      '“Song starts now” keeps it in time all the same.',
   },
   unconfirmed: {
     label: 'unconfirmed sync',

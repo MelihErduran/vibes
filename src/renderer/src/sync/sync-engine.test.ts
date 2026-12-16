@@ -71,6 +71,7 @@ const TARGET: SyncTarget = {
   videoId: VIDEO,
   offsetSeconds: 0,
   durationSeconds: 240,
+  loose: false,
 };
 
 type Sent = HostCommand & { seq: number; reason: SyncReason; atMs: number };

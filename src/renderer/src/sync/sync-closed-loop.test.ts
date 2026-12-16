@@ -92,6 +92,68 @@ describe.each(SEEDS)('seed %i', (seed) => {
     expectSafeAndLocked(w);
   });
 
+  it('plays a loose clip from its start, round and round, pausing with the song', () => {
+    const clip = { videoId: 'CLIP0000001', durationSeconds: 40.6, loose: true };
+    const w = world(seed, { video: clip, song: { position: 100 } }).run(30);
+    expect(w.sent[0]?.command).toEqual({ type: 'load', videoId: clip.videoId, startSeconds: 0 });
+    expect(w.phase).toBe('loose');
+    expect(w.driftMs).toBeNull();
+
+    // A seek in the song means nothing to it.
+    w.seekSong(10).run(5);
+    expect(w.sent, w.log()).toHaveLength(1);
+
+    // It goes round before YouTube's end screen can show.
+    w.run(50);
+    expect(w.count('seek', 'loop'), w.log()).toBe(2);
+    expect(w.player.endScreens, w.log()).toBe(0);
+
+    const before = w.sent.length;
+    w.pauseSong().run(5);
+    expect(w.phase).toBe('paused');
+    expect(w.player.state).toBe('paused');
+    w.resumeSong().run(5);
+    expect(w.phase).toBe('loose');
+    w.show(false).run(5);
+    expect(w.player.state).toBe('paused');
+    w.show(true).run(5);
+    expect(w.phase).toBe('loose');
+    // Pausing and resuming never moves it.
+    expect(w.sent.slice(before).map((sent) => sent.command.type)).toEqual([
+      'pause',
+      'play',
+      'pause',
+      'play',
+    ]);
+    expect(w.violations, w.log()).toEqual([]);
+  });
+
+  it('starts a loose clip again if it ends where nothing said it would', () => {
+    const clip = {
+      videoId: 'CLIP0000002',
+      durationSeconds: 30.3,
+      resolverDurationSeconds: 45,
+      loose: true,
+    };
+    const w = world(seed, { video: clip, quirks: { wrongDurationS: 45 } }).run(100);
+    expect(w.phase).toBe('loose');
+    expect(w.count('seek', 'loop') + w.count('load', 'loop'), w.log()).toBeGreaterThanOrEqual(2);
+    expect(w.violations, w.log()).toEqual([]);
+  });
+
+  it('locks a loose clip once the user says where the song starts, and lets it loose again', () => {
+    const clip = { videoId: 'CLIP0000003', durationSeconds: 240.4, loose: true };
+    const w = world(seed, { video: clip, song: { position: 60 } }).run(20);
+    w.setLoose(false, 12).run(20);
+    expect(w.phase).toBe('locked');
+    expect(w.count('seek', 'offset-changed'), w.log()).toBe(1);
+    expectSafeAndLocked(w);
+    const before = w.sent.length;
+    w.setLoose(true).run(20);
+    expect(w.phase).toBe('loose');
+    expect(w.sent, w.log()).toHaveLength(before);
+  });
+
   it('stops a video shorter than the song before its end, and loads it again for a seek back', () => {
     const short = { videoId: 'SHORT000001', durationSeconds: 120.6 };
     const w = world(seed, { video: short, song: { position: 100 } }).run(30);
@@ -251,6 +313,7 @@ describe('with no song to follow', () => {
       videoId: VIDEO.videoId,
       offsetSeconds: 0,
       durationSeconds: 240,
+      loose: false,
     });
     w.run(10);
     expect(w.sent).toEqual([]);

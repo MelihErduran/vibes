@@ -47,6 +47,7 @@ const PHASES: readonly SyncPhase[] = [
   'loading',
   'settling',
   'locked',
+  'loose',
   'paused',
   'over',
   'failed',
@@ -63,6 +64,8 @@ describe('syncActions', () => {
     expect(syncActions({ status: 'none' }, 'idle')).toEqual({
       shown: false,
       video: null,
+      nudges: false,
+      loose: false,
       unconfirmed: false,
       songStartsNow: false,
       confirm: null,
@@ -79,6 +82,8 @@ describe('syncActions', () => {
       expect(syncActions(match, 'idle')).toEqual({
         shown: true,
         video: null,
+        nudges: false,
+        loose: false,
         unconfirmed: false,
         songStartsNow: false,
         confirm: null,
@@ -92,6 +97,8 @@ describe('syncActions', () => {
     expect(syncActions(matched(offset), 'locked')).toEqual({
       shown: true,
       video: { ...SUBJECT, offset },
+      nudges: true,
+      loose: false,
       unconfirmed: true,
       songStartsNow: true,
       confirm: SUBJECT,
@@ -109,6 +116,20 @@ describe('syncActions', () => {
     });
   });
 
+  it('has nothing to nudge, confirm or reset for a loose clip, until "song starts now"', () => {
+    const offset: VideoOffset = { seconds: 0, origin: 'loose' };
+    expect(syncActions(matched(offset), 'loose')).toEqual({
+      shown: true,
+      video: { ...SUBJECT, offset },
+      nudges: false,
+      loose: true,
+      unconfirmed: false,
+      songStartsNow: true,
+      confirm: null,
+      reset: null,
+    });
+  });
+
   it('has no badge, and neither confirm nor reset, for an offset vibes expects', () => {
     const offset: VideoOffset = { seconds: 0, origin: 'expected' };
     expect(syncActions(matched(offset), 'locked')).toMatchObject({
@@ -121,7 +142,7 @@ describe('syncActions', () => {
   it('lets "song starts now" read a frame only while the video shows one', () => {
     const offset: VideoOffset = { seconds: 0, origin: 'guess' };
     const reading = PHASES.filter((phase) => syncActions(matched(offset), phase).songStartsNow);
-    expect(reading).toEqual(['before-start', 'settling', 'locked', 'paused']);
+    expect(reading).toEqual(['before-start', 'settling', 'locked', 'loose', 'paused']);
   });
 
   it('keeps the nudges, confirm and reset in every phase while there is a video', () => {

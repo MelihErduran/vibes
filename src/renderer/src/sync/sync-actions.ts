@@ -37,6 +37,13 @@ export interface SyncActions {
    * controls are then shown disabled, and the offset as a dash.
    */
   video: (OffsetSubject & { offset: VideoOffset }) | null;
+  /**
+   * The nudges apply: there is a video, and it has an offset to move. A loose clip has none
+   * until "Song starts now" gives it one, which locks it to the song.
+   */
+  nudges: boolean;
+  /** The clip plays loosely: say so. */
+  loose: boolean;
   /** The offset is vibes's first guess: show the "unconfirmed sync" badge. */
   unconfirmed: boolean;
   /** "Song starts now" can read a frame now: a video is on screen and showing one. */
@@ -59,6 +66,7 @@ const SHOWS_A_FRAME: Readonly<Record<SyncPhase, boolean>> = {
   loading: false,
   settling: true,
   locked: true,
+  loose: true,
   paused: true,
   over: false,
   failed: false,
@@ -69,6 +77,8 @@ export function syncActions(match: Match, phase: SyncPhase): SyncActions {
     return {
       shown: match.status !== 'none',
       video: null,
+      nudges: false,
+      loose: false,
       unconfirmed: false,
       songStartsNow: false,
       confirm: null,
@@ -80,6 +90,8 @@ export function syncActions(match: Match, phase: SyncPhase): SyncActions {
   return {
     shown: true,
     video: { ...subject, offset },
+    nudges: offset.origin !== 'loose',
+    loose: offset.origin === 'loose',
     unconfirmed: offset.origin === 'guess',
     songStartsNow: SHOWS_A_FRAME[phase],
     confirm: offset.origin === 'guess' ? subject : null,

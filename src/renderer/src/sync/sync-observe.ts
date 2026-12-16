@@ -110,10 +110,14 @@ function noteTarget(s: SyncState, view: View): SyncState {
       jumpPending: s.jumpPending || sameVideo,
     };
   }
-  if (subject.offsetSeconds === target.offsetSeconds && !latencyChanged) return next;
+  const { offsetSeconds, loose } = target;
+  // A loose clip is nowhere in particular, so there is nothing to move. The user's first offset
+  // for it locks it, and is carried out like any nudge.
+  if (loose) return { ...next, subject: { ...subject, offsetSeconds, loose }, nudge: null };
+  if (subject.offsetSeconds === offsetSeconds && !subject.loose && !latencyChanged) return next;
   return {
     ...next,
-    subject: { ...subject, offsetSeconds: target.offsetSeconds },
+    subject: { ...subject, offsetSeconds, loose },
     nudge: { since: s.nudge?.since ?? now, last: now },
   };
 }
@@ -123,6 +127,7 @@ function freshSubject(target: SyncTarget): Subject {
     trackUri: target.trackUri,
     videoId: target.videoId,
     offsetSeconds: target.offsetSeconds,
+    loose: target.loose,
     playerDuration: null,
     over: false,
     pausedFrame: null,

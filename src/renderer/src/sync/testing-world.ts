@@ -45,6 +45,8 @@ export interface VideoSpec {
   /** The video's true length. */
   durationSeconds: number;
   offsetSeconds?: number;
+  /** A clip that is not time-locked to the song. */
+  loose?: boolean;
   /** What the resolver says; by default the true length to the nearest second. */
   resolverDurationSeconds?: number | null;
 }
@@ -118,6 +120,7 @@ export class World {
         video.resolverDurationSeconds === undefined
           ? Math.round(video.durationSeconds)
           : video.resolverDurationSeconds,
+      loose: video.loose ?? false,
     };
   }
 
@@ -175,6 +178,14 @@ export class World {
     if (this.target === null) return this;
     const offsetSeconds = roundToMs(this.target.offsetSeconds + deltaSeconds);
     this.target = { ...this.target, offsetSeconds };
+    this.inputsChanged = true;
+    return this.disturb();
+  }
+
+  /** "Song starts now" on a loose clip (or "Reset", which lets it loose again). */
+  setLoose(loose: boolean, offsetSeconds = 0): this {
+    if (this.target === null) return this;
+    this.target = { ...this.target, loose, offsetSeconds };
     this.inputsChanged = true;
     return this.disturb();
   }
@@ -293,6 +304,7 @@ export class World {
     const target = this.target;
     if (
       target === null ||
+      target.loose ||
       !songMatches ||
       !this.onScreen ||
       !this.spotify.playing() ||

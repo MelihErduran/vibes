@@ -1,6 +1,7 @@
 /**
  * The sync of the video with the song, in a row of its own under the match controls, never on
- * top of the player: the offset in force, nudges, "Song starts now", then for a guess an
+ * top of the player: the offset in force, nudges, "Song starts now", then for a loose clip a
+ * "plays freely" tag, for a guess an
  * "unconfirmed sync" badge and "Sync is right", or "Reset" for the user's own offset, and at the
  * far end the output latency.
  *
@@ -49,14 +50,16 @@ export function SyncControls({ match, phase, status, nowPlaying, settings }: Syn
             {SYNC_TEXT.offset.label}
           </span>
           <span className="controls-value" title={SYNC_TEXT.offset.title}>
-            {video === null ? SYNC_TEXT.offset.none : formatOffset(video.offset.seconds)}
+            {video === null || actions.loose
+              ? SYNC_TEXT.offset.none
+              : formatOffset(video.offset.seconds)}
           </span>
           <span className="controls-group" role="group" aria-label={SYNC_TEXT.nudges}>
             {NUDGES.map((delta) => (
               <button
                 key={delta}
                 type="button"
-                disabled={video === null}
+                disabled={!actions.nudges}
                 title={nudgeTitle(delta)}
                 aria-label={nudgeTitle(delta)}
                 onClick={() => {
@@ -75,7 +78,8 @@ export function SyncControls({ match, phase, status, nowPlaying, settings }: Syn
               if (!video) return;
               const seconds = songStartsNowOffset({
                 status,
-                anchor: playback.status === 'track' ? playback.anchor : null,
+                // Where the song is says nothing about where a loose clip is.
+                anchor: playback.status === 'track' && !actions.loose ? playback.anchor : null,
                 offsetSeconds: video.offset.seconds,
                 outputLatencySeconds: latency,
                 nowMs: Date.now(),
@@ -90,6 +94,11 @@ export function SyncControls({ match, phase, status, nowPlaying, settings }: Syn
            * move under the pointer: the first nudge of a guess makes it the user's, and the
            * badge and "Sync is right" give way to "Reset".
            */}
+          {actions.loose && (
+            <span className="controls-tag" title={SYNC_TEXT.loose.title}>
+              {SYNC_TEXT.loose.label}
+            </span>
+          )}
           {actions.unconfirmed && (
             <span className="controls-tag" title={SYNC_TEXT.unconfirmed.title}>
               {SYNC_TEXT.unconfirmed.label}

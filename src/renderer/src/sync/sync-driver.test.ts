@@ -26,6 +26,7 @@ const TARGET: SyncTarget = {
   videoId: VIDEO,
   offsetSeconds: 4.5,
   durationSeconds: 240,
+  loose: false,
 };
 
 function song(position: number, atMs = 0): NowPlayingSnapshot {
@@ -156,6 +157,11 @@ describe('syncTargetOf', () => {
       videoId: VIDEO,
       offsetSeconds: -1.5,
       durationSeconds: 213,
+      loose: false,
+    });
+    expect(syncTargetOf({ ...matched, offset: { seconds: 0, origin: 'loose' } })).toMatchObject({
+      offsetSeconds: 0,
+      loose: true,
     });
   });
 

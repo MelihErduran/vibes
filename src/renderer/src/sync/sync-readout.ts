@@ -9,12 +9,14 @@ import type { SyncView } from './sync-driver';
 
 /**
  * The offset in force in milliseconds, with its origin, and the output latency when there is
- * one: `+4500 ms (guess) · latency 200 ms`. `n/a` with no video.
+ * one: `+4500 ms (guess) · latency 200 ms`. `none (loose)` for a clip that is not time-locked,
+ * `n/a` with no video.
  */
 export function readOffset(offset: VideoOffset | null, outputLatencySeconds: number): string {
   const latencyMs = Math.round(outputLatencySeconds * 1000);
   const latency = latencyMs === 0 ? '' : ` · latency ${String(latencyMs)} ms`;
   if (offset === null) return latency === '' ? 'n/a' : `n/a${latency}`;
+  if (offset.origin === 'loose') return `none (loose)${latency}`;
   return `${formatSignedMs(offset.seconds * 1000)} (${offset.origin})${latency}`;
 }
 

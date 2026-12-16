@@ -12,6 +12,9 @@
  * (sync-judge.ts). Then `decide`, below, works out the one command the player needs now, from
  * the most pressing rule down:
  *
+ * A clip that is not time-locked (`SyncTarget.loose`) keeps rules 1, 3 and 4 and has one of its
+ * own in place of the others: it plays from its start, and round again (`whileLoose`).
+ *
  * 1. Nothing plays without a song and a video for it, or with a video for another song: the
  *    player is stopped (after a second's grace for the second case: the two arrive separately).
  * 2. Past the video's end the player is stopped, before YouTube's end screen can show.
@@ -89,6 +92,8 @@ export interface SyncTarget {
   offsetSeconds: number;
   /** From the resolver, until the player has said; null when it does not know. */
   durationSeconds: number | null;
+  /** Another performance of the song: it plays loosely, not time-locked. */
+  loose: boolean;
 }
 
 export interface SyncInput {
@@ -229,11 +234,12 @@ function decide(s: SyncState, input: SyncInput, view: View, reading: DriftReadin
       ? still('failed')
       : halt(s, input.status, now, 'pause', 'off-screen', 'failed');
   }
-  if (subject.over) return halt(s, input.status, now, 'stop', 'over', 'over');
+  if (subject.over && !target.loose) return halt(s, input.status, now, 'stop', 'over', 'over');
   if (!input.onScreen) return halt(s, input.status, now, 'pause', 'off-screen', 'off-screen');
 
   const loaded = s.loaded?.videoId === target.videoId ? s.loaded : null;
   const context: Context = { s, input, view, target, subject, loaded, quiet: now < s.quietUntil };
+  if (target.loose) return whileLoose(context, song.anchor.playing);
   return song.anchor.playing ? whilePlaying(context, reading) : whilePaused(context);
 }
 
@@ -338,6 +344,34 @@ function whilePlaying(c: Context, reading: DriftReading | null): Plan {
     return seekTo('drift', { corrected: reading.driftMs });
   }
   return { phase: 'locked', order: null, driftMs: wholeMs(reading.driftMs / 1000), wakeAtMs };
+}
+
+/**
+ * A clip with nothing to be in step with: it plays from its start, goes round again before
+ * YouTube's end screen can show, and pauses with the song, wherever it is. Seeks in the song
+ * mean nothing to it, and it never has a drift.
+ */
+function whileLoose(c: Context, songPlaying: boolean): Plan {
+  const { s, input, view, target, subject, loaded } = c;
+  const now = view.now;
+  if (!songPlaying && loaded?.seenPlaying === true) {
+    return { ...still('paused'), order: haltOrder(s, input.status, now, 'pause', 'song-paused') };
+  }
+  if (c.quiet) return { ...still('settling'), wakeAtMs: s.quietUntil };
+  // A clip that ended after all (its length was not known) is loaded again: a fresh start.
+  if (loaded === null) return act('loading', order(load(target.videoId, 0), 'load'));
+  if (subject.over) return act('loading', order(load(target.videoId, 0), 'loop'));
+  if (s.told?.kind !== 'play') return act('loose', order({ type: 'play' }, resumeReason(s.told)));
+  if (isUnobeyedPlay(s, loaded, input.status, now)) {
+    return act('loose', order({ type: 'play' }, 'unexpected-state'));
+  }
+  if (s.move?.kind === 'load' && s.move.effectAt === null) return still('loading');
+  const end = videoEnd(subject, target);
+  const at = s.lastPlaying;
+  if (end === null || at === null) return still('loose');
+  const left = end - END_MARGIN_S - (at.videoTime + (now - at.at) / 1000);
+  if (left <= 0) return act('loose', order(seek(0), 'loop'));
+  return { ...still('loose'), wakeAtMs: stillToCome(now, left) };
 }
 
 /** Where a video waiting for its start is held, and how early to start it from there. */
@@ -564,6 +598,8 @@ function record(s: SyncState, chosen: Order, view: View): SyncState {
   });
   const atFrame = (pausedFrame: number | null): Subject | null =>
     s.subject && { ...s.subject, pausedFrame };
+  // A load starts the video afresh, so it is not over. (A locked one is never loaded while it is.)
+  const afresh: Subject | null = s.subject && { ...s.subject, pausedFrame: null, over: false };
 
   switch (command.type) {
     case 'load':
@@ -576,7 +612,7 @@ function record(s: SyncState, chosen: Order, view: View): SyncState {
         warm: true,
         nudge: null,
         jumpPending: false,
-        subject: atFrame(null),
+        subject: afresh,
       };
     case 'play':
       return { ...sent, told: told('play'), move: move('play'), subject: atFrame(null) };

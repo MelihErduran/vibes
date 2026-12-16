@@ -116,6 +116,7 @@ export function syncTargetOf(match: Match): SyncTarget | null {
     trackUri: match.trackUri,
     videoId: match.video.videoId,
     offsetSeconds: match.offset.seconds,
+    loose: match.offset.origin === 'loose',
     durationSeconds: match.video.durationSeconds,
   };
 }
