@@ -1,72 +1,41 @@
 /**
- * What the player is told and when, and when the resolver hears that a video cannot play: the
- * decisions behind PlayerStage and App, kept out of React so they can be tested
- * (stage-plan.test.ts).
+ * What the stage shows, and when the resolver hears that a video cannot play: the decisions
+ * behind PlayerStage and App, kept out of React so they can be tested (stage-plan.test.ts).
  *
- * The rules they carry out (CLAUDE.md, YouTube):
- *
- * - A video is loaded, which starts it, only while the player is on screen
- *   (`usePlayerVisibility`). Off screen the player is paused and nothing new is loaded.
- * - With no video to show, the player is stopped, on screen or off, so that nothing can go on
- *   playing or be resumed. The stage then hides the player and says why in its place; the
- *   next video is loaded afresh.
- * - The same rules hold for what the player is found doing, whatever started it.
+ * What the player is told, and when, is the sync lock's business alone
+ * (src/renderer/src/sync/sync-engine.ts). It keeps the rules of CLAUDE.md: a video is loaded or
+ * played only while the player is on screen, off screen it is paused, and with no video to show
+ * it is stopped, so that nothing can go on playing or be resumed. Here it is only decided what
+ * the stage shows in the meantime.
  */
 import type { Match } from '@shared/match';
-import { isVideoUnplayable, type HostCommand, type PlayerState } from '@shared/player-protocol';
+import { isVideoUnplayable } from '@shared/player-protocol';
+import type { SyncView } from '../sync/sync-driver';
 
 /** The video to show for a match. Only a matched track has one. */
 export function videoToShow(match: Match): string | null {
   return match.status === 'matched' ? match.video.videoId : null;
 }
 
-export interface PlayerPlanInput {
-  /** The host page is running and listening. */
-  ready: boolean;
-  /** `usePlayerVisibility().onScreen`: the only state in which the player may play. */
-  onScreen: boolean;
-  /** The video to show, or null for none. */
-  videoId: string | null;
-  /** The video the host was last told to load; null before the first load and after a stop. */
-  loaded: string | null;
-}
-
-/** The command that brings the player in line with what should be on screen, or null for none. */
-export function planPlayer({
-  ready,
-  onScreen,
-  videoId,
-  loaded,
-}: PlayerPlanInput): HostCommand | null {
-  if (!ready) return null;
-  if (videoId === null) return loaded === null ? null : { type: 'stop' };
-  if (!onScreen) return { type: 'pause' };
-  if (loaded !== videoId) return { type: 'load', videoId, startSeconds: 0 };
-  return { type: 'play' };
-}
-
-export interface PlayerCheckInput {
-  ready: boolean;
-  onScreen: boolean;
-  videoId: string | null;
-  /** The state the player last reported, if it has reported one. */
-  state: PlayerState | undefined;
-}
-
 /**
- * The correction for a player found playing (or buffering, about to play) when it should not
- * be: stopped if there is no video to show, paused if it is off screen. Null when all is well.
+ * What the stage shows: the player, or a message in its place, never both.
+ *
+ * - `player`: there is a video, and the song is within it.
+ * - `video-over`: the song has gone past the end of its video. The lock has stopped the player
+ *   before YouTube's end screen; the song goes on without it.
+ * - `no-video`: the song has no video (or there is no song): the match says why.
+ *
+ * The lock's phase counts only for the video it is about: a new video does not inherit the end
+ * of the one before.
  */
-export function correctPlayer({
-  ready,
-  onScreen,
-  videoId,
-  state,
-}: PlayerCheckInput): HostCommand | null {
-  if (!ready || (state !== 'playing' && state !== 'buffering')) return null;
-  if (videoId === null) return { type: 'stop' };
-  if (!onScreen) return { type: 'pause' };
-  return null;
+export type StageContent = 'player' | 'video-over' | 'no-video';
+
+export function stageContent(
+  videoId: string | null,
+  lock: Pick<SyncView, 'phase' | 'videoId'>,
+): StageContent {
+  if (videoId === null) return 'no-video';
+  return lock.phase === 'over' && lock.videoId === videoId ? 'video-over' : 'player';
 }
 
 /**

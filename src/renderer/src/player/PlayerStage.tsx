@@ -1,16 +1,13 @@
-import { useEffect } from 'react';
+import type { RefObject } from 'react';
 import { PLAYER_HOST_URL } from '@shared/app-identity';
 import type { MatchMessage } from '../match/match-text';
-import { correctPlayer, planPlayer } from './stage-plan';
-import type { PlayerHost } from './usePlayerHost';
 
 export interface PlayerStageProps {
-  host: PlayerHost;
-  /** The video to show, or null for none. */
-  videoId: string | null;
-  /** Is the player on screen (see usePlayerVisibility)? It plays only while it is. */
-  onScreen: boolean;
-  /** What to say in place of the player while there is no video; null leaves the stage empty. */
+  /** `PlayerHost.frameRef`: the frame the player host page runs in. */
+  frameRef: RefObject<HTMLIFrameElement | null>;
+  /** Show the player (stage-plan.ts, `stageContent`); otherwise the message takes its place. */
+  showPlayer: boolean;
+  /** What to say in place of the player; null leaves the stage empty. */
   message: MatchMessage | null;
 }
 
@@ -19,29 +16,13 @@ export interface PlayerStageProps {
  * fits and is never cropped. Nothing may be drawn over it (a YouTube requirement): anything
  * else on screen belongs outside this component's `.player` box.
  *
- * With no video to show, the player is stopped and hidden, and the message takes its place:
- * the two are never on screen together. The player stays in the page meanwhile, so the host
- * keeps its state and the next video loads without starting over. What the player is told and
- * when is decided in stage-plan.ts.
+ * When the song has no video, or has gone past the end of its video, the player is hidden and
+ * the message takes its place: the two are never on screen together. The player stays in the
+ * page meanwhile, so the host keeps its state and the next video loads without starting over.
+ * This component only shows things: what the player is told, and when, is the sync lock's
+ * business (src/renderer/src/sync/useSyncLock.ts), and it has stopped the player by then.
  */
-export function PlayerStage({ host, videoId, onScreen, message }: PlayerStageProps) {
-  const { frameRef, ready, send, status, loadedVideo } = host;
-
-  useEffect(() => {
-    const command = planPlayer({ ready, onScreen, videoId, loaded: loadedVideo() });
-    if (command) send(command);
-  }, [ready, onScreen, videoId, send, loadedVideo]);
-
-  // The same rules, enforced on what the player is doing rather than on what it was told: if
-  // it is ever found playing off screen, or with no video to show, whatever started it, it is
-  // paused or stopped again.
-  const state = status?.state;
-  useEffect(() => {
-    const command = correctPlayer({ ready, onScreen, videoId, state });
-    if (command) send(command);
-  }, [ready, onScreen, videoId, state, send]);
-
-  const showPlayer = videoId !== null;
+export function PlayerStage({ frameRef, showPlayer, message }: PlayerStageProps) {
   return (
     <div className="stage">
       <div className="player" hidden={!showPlayer}>

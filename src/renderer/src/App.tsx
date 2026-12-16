@@ -3,10 +3,11 @@
  * debug panel. Each is its own grid row, so nothing is ever drawn over the player (CLAUDE.md,
  * YouTube rules).
  *
- * The video is the one the resolver in the main process matched to the song (useMatch); with
- * none, the stage says why instead. The video is not synced to the song yet: that is M3.
+ * The video is the one the resolver in the main process matched to the song (useMatch), and the
+ * sync lock (useSyncLock) keeps it with the song: it alone tells the player what to do. With no
+ * video, or once the song has gone past the end of its video, the stage says so instead.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { AppInfo } from '@shared/ipc';
 import { DebugPanel } from './DebugPanel';
 import { MatchControls } from './match/MatchControls';
@@ -15,30 +16,45 @@ import { useMatch } from './match/useMatch';
 import { NowPlaying } from './now-playing/NowPlaying';
 import { useNowPlaying } from './now-playing/useNowPlaying';
 import { PlayerStage } from './player/PlayerStage';
-import { createUnplayableReporter, videoToShow } from './player/stage-plan';
+import { createUnplayableReporter, stageContent, videoToShow } from './player/stage-plan';
+import { createStatusForwarder } from './player/status-reports';
 import { usePlayerHost } from './player/usePlayerHost';
 import { usePlayerVisibility } from './player/usePlayerVisibility';
-
-/** Seconds into the video where the song's 0:00 lands. A constant until M3 makes it per song. */
-const OFFSET_SECONDS = 0;
-
-/** How often the main process hears about the player while nothing else changes. */
-const REPORT_INTERVAL_MS = 1000;
+import { VIDEO_OVER } from './sync/sync-text';
+import { useSyncLock } from './sync/useSyncLock';
+import { useSyncSettings } from './sync/useSyncSettings';
 
 export function App() {
   const host = usePlayerHost();
-  const { status, error } = host;
+  const { status, error, onStatus } = host;
   const visibility = usePlayerVisibility();
   const nowPlaying = useNowPlaying();
   const match = useMatch();
+  const syncSettings = useSyncSettings();
+  const sync = useSyncLock({
+    host,
+    onScreen: visibility.onScreen,
+    match: match.match,
+    nowPlaying,
+    settings: syncSettings,
+  });
   const videoId = videoToShow(match.match);
+  const stage = stageContent(videoId, sync);
   const [info, setInfo] = useState<AppInfo | null>(null);
-  const lastReport = useRef({ at: 0, state: '' });
   // Tells the resolver once about a matched video that cannot play here, so it can move on.
   const [reportUnplayable] = useState(() =>
     createUnplayableReporter((id, code) => {
       window.vibes.reportUnplayable(id, code);
     }),
+  );
+  // Tells the main process about the player: every change of state, and otherwise once a second.
+  const [forwardStatus] = useState(() =>
+    createStatusForwarder(
+      (next) => {
+        window.vibes.reportPlayer({ kind: 'status', status: next });
+      },
+      () => performance.now(),
+    ),
   );
 
   useEffect(() => {
@@ -51,14 +67,7 @@ export function App() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!status) return;
-    const now = performance.now();
-    const last = lastReport.current;
-    if (status.state === last.state && now - last.at < REPORT_INTERVAL_MS) return;
-    lastReport.current = { at: now, state: status.state };
-    window.vibes.reportPlayer({ kind: 'status', status });
-  }, [status]);
+  useEffect(() => onStatus(forwardStatus), [onStatus, forwardStatus]);
 
   useEffect(() => {
     if (error)
@@ -72,10 +81,9 @@ export function App() {
   return (
     <div className="app">
       <PlayerStage
-        host={host}
-        videoId={videoId}
-        onScreen={visibility.onScreen}
-        message={describeMatch(match)}
+        frameRef={host.frameRef}
+        showPlayer={stage === 'player'}
+        message={stage === 'video-over' ? VIDEO_OVER : describeMatch(match)}
       />
       <NowPlaying playback={nowPlaying.playback} devBuild={info?.packaged === false} />
       <MatchControls snapshot={match} />
@@ -86,7 +94,7 @@ export function App() {
         error={error}
         visibility={visibility}
         nowPlaying={nowPlaying}
-        offsetSeconds={OFFSET_SECONDS}
+        offsetSeconds={match.match.status === 'matched' ? match.match.offset.seconds : 0}
         match={match}
         videoId={videoId}
       />

@@ -1,10 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Match, MatchedVideo } from '@shared/match';
-import type { PlayerState } from '@shared/player-protocol';
 import {
-  correctPlayer,
   createUnplayableReporter,
-  planPlayer,
+  stageContent,
   unplayableReport,
   videoToShow,
   type PlayerFault,
@@ -51,92 +49,38 @@ describe('videoToShow', () => {
   });
 });
 
-describe('planPlayer', () => {
-  const on = { ready: true, onScreen: true };
-  const off = { ready: true, onScreen: false };
+describe('stageContent', () => {
+  const phases = [
+    'idle',
+    'off-screen',
+    'before-start',
+    'loading',
+    'settling',
+    'locked',
+    'paused',
+    'failed',
+  ] as const;
 
-  it('does nothing until the host is listening', () => {
-    for (const onScreen of [true, false]) {
-      for (const videoId of [X, null]) {
-        expect(planPlayer({ ready: false, onScreen, videoId, loaded: Y })).toBeNull();
-      }
+  it('shows the player whenever there is a video, in every phase but over', () => {
+    for (const phase of phases) {
+      expect(stageContent(X, { phase, videoId: X })).toBe('player');
+      expect(stageContent(X, { phase, videoId: null })).toBe('player');
     }
   });
 
-  it('loads a new video on screen, from the start', () => {
-    expect(planPlayer({ ...on, videoId: X, loaded: null })).toEqual({
-      type: 'load',
-      videoId: X,
-      startSeconds: 0,
-    });
-    expect(planPlayer({ ...on, videoId: Y, loaded: X })).toEqual({
-      type: 'load',
-      videoId: Y,
-      startSeconds: 0,
-    });
+  it('shows the end of the video in its place once the song has gone past it', () => {
+    expect(stageContent(X, { phase: 'over', videoId: X })).toBe('video-over');
   });
 
-  it('resumes the loaded video when the player is back on screen', () => {
-    expect(planPlayer({ ...on, videoId: X, loaded: X })).toEqual({ type: 'play' });
+  it('does not let a new video inherit the end of the one before', () => {
+    expect(stageContent(Y, { phase: 'over', videoId: X })).toBe('player');
   });
 
-  it('never loads or plays anything off screen', () => {
-    for (const loaded of [null, X, Y]) {
-      expect(planPlayer({ ...off, videoId: X, loaded })).toEqual({ type: 'pause' });
+  it('shows the message about the match whenever there is no video, whatever the lock says', () => {
+    for (const phase of [...phases, 'over'] as const) {
+      expect(stageContent(null, { phase, videoId: X })).toBe('no-video');
+      expect(stageContent(null, { phase, videoId: null })).toBe('no-video');
     }
-  });
-
-  it('stops a loaded video when there is none to show, on screen or off', () => {
-    for (const where of [on, off]) {
-      expect(planPlayer({ ...where, videoId: null, loaded: X })).toEqual({ type: 'stop' });
-    }
-  });
-
-  it('has nothing to stop when nothing was loaded', () => {
-    for (const where of [on, off]) {
-      expect(planPlayer({ ...where, videoId: null, loaded: null })).toBeNull();
-    }
-  });
-
-  it('loads a video again after a stop, even the same one', () => {
-    // A stop forgets the video (the host is told, and `loaded` goes back to null), so a video
-    // that comes back is loaded afresh rather than resumed from where it was stopped.
-    expect(planPlayer({ ...on, videoId: X, loaded: null })?.type).toBe('load');
-  });
-});
-
-describe('correctPlayer', () => {
-  const states: PlayerState[] = ['unstarted', 'ended', 'playing', 'paused', 'buffering', 'cued'];
-  const moving = (state: PlayerState) => state === 'playing' || state === 'buffering';
-
-  it('stops a player that plays with no video to show, on screen or off', () => {
-    for (const onScreen of [true, false]) {
-      for (const state of states) {
-        expect(correctPlayer({ ready: true, onScreen, videoId: null, state })).toEqual(
-          moving(state) ? { type: 'stop' } : null,
-        );
-      }
-    }
-  });
-
-  it('pauses a player that plays off screen', () => {
-    for (const state of states) {
-      expect(correctPlayer({ ready: true, onScreen: false, videoId: X, state })).toEqual(
-        moving(state) ? { type: 'pause' } : null,
-      );
-    }
-  });
-
-  it('leaves a player alone that plays on screen with a video, or has said nothing yet', () => {
-    for (const state of states) {
-      expect(correctPlayer({ ready: true, onScreen: true, videoId: X, state })).toBeNull();
-    }
-    expect(
-      correctPlayer({ ready: true, onScreen: false, videoId: null, state: undefined }),
-    ).toBeNull();
-    expect(
-      correctPlayer({ ready: false, onScreen: false, videoId: null, state: 'playing' }),
-    ).toBeNull();
   });
 });
 

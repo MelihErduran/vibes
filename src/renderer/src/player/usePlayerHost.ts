@@ -4,8 +4,8 @@ import {
   describePlayerError,
   commandEnvelope,
   parseHostEvent,
-  type HostCommand,
   type HostStatus,
+  type NumberedCommand,
 } from '@shared/player-protocol';
 import type { PlayerFault } from './stage-plan';
 
@@ -18,19 +18,25 @@ export interface PlayerHost {
   frameRef: RefObject<HTMLIFrameElement | null>;
   /** True once the host page is running and listening. */
   ready: boolean;
+  /** The last status, for what the window shows. The sync lock uses `onStatus` instead. */
   status: HostStatus | null;
   /**
    * The last error the player reported for the video it was last told to load. Null before
    * any error, and again from the next `load` or `stop`: an error belongs to one video.
    */
   error: PlayerError | null;
-  /** Sends a command and returns its number: statuses with a lower `seq` were read before it. */
-  send: (command: HostCommand) => number;
   /**
-   * The video the host was last told to load: null before the first load and after a `stop`.
-   * For effects and event handlers; it is not state, so reading it does not re-render.
+   * Posts a command with the number it was given: the sync lock numbers its commands, and
+   * statuses with a lower `seq` were read before it (src/shared/player-protocol.ts).
    */
-  loadedVideo: () => string | null;
+  send: (command: NumberedCommand) => void;
+  /**
+   * Calls `listener` with every status the host reports, one by one and in the order they came,
+   * straight from the message handler. React state may merge two statuses that come close
+   * together into one render; the sync lock must see each. Returns a function that stops
+   * listening.
+   */
+  onStatus: (listener: (status: HostStatus) => void) => () => void;
 }
 
 /**
@@ -45,32 +51,36 @@ export interface PlayerHost {
 export function usePlayerHost(): PlayerHost {
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const loadedRef = useRef<string | null>(null);
-  const seqRef = useRef(0);
+  const [statusListeners] = useState(() => new Set<(status: HostStatus) => void>());
   const [ready, setReady] = useState(false);
   const [status, setStatus] = useState<HostStatus | null>(null);
   const [error, setError] = useState<PlayerError | null>(null);
 
-  const post = useCallback((command: HostCommand, seq: number) => {
-    frameRef.current?.contentWindow?.postMessage(
-      commandEnvelope({ seq, command }),
-      PLAYER_HOST_ORIGIN,
-    );
+  const post = useCallback((numbered: NumberedCommand) => {
+    frameRef.current?.contentWindow?.postMessage(commandEnvelope(numbered), PLAYER_HOST_ORIGIN);
   }, []);
 
   const send = useCallback(
-    (command: HostCommand) => {
+    (numbered: NumberedCommand) => {
+      const { command } = numbered;
       if (command.type === 'load' || command.type === 'stop') {
         loadedRef.current = command.type === 'load' ? command.videoId : null;
         setError(null);
       }
-      seqRef.current += 1;
-      post(command, seqRef.current);
-      return seqRef.current;
+      post(numbered);
     },
     [post],
   );
 
-  const loadedVideo = useCallback(() => loadedRef.current, []);
+  const onStatus = useCallback(
+    (listener: (status: HostStatus) => void) => {
+      statusListeners.add(listener);
+      return () => {
+        statusListeners.delete(listener);
+      };
+    },
+    [statusListeners],
+  );
 
   useEffect(() => {
     const frame = frameRef.current;
@@ -84,6 +94,7 @@ export function usePlayerHost(): PlayerHost {
           setReady(true);
           break;
         case 'status':
+          for (const listener of statusListeners) listener(message.status);
           setStatus(message.status);
           break;
         case 'error':
@@ -98,19 +109,19 @@ export function usePlayerHost(): PlayerHost {
 
     // The host announces itself when it starts. If it started before this listener existed,
     // asking again once the frame has loaded covers the gap. (A handshake, not a command for
-    // the player, so it goes straight out.)
+    // the player: it is numbered 0 and goes straight out.)
     const onFrameLoad = () => {
-      post({ type: 'hello' }, 0);
+      post({ seq: 0, command: { type: 'hello' } });
     };
 
     window.addEventListener('message', onMessage);
     frame?.addEventListener('load', onFrameLoad);
-    post({ type: 'hello' }, 0);
+    post({ seq: 0, command: { type: 'hello' } });
     return () => {
       window.removeEventListener('message', onMessage);
       frame?.removeEventListener('load', onFrameLoad);
     };
-  }, [post]);
+  }, [post, statusListeners]);
 
-  return { frameRef, ready, status, error, send, loadedVideo };
+  return { frameRef, ready, status, error, send, onStatus };
 }
