@@ -769,3 +769,25 @@ D-052 left the first play to be cured: the video 0.2 s ahead, in step only after
 - The private key is made in a temporary directory that is deleted, cannot be exported from the keychain, and may be used by `codesign` only. If it is lost, a new one costs one more round of prompts.
 - No timestamp from Apple's server, so packaging works offline.
 - To be confirmed by Melih: that the permission survives a rebuild (`docs/NEXT.md`).
+
+## D-056 · 2026-12-15 · M5: the app around the window
+
+**Closing the window hides it.** vibes stays in the menu bar with its page and player as they were, paused like any window that cannot be seen; only quitting destroys the window (`src/main/main-window.ts`). A full-screen window leaves full screen first, because macOS does not hide one well. Opened by macOS at login, vibes starts without a window.
+
+**A new song is not looked up while the window is hidden or minimized** (`src/main/track-gate.ts`). With vibes open all day, every new song would cost one or two of the day's 100 YouTube searches for a video nobody sees. The latest song is looked up when the window is back, so its video then takes a moment longer. A window that is covered or on another Space still looks songs up: it can be back any moment.
+
+**One list of commands** (`src/main/commands.ts`) for the menu bar, the app menu and the hotkeys. Each view's command goes there and back. "Wrong video" and the nudges do nothing while the window is away: a key pressed in passing must not reject a video nobody sees. Mini player and full screen can now be reached from each other, through the normal window.
+
+**The menu bar's menu is built at each click** from the current state (`menu-bar-menu.ts`, pure), so nothing has to keep it up to date. The app menu replaces Electron's default, which offered "Reload" and the developer tools; those are left in development only.
+
+**Hotkeys** (`src/shared/hotkeys.ts`, `src/main/hotkeys.ts`) need two modifiers or a function key, so that they cannot take a shortcut apps use. They are recorded by the key's place, because ⌥ changes what a key types. One macOS refuses is shown as in use. A shortcut given to a second command leaves the first.
+
+**The settings are a small second window** with the same page, preload and bridge; it has no player, so there is still one. The YouTube key and the output latency moved there from the rows under the video. Open at login is macOS's own setting and is read from it, never stored.
+
+**First-run setup** (`src/main/setup.ts`) shows in the main window until it is done. Nothing is sent to Spotify before the first Continue, so macOS asks after vibes has explained why. Every step can be passed without doing it. It is skipped in the smoke check and whenever `VIBES_RESOLVER` is set; `VIBES_SETUP=show npm run dev` shows it again. Melih's words are used as agreed (D-054); the short status lines around them are new.
+
+**Two links out of the app**, opened by name so that the page can never choose an address (`src/main/help.ts`): System Settings > Automation, and Google's page on getting a YouTube API key.
+
+**A disk image** with `npm run package:dmg`. It is for this Mac: the app is not notarized, so another Mac would refuse it (D-054). No update feed goes into the app, because it does not update itself.
+
+Checked: closing, the Dock, a second start, closing from full screen and quitting, in the running app with the page's state kept; setup from start to player; recording and resetting a shortcut; all six registered with macOS; the smoke check on the app signed with this Mac's certificate. Not checked: a press of the real hotkeys, the menu bar's menu on screen, and the live check, which needs Spotify paused and Melih was listening (`docs/NEXT.md`).

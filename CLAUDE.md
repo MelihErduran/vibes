@@ -16,6 +16,8 @@ npm run lint        # eslint
 npm test            # vitest run
 npm run build       # typecheck, then electron-vite build into out/
 npm run package     # build, then electron-builder --dir: signed .app in release/
+npm run package:dmg # the same, and a disk image
+npm run icons       # the icons from their drawings in build/icons/
 npm run smoke -- packaged   # or dev | preview: runs the app against the real YouTube player
 npm run live        # runs the app against the real Spotify, and operates it: see below
 npm run fixtures:report     # the ten fixture tracks, replayed offline: each pick and its reasons
@@ -35,6 +37,8 @@ npm run fixtures:capture    # adds the track Spotify is playing to the fixtures
 
 `npm run dev` looks up a video for whatever Spotify plays, with the key in `.env.local` when none is stored. `VIBES_RESOLVER=off npm run dev` reads Spotify and asks no outside service, LRCLIB included; the live check runs that way (D-036). `VIBES_RESOLVER=fixed` shows one known public video for every track and asks nobody about the track: for work on the sync lock (D-045).
 
+`VIBES_SETUP=show npm run dev` shows the first-run setup again. It is skipped whenever `VIBES_RESOLVER` is set alone.
+
 `VIBES_TRACE=1 npm run dev` prints a JSON line per clock event, snapshot, Spotify notification and window change (`2` adds every reading). Tracks appear only as per-run numbers: keep names, artists, artwork and URIs out of the trace and out of test output.
 
 Spikes (M0 measurements, kept runnable) live in `spikes/`; see the header comment of each script for usage.
@@ -51,6 +55,8 @@ Spikes (M0 measurements, kept runnable) live in `spikes/`; see the header commen
 - CSP is strict, per page, sent as response headers, and allowlists only hosts we actually use (`src/main/security/csp.ts`). Adding a host means editing the CSP and saying why in `docs/DECISIONS.md`.
 - The resolver's and the lyrics' requests are made by the main process, not by a page, and only to the hosts listed in `src/main/resolver/sources/http.ts`. Adding one means editing that list and saying why in `docs/DECISIONS.md`. Every YouTube request goes through the quota gate (`src/main/resolver/youtube-gate.ts`).
 - Lyrics: `src/main/lyrics/`. `lrc.ts` and `pick.ts` are pure; the service asks LRCLIB once per new song and caches the answer (D-048).
+- The menu bar, the app menu and the hotkeys run the same commands (`src/main/commands.ts`). Closing the main window hides it (`main-window.ts`), and a new song is not looked up while it is hidden or minimized (`track-gate.ts`). The settings window is a second window with the same page and no player (D-056).
+- Nothing is sent to Spotify before the first Continue of the first-run setup (`src/main/setup.ts`).
 - Normal window, full screen and mini player are one window and one page (D-051). `src/main/view.ts` is the only code that moves or sizes it. The player's iframe must keep its place in the React tree, or YouTube's player loads again. Where the panels go is decided in `src/renderer/src/layout/layout.ts`, which is pure (D-050).
 - The store's schema changes only by adding a migration (`src/main/store/schema.ts`). A read never throws because of what is stored. Pins, rejections, sync offsets and settings are the user's; everything else is a cache.
 - No backend server. Bring-your-own API keys, stored with Electron `safeStorage`, never written to the repo, logs, or the renderer.

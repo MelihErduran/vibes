@@ -2,23 +2,24 @@
 
 Read this first in a new session. It says where the project stands, what is waiting on Melih, and what to do next. Update it whenever work stops: at the end of a milestone, or midway if a session ends early.
 
-Last updated: 2026-12-15, after Melih approved M4.
+Last updated: 2026-12-15, with M5 built and waiting for Melih's icons and checks.
 
 ## Where things stand
 
-- **M0 to M4 are done and approved**, and on `main`. There are no other branches.
-- **M5 (Mac polish) is next** and has not been started.
-- **What M4 added.**
-  - When a song has no official video, the app searches once more for a live or studio clip of it. Such a clip plays freely instead of locked, round and round, and pauses with the song (D-049).
-  - Otherwise the album art, over a slowly drifting blurred copy of itself, which also fills the space beside a video (D-050).
-  - Lyrics from LRCLIB, with the current line from the song clock: beside the cover, beside the video where there is room, or with the "Lyrics" button (D-048, D-050).
-  - Full screen on a chosen display and a mini player, in the same window (D-051).
-- **Left out on purpose:** the slideshow of artist photos (D-047).
+- **M0 to M4 are done and approved**, and on `main`.
+- **M5 (Mac polish) is built** on the branch `m5-mac-polish`, not merged. Its decisions are D-053 to D-056. Left to do:
+  1. Melih picks the icons from `build/icons/options/index.html` (not in git). Copy the choices to `build/icons/app.svg` and `build/icons/menu-bar.svg`, set `icon: build/icon.png` under `mac` in `electron-builder.yml`, run `npm run icons` and `npm run package:dmg`, and delete `build/icons/options/`.
+  2. `npm run live` with Spotify paused. It has not run since the app's start changed (D-056): Melih was listening.
+  3. His checks at the screen, below.
+- **What M5 added:**
+  - The video is in step about half a second after a play (D-053).
+  - Builds are signed with this Mac's own certificate (D-055).
+  - A menu bar icon and menu, global hotkeys, a settings window, a first-run setup, and a disk image (D-056). Closing the window hides it.
 - **What passed on 2026-12-15:**
-  - `npm run check`: 97 files, 2,908 tests.
-  - `npm run package`, then `npm run smoke -- packaged`: pass, now with the mini player as a step.
-  - `npm run live -- --lock`, twice, **without a clean pass overall** (D-052). Every step that could be judged passed in at least one of the two runs. Steady drift: 10 ms at the median, 21 to 23 ms at the 95th percentile. Spotify was put back as it was both times.
-  - The real app driven through full screen, Esc, mini and back: the video was loaded once.
+  - `npm run check`: 104 files, 2,966 tests.
+  - `npm run package:dmg`, then `npm run smoke -- packaged`, signed with the certificate: pass.
+  - `npm run live -- --plays`: 21 of 21 in step, at most 0.54 s after the play.
+  - `npm run live -- --lock`, after the sync change and before the rest of M5: every step passed but Spotify's reopening, which cannot be judged while his Spotify is in full screen (D-053).
 - M4's decisions are D-047 to D-052 in `docs/DECISIONS.md`.
 - **The store moved to version 3** (lyrics). A build from `main` older than M4 finds the file too new and runs without its memory for that session; the file is left alone.
 
@@ -40,11 +41,13 @@ Ten tracks in `src/main/resolver/fixtures/tracks.json`, each with the answer Mel
 
 Use the debug panel: "on screen" says whether the player may play, "spotify" says what the app thinks Spotify is doing, "event" is the last thing the clock noticed.
 
-1. **The packaged app and macOS's permission prompt** (D-013, D-022). Run `npm run package`, then open `release/mac-arm64/vibes.app` from Finder with Spotify open.
-   - macOS should ask whether vibes may control Spotify. Until it is answered the strip says "Looking for Spotify…".
-   - Allow: the strip shows the track within a second or two.
+1. **The first run of the packaged app, and macOS's permission prompt** (D-055, D-056). Run `npm run package`, then open `release/mac-arm64/vibes.app` from Finder with Spotify open.
+   - The setup shows, and macOS asks nothing until Continue. Then it asks whether vibes may control Spotify. Allow: "Connected to Spotify" within a second or two.
+   - Paste the YouTube key in the next step, or later in Settings.
    - To see the refusal: quit vibes, run `tccutil reset AppleEvents io.github.meliherduran.vibes`, open vibes again and choose Don't Allow. The strip should say "vibes is not allowed to read Spotify" and where to fix it. After turning it on in System Settings > Privacy & Security > Automation, the track should appear within about 5 s without restarting vibes.
-   - Run `npm run package` again and open the app: D-013 expects the prompt again, because an ad-hoc signature changes with every build.
+   - Run `npm run package` again and open the app: macOS should **not** ask again, and the YouTube key should still be there (D-055).
+   - **The menu bar and the hotkeys:** the icon's menu names the song and its video. Press each hotkey with another app in front. Close the window and bring it back from the menu, the Dock and ⌃⌥⌘V: the video goes on where the song is.
+   - **Open at login:** turn it on in Settings, log out and in: vibes is in the menu bar, without a window.
 2. **The on-screen rule** (D-026), in the packaged app or `npm run dev`. The failure to look for is the window plainly in view while "on screen" says no for more than a second. Before each resume "no" for about 0.2 s is normal.
    - Launch on a normal desktop: "yes" within about a second, and the video plays. (Seen in dev, 0.4 to 0.9 s.)
    - Launch behind a full-screen app: put an app in full screen, run `sleep 5; open -g release/mac-arm64/vibes.app` from a terminal, switch to the full-screen app within 5 s, wait 15 s, then switch to vibes. The video should start within about a second, where the song is, and not have played before (the lock's reports in the trace say when it loaded).
@@ -59,11 +62,9 @@ Use the debug panel: "on screen" says whether the player may play, "spotify" say
 
 ## Starting a session
 
-For M5:
+While M5 is open, stay on `m5-mac-polish`; merge it and delete the branch when Melih approves (D-039).
 
 ```sh
-git switch main
-git switch -c m5-mac-polish     # D-002: one branch per milestone, deleted once merged (D-039)
 npm install      # only if node_modules is missing
 npm run check    # should pass before anything is changed
 ```
@@ -76,17 +77,15 @@ npm run check    # should pass before anything is changed
 
 ## Left over from M4, none of it blocking
 
-- **The first seconds after play** missed the live check's 4 s limit once in two runs (D-052). The cure is the one listed under M3 below.
 - **No real song has shown a loose clip yet.** None of the ten fixtures has one; the behaviour is tested against the simulated player only (D-049).
 - **Full screen on a second display** is tested with a simulated window only: one display was connected.
-- **The mini player does not float over another app's full-screen window** (D-051).
+- **The mini player does not float over another app's full-screen window** (D-051), and Melih's Spotify is in full screen. The window setting that allows it takes the Dock icon away while it is on, and he chose to keep the Dock icon (D-054).
 - **Lyrics can be a second or so off** where LRCLIB's versions disagree about the times (D-048). There is no way yet to pick another version or shift them.
 - **Full screen does not hide the mouse pointer.**
 
 ## Left over from M3, none of it blocking
 
 - **A first guess for music videos with an intro.** Melih noticed it with real songs and put it off (2026-12-15); until then "Song starts now" sets it by hand. The brief asks for intro-length heuristics tested against the fixtures. It needs offsets measured by ear first (D-042): Melih sets them in the app for the ten fixture tracks, they go into `tracks.json`, and a report compares guesses with them. Not built.
-- **The first seconds after play or a seek.** Spotify's sound starts 75 to 350 ms after it says "playing", so the video can be up to about 0.2 s ahead until it is corrected, 2.6 to 3 s later (D-046). Starting it a little late on purpose would shorten that.
 - **Not measured:** ads in front of a video, a slow connection, real sleep, Bluetooth, and the brief's "video on screen within about 1.5 s of a track change when cached".
 - **The video's own end cards** can show in its last 10 s or so. They are part of the video, and nothing may cover them (D-040).
 - If storing a new output latency fails, the field keeps showing the typed value although the old one is in force.
@@ -111,11 +110,10 @@ Follow-ups from M2, none of them blocking:
 - **Clips of the artist as a background** (Melih, 2026-12-14 and 15): when a song has no video and no live or studio clip of its own, show something of the artist's (a studio session, a clip of another song) before falling back to the album art. For after M4 (D-047). The artist's uploads can be listed with `playlistItems.list`, which costs a unit and not a search; that needs the artist's channel id, which the free sources gave for two of seven fixture artists, and which a found video's facts also carry. An artist's "Official Audio" upload is not that fallback (D-039).
 - **The slideshow** of artist photos and other covers (the brief's M4) was left out on purpose (D-047).
 
-## Later milestones: what M0 to M4 already tell us
+## Later milestones: what M0 to M5 already tell us
 
 The plan for each is in `docs/BRIEF.md`. These are the findings that change how they should be built.
 
-- **M5 (Mac polish)**: builds are ad-hoc signed, so macOS asks for the Spotify permission again after every rebuild (D-013). The menu bar's mini and full-screen items go through `ViewController` (`src/main/view.ts`), which enters either only from the normal window. The "not allowed" state already exists in the strip; onboarding should explain the prompt before it appears. Sharing builds needs a Developer ID.
 - **M6 (Spotify login)**: blocked on the D-017 decision.
 - **M9 (other platforms)**: only macOS has a now-playing source. Elsewhere the UI stays at "Looking for Spotify…" (D-023).
 
