@@ -1,0 +1,258 @@
+/**
+ * Whole songs through the sync lock and the simulated player together (testing-world.ts): the
+ * player behaves as the real one was measured to, Spotify as D-027 says, and every scenario is
+ * run with several seeds. Each asserts the safety rules on every step, the steady drift against
+ * the truth (the brief's target: under 150 ms), and how many seeks it took.
+ */
+import { describe, expect, it } from 'vitest';
+import { World, type WorldSetup } from './testing-world';
+
+const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
+
+/** A four-minute video for a song with no intro. */
+const VIDEO = { videoId: 'VIDEO000001', durationSeconds: 240.4 };
+const OTHER = { videoId: 'VIDEO000002', durationSeconds: 200.7 };
+
+function world(seed: number, setup: Partial<WorldSetup> = {}): World {
+  return new World({ seed, video: VIDEO, song: { position: 60 }, ...setup });
+}
+
+/** The assertions every scenario makes. */
+function expectSafeAndLocked(w: World, worstMs = 150): void {
+  expect(w.violations, w.log()).toEqual([]);
+  expect(w.player.endScreens, w.log()).toBe(0);
+  expect(w.player.seeksPastEnd).toBe(0);
+  const steady = w.steadyDrift();
+  expect(steady.watchedMs, 'no steady spell to measure').toBeGreaterThan(0);
+  expect(steady.stillMs, w.log()).toBe(0);
+  expect(steady.worstMs, w.log()).toBeLessThan(worstMs);
+}
+
+/** Commands sent since `from` (an index into `w.sent`), of one type. */
+function sentSince(w: World, from: number, type: string): number {
+  return w.sent.slice(from).filter((sent) => sent.command.type === type).length;
+}
+
+describe.each(SEEDS)('seed %i', (seed) => {
+  it('plays from the middle of a song', () => {
+    const w = world(seed).run(60);
+    expectSafeAndLocked(w);
+    expect(w.count('load')).toBe(1);
+    expect(w.count('seek'), w.log()).toBeLessThanOrEqual(1);
+    expect(w.phase).toBe('locked');
+  });
+
+  it('pauses with the song, at the right frame, and resumes with it', () => {
+    const w = world(seed).run(20).pauseSong().run(5);
+    expect(w.phase).toBe('paused');
+    expect(w.player.state).toBe('paused');
+    expect(Math.abs(w.trueDriftMs() ?? Infinity), w.log()).toBeLessThan(100);
+    const atPause = w.sent.length;
+    w.resumeSong().run(20);
+    expectSafeAndLocked(w);
+    expect(w.count('pause')).toBe(1);
+    expect(w.count('seek', 'song-paused'), w.log()).toBeLessThanOrEqual(1);
+    expect(sentSince(w, atPause, 'seek'), w.log()).toBeLessThanOrEqual(1);
+  });
+
+  it('follows seeks in the song, playing and paused, with a seek each', () => {
+    const w = world(seed).run(15);
+    const before = w.sent.length;
+    w.seekSong(150).run(15).seekSong(100).run(15);
+    expect(sentSince(w, before, 'seek'), w.log()).toBeLessThanOrEqual(4);
+    expect(w.count('seek', 'song-seeked')).toBe(2);
+    w.pauseSong().run(3).seekSong(30).run(3);
+    expect(Math.abs(w.trueDriftMs() ?? Infinity), w.log()).toBeLessThan(100);
+    w.resumeSong().run(15);
+    expectSafeAndLocked(w);
+    expect(w.count('load')).toBe(1);
+  });
+
+  it('carries out a burst of nudges with one seek, to where the last one put it', () => {
+    const w = world(seed).run(15);
+    const before = w.sent.length;
+    for (let i = 0; i < 5; i++) w.nudge(0.1).run(0.15);
+    w.run(10);
+    expect(w.count('seek', 'offset-changed'), w.log()).toBe(1);
+    expect(sentSince(w, before, 'seek'), w.log()).toBeLessThanOrEqual(2);
+    expectSafeAndLocked(w);
+  });
+
+  it('moves the video for a nudge smaller than the drift tolerance', () => {
+    const w = world(seed).run(15);
+    const before = w.sent.length;
+    w.nudge(-0.1).run(10);
+    expect(sentSince(w, before, 'seek'), w.log()).toBeGreaterThanOrEqual(1);
+    expectSafeAndLocked(w);
+  });
+
+  it('moves the video when the output latency changes', () => {
+    const w = world(seed).run(15).setLatency(0.25).run(10);
+    expect(w.count('seek', 'offset-changed'), w.log()).toBe(1);
+    expectSafeAndLocked(w);
+  });
+
+  it('stops a video shorter than the song before its end, and loads it again for a seek back', () => {
+    const short = { videoId: 'SHORT000001', durationSeconds: 120.6 };
+    const w = world(seed, { video: short, song: { position: 100 } }).run(30);
+    expect(w.phase).toBe('over');
+    expect(w.count('stop', 'over')).toBe(1);
+    expect(w.player.endScreens).toBe(0);
+    w.run(10);
+    expect(w.count('stop'), 'no flapping at the boundary').toBe(1);
+    w.seekSong(60).run(20);
+    expect(w.count('load')).toBe(2);
+    expect(w.phase).toBe('locked');
+    w.run(60);
+    expect(w.phase).toBe('over');
+    expectSafeAndLocked(w);
+  });
+
+  it('finds out the duration as the video plays when the resolver does not know it', () => {
+    const short = { videoId: 'SHORT000002', durationSeconds: 90.3, resolverDurationSeconds: null };
+    const w = world(seed, { video: short, song: { position: 60 } }).run(40);
+    expect(w.phase).toBe('over');
+    expect(w.player.endScreens, w.log()).toBe(0);
+    expect(w.violations).toEqual([]);
+  });
+
+  it('does not restart a video that ended where nothing said it would', () => {
+    const short = { videoId: 'SHORT000003', durationSeconds: 90.3, resolverDurationSeconds: null };
+    const quirks = { wrongDurationS: 250 };
+    const w = world(seed, { video: short, song: { position: 60 }, quirks }).run(60);
+    expect(w.phase).toBe('over');
+    expect(w.player.endScreens).toBe(1);
+    expect(w.count('load'), w.log()).toBe(1);
+    expect(w.violations).toEqual([]);
+  });
+
+  it('holds a video that starts after the song at its first frame, and starts it on time', () => {
+    const late = { ...VIDEO, offsetSeconds: -5 };
+    const w = world(seed, { video: late, song: { position: 0 } }).run(3);
+    expect(w.phase).toBe('before-start');
+    expect(w.player.state).toBe('paused');
+    expect(w.player.picture.time, w.log()).toBeLessThan(0.1);
+    w.run(30);
+    expectSafeAndLocked(w);
+    expect(w.count('play', 'before-start')).toBe(1);
+  });
+
+  it('pauses off screen, and comes back in the right place', () => {
+    const w = world(seed).run(20).show(false).run(10);
+    expect(w.phase).toBe('off-screen');
+    expect(w.player.state).toBe('paused');
+    const before = w.sent.length;
+    w.show(true).run(15);
+    expectSafeAndLocked(w);
+    expect(w.count('play', 'on-screen')).toBe(1);
+    expect(sentSince(w, before, 'seek'), w.log()).toBeLessThanOrEqual(2);
+  });
+
+  it('pauses off screen even when YouTube would play on', () => {
+    const w = world(seed, { quirks: { pausesWhenHidden: false } })
+      .run(20)
+      .show(false)
+      .run(10);
+    expect(w.player.state).toBe('paused');
+    w.show(true).run(15);
+    expectSafeAndLocked(w);
+  });
+
+  it('catches up after a stall', () => {
+    const w = world(seed).run(20).stall(3000).run(20);
+    expectSafeAndLocked(w);
+    expect(w.count('seek', 'drift'), w.log()).toBeLessThanOrEqual(3);
+  });
+
+  it('backs off on a connection that stalls after every seek, and never stutters', () => {
+    const quirks = { stallAfterSeekMs: [1500, 2500] as const };
+    const w = world(seed, { quirks }).run(10);
+    w.stall(2000).run(60);
+    const drift = w.sent.filter((sent) => sent.reason === 'drift').map((sent) => sent.at);
+    expect(drift.length, w.log()).toBeLessThanOrEqual(7);
+    for (let i = 1; i < drift.length; i++) {
+      expect((drift[i] ?? 0) - (drift[i - 1] ?? 0)).toBeGreaterThanOrEqual(2000);
+    }
+    expect(w.violations).toEqual([]);
+  });
+
+  it.each(['frozen', 'ad-clock'] as const)(
+    'waits out a pre-roll ad that reports a %s time, then locks',
+    (reports) => {
+      const quirks = { preRollAd: { ms: 15_000, reports } };
+      const w = world(seed, { quirks }).run(45);
+      expectSafeAndLocked(w);
+      expect(w.count('seek'), w.log()).toBeLessThanOrEqual(5);
+    },
+  );
+
+  it('stops the old video at a track change, and loads the new one when it is found', () => {
+    const w = world(seed).run(20).nextTrack('spotify:track:B', OTHER, 2500).run(1);
+    expect(w.player.videoId).toBeNull();
+    w.run(20);
+    expectSafeAndLocked(w);
+    expect(w.player.videoId).toBe(OTHER.videoId);
+    expect(w.count('load')).toBe(2);
+  });
+
+  it('loads the next video at once when it comes from the cache', () => {
+    const w = world(seed).run(20).nextTrack('spotify:track:B', OTHER, 40).run(20);
+    expectSafeAndLocked(w);
+    expect(w.count('load')).toBe(2);
+    expect(w.count('stop'), w.log()).toBeLessThanOrEqual(1);
+  });
+
+  it('shows the right frame of a video loaded while the song is paused, and plays on resume', () => {
+    const w = world(seed, { song: { position: 60, playing: false } }).run(5);
+    expect(w.phase).toBe('paused');
+    expect(w.player.state).toBe('paused');
+    expect(Math.abs(w.trueDriftMs() ?? Infinity), w.log()).toBeLessThan(100);
+    w.resumeSong().run(20);
+    expectSafeAndLocked(w);
+  });
+
+  it('follows a whole song from its start into the next one', () => {
+    const song = { videoId: 'WHOLE000001', durationSeconds: 215.2 };
+    const w = world(seed, { video: song, song: { position: 0 } }).run(200);
+    expectSafeAndLocked(w);
+    w.nextTrack('spotify:track:B', OTHER, 1500).run(30);
+    expectSafeAndLocked(w);
+    expect(w.count('load')).toBe(2);
+  });
+
+  it('stops at a track change with no video', () => {
+    const w = world(seed).run(20).nextTrack('spotify:track:C', null, 2500).run(5);
+    expect(w.phase).toBe('idle');
+    expect(w.player.videoId).toBeNull();
+    expect(w.violations).toEqual([]);
+  });
+
+  it('survives a sleep, whether the song stood still or played on', () => {
+    const w = world(seed).run(20).sleep(300).run(15);
+    expectSafeAndLocked(w);
+    expect(w.count('stop'), w.log()).toBe(0);
+    w.sleep(120, true).run(15);
+    expectSafeAndLocked(w);
+    expect(w.count('stop'), w.log()).toBe(0);
+  });
+});
+
+describe('with no song to follow', () => {
+  it('sends nothing without a target', () => {
+    const w = new World({ video: null, song: { position: 60 } }).run(10);
+    expect(w.sent).toEqual([]);
+    expect(w.phase).toBe('idle');
+  });
+
+  it('sends nothing for a target that belongs to another track', () => {
+    const w = new World({ video: VIDEO, song: { position: 60 } });
+    w.setTarget({
+      trackUri: 'spotify:track:Z',
+      videoId: VIDEO.videoId,
+      offsetSeconds: 0,
+      durationSeconds: 240,
+    });
+    w.run(10);
+    expect(w.sent).toEqual([]);
+  });
+});
