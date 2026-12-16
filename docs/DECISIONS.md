@@ -716,3 +716,45 @@ Measured with `spikes/lyrics/probe.mjs` on the ten fixture tracks.
 - **The failed step.** Spotify said "playing" about 0.2 s before its clock moved (D-027), so the video was 196 ms ahead. The lock corrected it after 2.85 s and read 11 ms at 3.6 s. The check goes by the player's reports, about one a second, and the next came at 4.09 s.
 - **Not from M4, as far as the code shows:** what M4 added to the sync engine runs only for loose clips. It is slower than anything M3 recorded after a play (1.4 to 2.9 s, D-046), though, so M3's range was too narrow.
 - **What would cure it** is what D-046 left open: correct sooner after a play, or start the video a little late on purpose. Not done here; it changes the lock's numbers and needs its own measurements.
+
+## D-053 · 2026-12-15 · The first seconds after a play: two ways Spotify starts, and the lock's answer to both
+
+D-052 left the first play to be cured: the video 0.2 s ahead, in step only after 4.09 s. One play per live check says little, so `npm run live -- --plays` now plays and pauses 21 times, after a 2.5 s pause, a 12 s pause and a seek while paused in turn, and reports each start (`scripts/live-plays.mjs`). It judges nothing, and the live check's limits were not touched.
+
+**What it found.** Spotify starts in two ways, and D-027 knew one of them:
+
+- **After a plain pause** it goes on about 255 ms past where it said it had paused, and moves at once. Its first reading is 370 to 855 ms past the paused position, and right.
+- **After a seek while paused** its first reading is the paused position, which then stands still for 63 to 90 ms. D-052's first play, of a Spotify that had been paused for long, is of this kind with a longer stall.
+
+**What was wrong.**
+
+- On a resume, a gap of up to 500 ms was put down to Spotify's clock running ahead. After a plain pause the gap is real, so most videos followed 0.4 to 0.55 s **behind** for over two seconds. Nobody had seen it: the live check's two plays both come after a seek while paused, or a long wait.
+- What was off after a song event was watched for up to 2 s to see whether it would go away. How a video started does not go away.
+
+**What changed** (`sync-engine.ts`, `sync-tuning.ts`):
+
+- On a resume the clock is blamed for no more than the time since the event, and 350 ms at most (`MAX_ANCHOR_LEAD_MS`). Anything beyond that plus 100 ms is sought at once.
+- Until the video has been in step once since a play, seek or track change, a drift over the tolerance is corrected as soon as the anchor has settled (750 ms). The player's reports from while it settled count, because each is judged by the anchor as it is now. After that the 2 s patience is back.
+- Starting the video late on purpose (D-046's other idea) was not needed.
+
+| 21 plays each                       | Before        | After         |
+| ----------------------------------- | ------------- | ------------- |
+| More than 150 ms off at the start   | 9             | 0             |
+| Needed a correction                 | 9             | 0             |
+| In step after, median / worst       | 0.96 / 2.70 s | 0.46 / 0.54 s |
+| In step after a short pause, median | 2.49 s        | 0.46 s        |
+
+`npm run live -- --lock` afterwards: every step it could judge passed, in step 1.06 to 1.80 s after each play, seek and track change (the check hears the player once a second, so about a second of that is the check's), steady drift 19 ms at the median and 23 ms at the 95th percentile. `npm run smoke -- packaged` passed. Not met again: a first play with a long stall, as in D-052. The simulated Spotify has it (75 to 350 ms), and the lock is in step within 1.5 s there on all eight seeds.
+
+**The window of a live check** now stays on top without taking the focus (`VIBES_ON_TOP=1`, development only), and a run whose window cannot be seen stops before it plays anything. One 21-play run was lost to a browser window.
+
+**A correction to D-046 and D-052.** The step that reopens Spotify is not judged because Spotify's window covered the app, they say. It is because Melih's Spotify is in full screen: reopening it takes the Mac to that Space, where vibes cannot be seen and rightly plays nothing. It can be judged only with Spotify in an ordinary window.
+
+## D-054 · 2026-12-15 · Melih's answers at the start of M5
+
+- **Signing:** a free self-signed certificate in his login keychain. No paid Apple Developer account; that is for sharing builds (M9).
+- **Icons:** he picks from options drawn for him, for the menu bar and for the app. The menu bar shows an icon only, no song title.
+- **Dock:** the Dock icon stays, next to the menu bar icon.
+- **Hotkeys**, all with ⌃⌥⌘: V show or hide, M mini player, F full screen, X wrong video, J and K nudge the video 0.1 s earlier and later. He uses no window manager.
+- **First-run setup** in English only, with the words proposed to him.
+- He had no further ideas for M5. Intro offsets for music videos stay for later.
