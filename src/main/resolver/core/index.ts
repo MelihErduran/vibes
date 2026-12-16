@@ -6,6 +6,7 @@
 export { classifyVideo, type VideoReading } from './classify';
 export { decodeHtmlEntities } from './html';
 export { parseIsoDuration } from './iso-duration';
+export { FIRST_GUESS_SECONDS, guessOffset, type OffsetGuessInput } from './offset';
 export { searchQueries, type SearchQuery } from './queries';
 export {
   canSearch,

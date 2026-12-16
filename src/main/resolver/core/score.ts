@@ -38,8 +38,11 @@ const MUSIC_CATEGORY = '10';
 /** Kinds that play loosely (docs/BRIEF.md, "Sync engine"): their length need not match. */
 const LOOSE_KINDS: ReadonlySet<VideoKind> = new Set(['live', 'session', 'behind-the-scenes']);
 
-/** Kinds that should be the song itself, to within a few seconds. */
-const SONG_LENGTH_KINDS: ReadonlySet<VideoKind> = new Set(['lyric-video', 'visualizer']);
+/**
+ * Kinds that should be the song itself, to within a few seconds. The first guess at a sync
+ * offset (offset.ts) expects these to start with the song.
+ */
+export const SONG_LENGTH_KINDS: ReadonlySet<VideoKind> = new Set(['lyric-video', 'visualizer']);
 
 const KIND_REASON: Readonly<Record<VideoKind, ReasonCode>> = {
   'music-video': 'kind-music-video',
