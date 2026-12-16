@@ -5,13 +5,17 @@
  * - `createFixedMatchController` answers with one known video, whatever it is asked. For a
  *   smoke run (src/main/smoke.ts), where nothing is read from Spotify and the check waits for a
  *   video to play, in packaged builds too. The check can take the video away and give it back
- *   (`setHasVideo`), to see what the window does for a song that has none.
+ *   (`setHasVideo`), to see what the window does for a song that has none. Its sync offset
+ *   really changes (nudge, "song starts now", confirm, reset, as the service does it), in memory
+ *   only, so the check can see the player follow it.
  * - `createIdleResolver` never has a video. For runs with `VIBES_RESOLVER=off`, such as the live
  *   check (scripts/live-check.mjs): it plays whatever is in the owner's Spotify, and what he
  *   listens to goes into no request made during development (docs/DECISIONS.md, D-029).
  */
-import { INITIAL_MATCH_SNAPSHOT, type MatchSnapshot } from '@shared/match';
+import { INITIAL_MATCH_SNAPSHOT, type MatchSnapshot, type MatchedVideo } from '@shared/match';
+import type { VideoOffset } from '@shared/sync';
 import type { MatchController, ResolverService } from './controller';
+import { isOffsetAction, userOffsetAfter, type OffsetAction } from './offsets';
 
 /**
  * The sample video from YouTube's own IFrame API documentation: public, embeddable, and not
@@ -19,8 +23,11 @@ import type { MatchController, ResolverService } from './controller';
  */
 export const SMOKE_VIDEO_ID = 'M7lc1UVf-VE';
 
-/** Not a real track: nothing is playing in a smoke run. */
-const FIXED_TRACK_URI = 'spotify:track:0000000000000000000000';
+/** Not a real track: nothing is playing in a smoke run. The match names it all the same. */
+export const FIXED_TRACK_URI = 'spotify:track:0000000000000000000000';
+
+/** Nothing is known about the fixed video, so its first guess is 0 s and unconfirmed. */
+const FIXED_GUESS: VideoOffset = { seconds: 0, origin: 'guess' };
 
 /** The fixed controller, and the one switch the smoke check has on it. */
 export interface FixedMatchController extends MatchController {
@@ -32,42 +39,58 @@ export function createFixedMatchController(
   videoId: string,
   onSnapshot: (snapshot: MatchSnapshot) => void = () => undefined,
 ): FixedMatchController {
-  const withVideo: MatchSnapshot = {
-    match: {
-      status: 'matched',
-      trackUri: FIXED_TRACK_URI,
-      video: {
-        videoId,
-        title: null,
-        channelTitle: null,
-        durationSeconds: null,
-        kind: 'other',
-        score: 0,
-        confidence: 0,
-        reasons: [],
-        sources: [],
-      },
-      index: 0,
-      count: 1,
-      pinned: false,
-      cached: false,
-    },
+  const video: MatchedVideo = {
+    videoId,
+    title: null,
+    channelTitle: null,
+    durationSeconds: null,
+    kind: 'other',
+    score: 0,
+    confidence: 0,
+    reasons: [],
+    sources: [],
+  };
+  let hasVideo = true;
+  /** Kept while the video is away: it belongs to the video, as a stored one would. */
+  let offset = FIXED_GUESS;
+
+  const build = (): MatchSnapshot => ({
+    match: hasVideo
+      ? {
+          status: 'matched',
+          trackUri: FIXED_TRACK_URI,
+          video,
+          index: 0,
+          count: 1,
+          pinned: false,
+          cached: false,
+          offset,
+        }
+      : { status: 'no-match', trackUri: FIXED_TRACK_URI, reason: 'nothing-found', detail: null },
     quota: null,
     apiKey: 'missing',
     queued: 0,
+  });
+  let snapshot = build();
+
+  const changeOffset = (trackUri: string, id: string, action: OffsetAction): void => {
+    if (!hasVideo || trackUri !== FIXED_TRACK_URI || id !== videoId || !isOffsetAction(action)) {
+      return;
+    }
+    const seconds = userOffsetAfter(offset, action);
+    const next: VideoOffset = seconds === null ? FIXED_GUESS : { seconds, origin: 'user' };
+    if (next.seconds === offset.seconds && next.origin === offset.origin) return;
+    offset = next;
+    snapshot = build();
+    onSnapshot(snapshot);
   };
-  const withoutVideo: MatchSnapshot = {
-    ...withVideo,
-    match: { status: 'no-match', trackUri: FIXED_TRACK_URI, reason: 'nothing-found', detail: null },
-  };
-  let snapshot = withVideo;
 
   return {
     current: () => snapshot,
-    setHasVideo(hasVideo) {
-      const next = hasVideo ? withVideo : withoutVideo;
-      if (next === snapshot) return;
-      snapshot = next;
+    setHasVideo(value) {
+      if (value === hasVideo) return;
+      hasVideo = value;
+      snapshot = build();
       onSnapshot(snapshot);
     },
     wrongVideo: () => undefined,
@@ -77,6 +100,18 @@ export function createFixedMatchController(
     setApiKey: () => ({ ok: false, reason: 'write-failed' }),
     clearApiKey: () => undefined,
     playerFailed: () => undefined,
+    nudgeOffset(trackUri, id, deltaSeconds) {
+      changeOffset(trackUri, id, { kind: 'nudge', deltaSeconds });
+    },
+    setOffset(trackUri, id, seconds) {
+      changeOffset(trackUri, id, { kind: 'set', seconds });
+    },
+    confirmOffset(trackUri, id) {
+      changeOffset(trackUri, id, { kind: 'confirm' });
+    },
+    resetOffset(trackUri, id) {
+      changeOffset(trackUri, id, { kind: 'reset' });
+    },
     stop: () => undefined,
   };
 }
@@ -100,6 +135,10 @@ export function createIdleResolver(): ResolverService {
     setApiKey: () => ({ ok: false, reason: 'write-failed' }),
     clearApiKey: () => undefined,
     playerFailed: () => undefined,
+    nudgeOffset: () => undefined,
+    setOffset: () => undefined,
+    confirmOffset: () => undefined,
+    resetOffset: () => undefined,
     stop: () => undefined,
   };
 }

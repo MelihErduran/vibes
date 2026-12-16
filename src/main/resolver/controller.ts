@@ -9,6 +9,10 @@
  * because the UI may be a moment behind: an action for a track that is no longer playing is
  * ignored, or answered with `track-changed`. Changes are not returned from these calls; they
  * arrive as a new `MatchSnapshot` through the `onSnapshot` the controller was created with.
+ *
+ * The four offset actions (src/shared/sync.ts) are ignored unless the video they name is the
+ * one the match shows. They change the offset in the match and nothing else: not which video
+ * is shown, not a resolution under way, and not whether a later answer may change the pick.
  */
 import type { MatchSnapshot, PinResult, SetApiKeyResult } from '@shared/match';
 import type { ApiKeyStore } from '../store/api-key';
@@ -36,6 +40,18 @@ export interface MatchController {
    * resolver remembers it and moves to the next candidate.
    */
   playerFailed(videoId: string, code: number): void;
+  /**
+   * Move the video's offset by `deltaSeconds` from the one in force (the user's, or the first
+   * guess), and keep the result as the user's: rounded to whole milliseconds, and stopped at
+   * MAX_OFFSET_SECONDS. Relative, so that quick clicks add up without waiting for a snapshot.
+   */
+  nudgeOffset(trackUri: string, videoId: string, deltaSeconds: number): void;
+  /** "Song starts now": keep `seconds` as the user's offset for the video. */
+  setOffset(trackUri: string, videoId: string, seconds: number): void;
+  /** The offset in force is right: keep it as the user's, so the UI stops asking. */
+  confirmOffset(trackUri: string, videoId: string): void;
+  /** Forget the user's offset for the video, and go back to the first guess. */
+  resetOffset(trackUri: string, videoId: string): void;
   /** Stops everything. Nothing is sent afterwards. */
   stop(): void;
 }

@@ -15,6 +15,7 @@
  * checks the track URIs the UI sends back (`isTrackUri`).
  */
 import { isVideoId } from './player-protocol';
+import { parseVideoOffset, type VideoOffset } from './sync';
 
 /**
  * What kind of clip a video is. The brief's order of preference is the official music video
@@ -95,6 +96,12 @@ export type Match =
       pinned: boolean;
       /** Answered from the store, without asking anyone. */
       cached: boolean;
+      /**
+       * Where the song's 0:00 lands in this video, and whose word that is (src/shared/sync.ts).
+       * It travels with the video, and not on a channel of its own, so that the UI can never
+       * load a video before it knows where to start it.
+       */
+      offset: VideoOffset;
     }
   | { status: 'no-match'; trackUri: string; reason: NoMatchReason; detail: string | null };
 
@@ -373,7 +380,10 @@ function parseMatch(value: unknown): Match | null {
         return null;
       }
       const video = parseMatchedVideo(value.video);
-      return video ? { status: 'matched', trackUri, video, index, count, pinned, cached } : null;
+      const offset = parseVideoOffset(value.offset);
+      return video && offset
+        ? { status: 'matched', trackUri, video, index, count, pinned, cached, offset }
+        : null;
     }
     case 'no-match': {
       const { reason, detail } = value;

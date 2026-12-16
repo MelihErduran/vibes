@@ -193,6 +193,10 @@ describe('registerIpc', () => {
     setApiKey: vi.fn<MatchController['setApiKey']>(() => ({ ok: true })),
     clearApiKey: vi.fn(),
     playerFailed: vi.fn(),
+    nudgeOffset: vi.fn(),
+    setOffset: vi.fn(),
+    confirmOffset: vi.fn(),
+    resetOffset: vi.fn(),
     stop: vi.fn(),
   } satisfies MatchController;
   registerIpc({

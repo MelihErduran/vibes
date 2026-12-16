@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MAX_OFFSET_SECONDS } from './sync';
 import {
   INITIAL_MATCH_SNAPSHOT,
   MAX_MATCH_REASONS,
@@ -8,6 +9,7 @@ import {
   parseMatchSnapshot,
   parsePinResult,
   parseSetApiKeyResult,
+  type Match,
   type MatchSnapshot,
   type MatchedVideo,
   type QuotaStatus,
@@ -43,16 +45,19 @@ const quota: QuotaStatus = {
   resetsAt: 1_797_235_200_000,
 };
 
+const matchedMatch: Extract<Match, { status: 'matched' }> = {
+  status: 'matched',
+  trackUri: TRACK,
+  video,
+  index: 0,
+  count: 3,
+  pinned: false,
+  cached: true,
+  offset: { seconds: 0, origin: 'guess' },
+};
+
 const matched: MatchSnapshot = {
-  match: {
-    status: 'matched',
-    trackUri: TRACK,
-    video,
-    index: 0,
-    count: 3,
-    pinned: false,
-    cached: true,
-  },
+  match: matchedMatch,
   quota,
   apiKey: 'present',
   queued: 2,
@@ -111,8 +116,13 @@ describe('parseMatchSnapshot', () => {
           count: 5,
           pinned: true,
           cached: false,
+          offset: { seconds: -12.345, origin: 'user' },
         },
       },
+      ...(['user', 'expected', 'guess'] as const).map((origin): MatchSnapshot => ({
+        ...matched,
+        match: { ...matchedMatch, offset: { seconds: MAX_OFFSET_SECONDS, origin } },
+      })),
       ...(['waiting', 'free-sources', 'search', 'details'] as const).map(
         (stage): MatchSnapshot => ({
           ...matched,
@@ -174,6 +184,7 @@ describe('parseMatchSnapshot', () => {
       match: {
         ...matched.match,
         candidates: ['BBBBBBBBBB2'],
+        offset: { seconds: 0, origin: 'guess', setAt: 5 },
         video: {
           ...video,
           viewCount: 1_000_000,
@@ -246,6 +257,15 @@ describe('parseMatchSnapshot', () => {
     ['an infinite count', withMatch({ count: Number.POSITIVE_INFINITY })],
     ['a pinned flag that is not a boolean', withMatch({ pinned: 1 })],
     ['a missing cached flag', withMatch({ cached: undefined })],
+    ['a matched track without an offset', withMatch({ offset: undefined })],
+    ['an offset that is a bare number', withMatch({ offset: 12 })],
+    ['an offset in a string', withMatch({ offset: { seconds: '12', origin: 'user' } })],
+    ['a NaN offset', withMatch({ offset: { seconds: Number.NaN, origin: 'user' } })],
+    [
+      'an offset past the limit',
+      withMatch({ offset: { seconds: -MAX_OFFSET_SECONDS - 1, origin: 'user' } }),
+    ],
+    ['an offset of unknown origin', withMatch({ offset: { seconds: 0, origin: 'measured' } })],
     ['a malformed video id', withVideo({ videoId: 'not-an-id' })],
     ['a video id with a query', withVideo({ videoId: 'AAAA?x=1AAA' })],
     ['a numeric title', withVideo({ title: 5 })],

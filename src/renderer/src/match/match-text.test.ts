@@ -64,6 +64,7 @@ describe('describeMatch', () => {
         count: 1,
         pinned: false,
         cached: false,
+        offset: { seconds: 0, origin: 'guess' },
       },
     };
     expect(describeMatch(matched)).toBeNull();

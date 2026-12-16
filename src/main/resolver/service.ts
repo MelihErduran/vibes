@@ -17,7 +17,8 @@
  * Steps 1 and 2 are one function of the store (candidates.ts, `pickFromStored`). Everything the
  * user does afterwards (a pin, "wrong video", a retry) and everything that arrives late (the
  * free sources' slow answers, a player failure, a refresh) ends the same way: the store is
- * written, and the video to show is worked out from it again.
+ * written, and the video to show is worked out from it again. Whichever video that is, it is
+ * shown with its sync offset (offsets.ts); changing the offset changes nothing else.
  *
  * Work for a track runs one job at a time, in order. When the track changes, everything in
  * flight for the old one is aborted and its timers cleared, with one exception: the free lookup
@@ -39,6 +40,7 @@ import {
   type ResolveStage,
 } from '@shared/match';
 import { isVideoId, isVideoUnplayable } from '@shared/player-protocol';
+import type { VideoOffset } from '@shared/sync';
 import type { StoredTrack } from '../store/store';
 import { pickFromStored, videoIdsOf, type StoredPick } from './candidates';
 import type { ResolverService, ResolverServiceOptions } from './controller';
@@ -62,6 +64,15 @@ import {
 } from './decisions';
 import { createKeyHolder } from './key-holder';
 import { MAINTENANCE_INTERVAL_MS, MAINTENANCE_START_DELAY_MS, runMaintenance } from './maintenance';
+import {
+  applyOffsetAction,
+  firstGuess,
+  isOffsetAction,
+  offsetInForce,
+  offsetTraceDetail,
+  type MatchedMatch,
+  type OffsetAction,
+} from './offsets';
 import {
   createTrackWork,
   hasNews,
@@ -449,6 +460,14 @@ export function createResolverService(options: ResolverServiceOptions): Resolver
   }
 
   function showPick(cur: Current, pick: Extract<StoredPick, { status: 'chosen' }>): void {
+    let offset: VideoOffset;
+    try {
+      offset = offsetInForce(store, cur.track, pick.video);
+    } catch (error) {
+      // The video can still be shown, with the first guess.
+      trace('store-failed', cur.track.uri, { during: 'read', name: errorName(error) });
+      offset = firstGuess(cur.track, pick.video);
+    }
     publish({
       status: 'matched',
       trackUri: cur.track.uri,
@@ -457,6 +476,7 @@ export function createResolverService(options: ResolverServiceOptions): Resolver
       count: pick.count,
       pinned: pick.pinned,
       cached: cur.cached,
+      offset,
     });
   }
 
@@ -863,6 +883,33 @@ export function createResolverService(options: ResolverServiceOptions): Resolver
     }
   }
 
+  /**
+   * One of the four offset actions, for the video the current track shows. It is not a say in
+   * which video that is (`userActed` stays as it was), and it starts nothing.
+   */
+  function changeOffset(trackUri: string, videoId: string, action: OffsetAction): void {
+    const cur = currentFor(trackUri);
+    const { match } = snapshot;
+    if (
+      cur === null ||
+      match.status !== 'matched' ||
+      !isShowing(cur, videoId) ||
+      !isOffsetAction(action)
+    ) {
+      trace('ignored', null, { action: `${action.kind}-offset` });
+      return;
+    }
+    let next: MatchedMatch;
+    try {
+      next = applyOffsetAction(store, cur.track, match, action, now());
+    } catch (error) {
+      trace('store-failed', trackUri, { during: 'write', name: errorName(error) });
+      return;
+    }
+    trace('offset', trackUri, offsetTraceDetail(action, next.offset));
+    publish(next);
+  }
+
   /** Pins the video `input` names, checked with YouTube when there is a key. */
   async function pin(trackUri: string, input: string): Promise<PinResult> {
     const cur = currentFor(trackUri);
@@ -1058,6 +1105,22 @@ export function createResolverService(options: ResolverServiceOptions): Resolver
       const showing = cur !== null && isShowing(cur, videoId);
       trace('player-failed', cur?.track.uri ?? null, { code, showing });
       if (cur !== null && showing) stepOn(cur);
+    },
+
+    nudgeOffset(trackUri, videoId, deltaSeconds) {
+      changeOffset(trackUri, videoId, { kind: 'nudge', deltaSeconds });
+    },
+
+    setOffset(trackUri, videoId, seconds) {
+      changeOffset(trackUri, videoId, { kind: 'set', seconds });
+    },
+
+    confirmOffset(trackUri, videoId) {
+      changeOffset(trackUri, videoId, { kind: 'confirm' });
+    },
+
+    resetOffset(trackUri, videoId) {
+      changeOffset(trackUri, videoId, { kind: 'reset' });
     },
 
     stop() {

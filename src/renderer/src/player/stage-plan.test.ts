@@ -35,6 +35,7 @@ const matched = (videoId: string): Match => ({
   count: 2,
   pinned: false,
   cached: false,
+  offset: { seconds: 0, origin: 'guess' },
 });
 
 const noVideo: Match[] = [

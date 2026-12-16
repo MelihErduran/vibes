@@ -33,6 +33,7 @@ const matched: MatchSnapshot = {
     count: 4,
     pinned: true,
     cached: true,
+    offset: { seconds: 0, origin: 'guess' },
   },
   quota: {
     day: '2026-12-14',
@@ -72,6 +73,7 @@ describe('readMatch', () => {
         count: 1,
         pinned: false,
         cached: false,
+        offset: { seconds: 0, origin: 'guess' },
       },
       quota: null,
     };

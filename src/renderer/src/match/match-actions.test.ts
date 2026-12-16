@@ -25,6 +25,7 @@ const matched = (pinned: boolean): Match => ({
   count: 1,
   pinned,
   cached: true,
+  offset: { seconds: 0, origin: 'guess' },
 });
 
 describe('matchActions', () => {
