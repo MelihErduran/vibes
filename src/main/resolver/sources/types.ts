@@ -119,6 +119,15 @@ export interface FreeFindings {
   /** False while a source is still being asked. */
   complete: boolean;
   /**
+   * The quick answers are in: TheAudioDB has answered (a link, nothing, or a failure), or was not
+   * asked, and the artist's channels from the cache, read before anything is asked, are in
+   * `channels`. Whatever is still being asked then is MusicBrainz and Wikidata: a link from
+   * MusicBrainz takes at least two requests paced 1.1 s apart, and in D-032 about half of its
+   * attempts were answered 503 and asked again, so it comes seconds to half a minute later.
+   * True whenever `complete` is; once true, it stays true for the lookup.
+   */
+  quickAnswered: boolean;
+  /**
    * Sources that could not answer, as opposed to answering "nothing": the first failure of
    * each. A lookup that ends with failures says less than it might have, so its "nothing" must
    * not be remembered for long.
@@ -130,6 +139,7 @@ export const NO_FREE_FINDINGS: FreeFindings = {
   candidates: [],
   channels: [],
   complete: true,
+  quickAnswered: true,
   failures: [],
 };
 
@@ -137,9 +147,10 @@ export interface FreeLookupOptions {
   /** Aborting stops asking. The promise then resolves with what was found so far, complete. */
   signal?: AbortSignal;
   /**
-   * Called each time something new is known, the last time with `complete: true`. The quick
-   * answer (TheAudioDB's link, a cached artist) arrives within a second or two; MusicBrainz can
-   * take half a minute (D-032), which is why the service does not wait for the end.
+   * Called each time something new is known (`quickAnswered` turning true included), the last
+   * time with `complete: true`. The quick answers (TheAudioDB's, a cached artist's channels) are
+   * in within half a second as a rule; MusicBrainz can take half a minute (D-032), which is why
+   * the service does not wait for the end.
    */
   onFindings?: (findings: FreeFindings) => void;
 }

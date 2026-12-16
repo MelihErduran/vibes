@@ -103,10 +103,28 @@ describe('the quota count', () => {
     });
     h.free.plan(SOKAK.uri, freeLink(IDS.reupload, 10_000), { afterMs: 12_000, complete: true });
     await play(h);
-    await h.clock.advance(10_000);
+    await h.clock.advance(12_000);
     expect(h.shown()).toBe(IDS.reupload);
     expect(h.youtube.requests).toEqual({ searches: 0, units: 1 });
     expect(h.service.current().queued).toBe(0);
+  });
+
+  it('waits for the whole lookup when searches are used up, not only for the quick answers', async () => {
+    const h = harness({
+      prepare: (store) => {
+        store.addQuota(TODAY, { searches: 95 });
+      },
+    });
+    h.free.plan(SOKAK.uri, { afterMs: 200, quickAnswered: true }, freeLink(IDS.reupload, 10_000), {
+      afterMs: 12_000,
+      complete: true,
+    });
+    h.service.setTrack(SOKAK);
+    await h.clock.advance(START_WAIT_MS + 12_000 - 1);
+    expect(h.match()).toMatchObject({ status: 'resolving', stage: 'free-sources' });
+    await h.clock.advance(1);
+    expect(h.shown()).toBe(IDS.reupload);
+    expect(h.youtube.requests).toEqual({ searches: 0, units: 1 });
   });
 
   it('believes YouTube when it says the quota is used up, whatever the count says', async () => {
@@ -200,6 +218,20 @@ describe('the API key', () => {
     await h.clock.advance(25_000);
     expect(h.match()).toMatchObject({ status: 'no-match', reason: 'no-api-key' });
     expect(h.youtube.requests).toEqual({ searches: 0, units: 0 });
+  });
+
+  it('without one, waits for the whole lookup, not only for the quick answers', async () => {
+    const h = harness({ key: null });
+    h.free.plan(
+      SOKAK.uri,
+      { afterMs: 200, quickAnswered: true },
+      { ...freeLink(IDS.reupload, 25_000), complete: true },
+    );
+    h.service.setTrack(SOKAK);
+    await h.clock.advance(START_WAIT_MS + 25_000 - 1);
+    expect(h.match()).toMatchObject({ status: 'resolving', stage: 'free-sources' });
+    await h.clock.advance(1);
+    expect(h.shown()).toBe(IDS.reupload);
   });
 
   it('gives up waiting for free sources that never finish', async () => {
@@ -457,6 +489,26 @@ describe('the queue for tomorrow', () => {
     h.youtube.searchAnswers.push({ kind: 'unexpected', detail: 'x' });
     await h.clock.advance(QUEUE_START_DELAY_MS + 5 * MINUTE);
     expect(h.store.listPending(10)).toMatchObject([{ attempts: 1 }]);
+  });
+
+  it('gives a queued track’s free sources all their time, quick answers or not', async () => {
+    const h = harness({
+      prepare: (store) => {
+        store.enqueue(OTHER, T0 - DAY);
+      },
+    });
+    h.free.plan(
+      OTHER.uri,
+      { afterMs: 200, quickAnswered: true },
+      { afterMs: 40_000, complete: true },
+    );
+    h.youtube.searchAnswers.push([IDS.otherSong]);
+    await h.clock.advance(QUEUE_START_DELAY_MS + 40_000 - 1);
+    expect(h.free.lookups.map((lookup) => lookup.uri)).toEqual([OTHER.uri]);
+    expect(h.youtube.requests.searches).toBe(0);
+    await h.clock.advance(1);
+    expect(h.youtube.requests.searches).toBe(1);
+    expect(h.store.getTrack(OTHER.uri)?.chosenVideoId).toBe(IDS.otherSong);
   });
 
   it('gives way to the track that is playing', async () => {

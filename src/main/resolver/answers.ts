@@ -164,10 +164,12 @@ export function mergeFindings(previous: FreeFindings, value: unknown): FreeFindi
   for (const c of [...previous.channels, ...arrayOf(value.channels).map(cleanChannel)]) {
     if (c !== null) channels.set(`${c.channelId} ${c.source}`, c);
   }
+  const complete = previous.complete || value.complete === true;
   return {
     candidates: [...candidates.values()],
     channels: [...channels.values()],
-    complete: previous.complete || value.complete === true,
+    complete,
+    quickAnswered: previous.quickAnswered || value.quickAnswered === true || complete,
     failures: Array.isArray(value.failures)
       ? (value.failures as unknown[]).map(cleanSourceFailure).filter(notNull)
       : previous.failures,

@@ -59,31 +59,43 @@ export function createTimerSet(timers: ResolverTimers): TimerSet {
 }
 
 /**
- * Waits `ms`, or until `signal` aborts, whichever comes first, or until `wake` says the wait
- * is no longer needed (it is called once now and again each time `subscribe` calls back).
- * Never rejects: the caller checks the signal afterwards.
+ * Why a wait ended: it was no longer needed (`ready`), its time was up, or the work was called
+ * off.
+ */
+export type WaitEnd = 'ready' | 'time' | 'aborted';
+
+/**
+ * Waits `ms`, or until `signal` aborts, whichever comes first, or until `until.ready()` says
+ * the wait is no longer needed (it is asked once now and again each time `subscribe` calls
+ * back). Never rejects: it says why it ended, and the caller checks the signal afterwards.
  */
 export function waitFor(
   timers: TimerSet,
   ms: number,
   signal: AbortSignal,
   until?: { ready: () => boolean; subscribe: (wake: () => void) => () => void },
-): Promise<void> {
-  if (signal.aborted || (until?.ready() ?? false)) return Promise.resolve();
+): Promise<WaitEnd> {
+  if (signal.aborted) return Promise.resolve('aborted');
+  if (until?.ready() ?? false) return Promise.resolve('ready');
   return new Promise((resolve) => {
     let unsubscribe: () => void = () => undefined;
     let cancelTimer: () => void = () => undefined;
-    const done = (): void => {
+    const done = (end: WaitEnd): void => {
       cancelTimer();
       unsubscribe();
-      signal.removeEventListener('abort', done);
-      resolve();
+      signal.removeEventListener('abort', onAbort);
+      resolve(end);
     };
-    cancelTimer = timers.after(ms, done);
-    signal.addEventListener('abort', done, { once: true });
+    const onAbort = (): void => {
+      done('aborted');
+    };
+    cancelTimer = timers.after(ms, () => {
+      done('time');
+    });
+    signal.addEventListener('abort', onAbort, { once: true });
     if (until !== undefined) {
       unsubscribe = until.subscribe(() => {
-        if (until.ready()) done();
+        if (until.ready()) done('ready');
       });
     }
   });

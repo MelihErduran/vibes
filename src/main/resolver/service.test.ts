@@ -7,6 +7,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { channelIdOf } from './core/testing';
 import { FREE_HEAD_START_MS, START_WAIT_MS } from './decisions';
+import { createFreeSources } from './sources/free';
+import { fakeHttp, mbid, reply } from './sources/testing';
 import {
   closeHarnesses,
   DAY,
@@ -14,6 +16,7 @@ import {
   GOLGE_CHANNEL,
   harness,
   HOUR,
+  type Harness,
   IDS,
   known,
   OTHER,
@@ -29,6 +32,49 @@ import {
 afterEach(closeHarnesses);
 
 const KUZEY_CHANNEL = { channelId: channelIdOf('Kuzey Plak'), source: 'musicbrainz' } as const;
+
+/** What the service traced when the head start ended. */
+function headStart(h: Harness) {
+  return h.events.find((event) => event.step === 'head-start')?.detail;
+}
+
+/**
+ * The real free sources (sources/free.ts) over requests answered on the manual clock: TheAudioDB
+ * after `audioDbMs`, with a link to `videoId`; MusicBrainz after 20 s, knowing nothing.
+ */
+function realFreeSources(audioDbMs: number, videoId: string) {
+  return (clock: Harness['clock'], store: Harness['store']) =>
+    createFreeSources({
+      http: fakeHttp(
+        (url) =>
+          new Promise((resolve) => {
+            const audioDb = url.hostname === 'www.theaudiodb.com';
+            const answer = audioDb
+              ? reply({
+                  track: [
+                    {
+                      idTrack: '30000001',
+                      idArtist: '110001',
+                      strTrack: 'Sokak Lambası',
+                      strArtist: 'Gölge',
+                      strArtistAlternate: null,
+                      strMusicVid: `https://www.youtube.com/watch?v=${videoId}`,
+                    },
+                  ],
+                })
+              : reply({ recordings: [] });
+            clock.timers.set(
+              () => {
+                resolve(answer);
+              },
+              audioDb ? audioDbMs : 20_000,
+            );
+          }),
+      ),
+      artists: store,
+      now: () => clock.now,
+    });
+}
 
 describe('a track with something stored', () => {
   it('shows the stored pick at once, from the store alone', () => {
@@ -193,7 +239,7 @@ describe('a new track', () => {
     const h = harness();
     h.free.plan(SOKAK.uri, { afterMs: 30_000, complete: true });
     h.service.setTrack(SOKAK);
-    await h.clock.advance(START_WAIT_MS + 1_000);
+    await h.clock.advance(START_WAIT_MS + FREE_HEAD_START_MS / 2);
     const lookup = h.free.lookups[0];
     expect(lookup?.signal?.aborted).toBe(false);
 
@@ -258,6 +304,130 @@ describe('the free sources first', () => {
     expect(h.match()).toMatchObject({ status: 'matched', index: 0, count: 2 });
     expect(h.youtube.requests).toEqual({ searches: 1, units: 2 });
     expect(h.store.getTrack(SOKAK.uri)?.chosenVideoId).toBe(IDS.official);
+  });
+});
+
+describe('the head start', () => {
+  it('ends when TheAudioDB has answered with nothing, and the search goes out at once', async () => {
+    const h = harness();
+    h.free.plan(
+      SOKAK.uri,
+      { afterMs: 200, quickAnswered: true },
+      { afterMs: 20_000, channels: [GOLGE_CHANNEL], complete: true },
+    );
+    h.youtube.searchAnswers.push([IDS.official]);
+    h.service.setTrack(SOKAK);
+
+    await h.clock.advance(START_WAIT_MS + 199);
+    expect(h.youtube.requests.searches).toBe(0);
+    await h.clock.advance(1);
+    expect(h.youtube.requests.searches).toBe(1);
+    expect(h.shown()).toBe(IDS.official);
+    expect(headStart(h)).toMatchObject({ waitedMs: 200, ended: 'quick', complete: false });
+  });
+
+  it('takes a link TheAudioDB gives in time without a search', async () => {
+    const h = harness();
+    h.free.plan(
+      SOKAK.uri,
+      { ...freeLink(IDS.official, 200), quickAnswered: true },
+      { afterMs: 20_000, complete: true },
+    );
+    h.service.setTrack(SOKAK);
+    await h.clock.advance(START_WAIT_MS + 200);
+
+    expect(h.youtube.requests).toEqual({ searches: 0, units: 1 });
+    expect(h.shown()).toBe(IDS.official);
+    expect(h.events.map((e) => e.step)).toContain('free-taken');
+    expect(headStart(h)).toMatchObject({ waitedMs: 200, ended: 'quick', candidates: 1 });
+  });
+
+  it('ends when TheAudioDB could not answer, as when it has nothing', async () => {
+    const h = harness();
+    h.free.plan(
+      SOKAK.uri,
+      {
+        afterMs: 300,
+        failures: [{ source: 'theaudiodb', failure: { kind: 'offline' } }],
+        quickAnswered: true,
+      },
+      { afterMs: 20_000, complete: true },
+    );
+    h.youtube.searchAnswers.push([IDS.official]);
+    h.service.setTrack(SOKAK);
+    await h.clock.advance(START_WAIT_MS + 300);
+
+    expect(h.youtube.requests.searches).toBe(1);
+    expect(h.shown()).toBe(IDS.official);
+    expect(headStart(h)).toMatchObject({ waitedMs: 300, ended: 'quick' });
+  });
+
+  it('does not wait past its cap for a TheAudioDB that is slow, and scores its link when it comes', async () => {
+    const h = harness();
+    h.free.plan(
+      SOKAK.uri,
+      { ...freeLink(IDS.official, 5_000), quickAnswered: true },
+      { afterMs: 20_000, complete: true },
+    );
+    h.youtube.searchAnswers.push([IDS.label]);
+    h.service.setTrack(SOKAK);
+
+    await h.clock.advance(START_WAIT_MS + FREE_HEAD_START_MS - 1);
+    expect(h.youtube.requests.searches).toBe(0);
+    await h.clock.advance(1);
+    expect(h.youtube.requests.searches).toBe(1);
+    expect(h.shown()).toBe(IDS.label);
+    expect(headStart(h)).toMatchObject({ waitedMs: FREE_HEAD_START_MS, ended: 'cap' });
+
+    await h.clock.advance(5_000);
+    expect(h.shown()).toBe(IDS.official);
+    expect(h.youtube.requests).toEqual({ searches: 1, units: 2 });
+  });
+
+  it('ends at once when the whole lookup is over first', async () => {
+    const h = harness();
+    h.free.plan(SOKAK.uri, { afterMs: 400, complete: true });
+    h.youtube.searchAnswers.push([IDS.official]);
+    h.service.setTrack(SOKAK);
+    await h.clock.advance(START_WAIT_MS + 400);
+    expect(h.youtube.requests.searches).toBe(1);
+    expect(headStart(h)).toMatchObject({ waitedMs: 400, ended: 'complete', complete: true });
+  });
+
+  it('with the real free sources, takes TheAudioDB’s link when a cached artist’s channel vouches for it', async () => {
+    const h = harness({
+      freeSources: realFreeSources(150, IDS.label),
+      prepare: (store) => {
+        store.putArtist({
+          key: 'golge',
+          channels: [KUZEY_CHANNEL],
+          musicbrainzId: mbid(1),
+          wikidataId: null,
+          theAudioDbId: '110001',
+          fetchedAt: T0 - DAY,
+        });
+      },
+    });
+    h.youtube.searchAnswers.push([IDS.official]);
+    h.service.setTrack(SOKAK);
+    await h.clock.advance(START_WAIT_MS + 150);
+
+    // MusicBrainz is still being asked; the cached channel was in from the start.
+    expect(headStart(h)).toMatchObject({ waitedMs: 150, ended: 'quick', channels: 1 });
+    expect(h.youtube.requests).toEqual({ searches: 0, units: 1 });
+    expect(h.shown()).toBe(IDS.label);
+  });
+
+  it('with the real free sources and an artist not cached, searches as soon as TheAudioDB has answered', async () => {
+    const h = harness({ freeSources: realFreeSources(150, IDS.label) });
+    h.youtube.searchAnswers.push([IDS.official]);
+    h.service.setTrack(SOKAK);
+    await h.clock.advance(START_WAIT_MS + 150);
+
+    // The label's upload is acceptable but not clearly right without the artist's channel.
+    expect(headStart(h)).toMatchObject({ waitedMs: 150, ended: 'quick', channels: 0 });
+    expect(h.youtube.requests).toEqual({ searches: 1, units: 2 });
+    expect(h.match()).toMatchObject({ status: 'matched', cached: false });
   });
 });
 
@@ -400,7 +570,7 @@ describe('stop()', () => {
     h.free.plan(SOKAK.uri, { afterMs: 30_000, complete: true });
     h.youtube.searchAnswers.push([IDS.official]);
     h.service.setTrack(SOKAK);
-    await h.clock.advance(START_WAIT_MS + 1_000);
+    await h.clock.advance(START_WAIT_MS + FREE_HEAD_START_MS / 2);
     const before = h.service.current();
     const pushed = h.snapshots.length;
 

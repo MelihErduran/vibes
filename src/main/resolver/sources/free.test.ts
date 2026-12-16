@@ -312,8 +312,14 @@ describe('progressive findings', () => {
       search: () => reply({ recordings: [] }),
     });
     const { final, seen } = await lookUp(sources(empty));
-    expect(seen).toEqual([final]);
-    expect(final).toEqual({ candidates: [], channels: [], complete: true, failures: [] });
+    expect(seen).toEqual([{ ...final, complete: false }, final]);
+    expect(final).toEqual({
+      candidates: [],
+      channels: [],
+      complete: true,
+      quickAnswered: true,
+      failures: [],
+    });
   });
 
   it('survives a listener that throws', async () => {
@@ -328,6 +334,138 @@ describe('progressive findings', () => {
   });
 });
 
+describe('the quick answers', () => {
+  /** MusicBrainz's search, held back until the test lets it answer. */
+  function slowMusicBrainz(): { search: World['search']; answer: () => void } {
+    let answer = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    return {
+      search: async (query, request) => {
+        await held;
+        return DEFAULT_WORLD.search(query, request);
+      },
+      answer: () => {
+        answer();
+      },
+    };
+  }
+
+  /** Starts a lookup and lets every answer that is not held back arrive. */
+  async function started(free: ReturnType<typeof sources>, song = SONG) {
+    const seen: FreeFindings[] = [];
+    const final = free.lookup(song, { onFindings: (findings) => seen.push(findings) });
+    for (let i = 0; i < 3; i += 1) {
+      await new Promise<void>((resolve) => {
+        setImmediate(resolve);
+      });
+    }
+    return { seen, final };
+  }
+
+  it('are in once TheAudioDB has answered, while MusicBrainz is still being asked', async () => {
+    const musicBrainz = slowMusicBrainz();
+    const { seen, final } = await started(sources(world({ search: musicBrainz.search })));
+    expect(seen).toEqual([
+      {
+        candidates: [{ videoId: 'testvid0001', source: 'theaudiodb' }],
+        channels: [],
+        complete: false,
+        quickAnswered: false,
+        failures: [],
+      },
+      {
+        candidates: [{ videoId: 'testvid0001', source: 'theaudiodb' }],
+        channels: [],
+        complete: false,
+        quickAnswered: true,
+        failures: [],
+      },
+    ]);
+
+    musicBrainz.answer();
+    expect(await final).toMatchObject({ complete: true, quickAnswered: true });
+    expect(seen.filter((findings) => findings.quickAnswered)).toHaveLength(seen.length - 1);
+  });
+
+  it('wait for TheAudioDB’s second try, without decorations', async () => {
+    let answer = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const http = world({
+      theAudioDb: async (title) => {
+        if (title !== 'Sokak Lambası') return reply({ track: null });
+        await held;
+        return audioDbTrack('Gölge', null);
+      },
+    });
+    const { seen, final } = await started(
+      sources(http),
+      track('Sokak Lambası (feat. Ayaz)', 'Gölge', 214),
+    );
+    expect(seen.some((findings) => findings.quickAnswered)).toBe(false);
+
+    answer();
+    await final;
+    expect(seen.some((findings) => findings.quickAnswered && !findings.complete)).toBe(true);
+  });
+
+  it.each<[string, Partial<World>]>([
+    ['could not answer', { theAudioDb: () => noReply({ kind: 'offline' }) }],
+    [
+      'broke',
+      {
+        theAudioDb: () => {
+          throw new Error('a bug');
+        },
+      },
+    ],
+  ])('are in when TheAudioDB %s, with its failure listed', async (_name, changes) => {
+    const musicBrainz = slowMusicBrainz();
+    const { seen, final } = await started(
+      sources(world({ ...changes, search: musicBrainz.search })),
+    );
+    expect(seen.at(-1)).toMatchObject({
+      candidates: [],
+      complete: false,
+      quickAnswered: true,
+      failures: [{ source: 'theaudiodb' }],
+    });
+    musicBrainz.answer();
+    await final;
+  });
+
+  it('are in at once for a version TheAudioDB is not asked about', async () => {
+    const musicBrainz = slowMusicBrainz();
+    const { seen, final } = await started(
+      sources(world({ search: musicBrainz.search })),
+      track('Sokak Lambası - Live at Harbiye', 'Gölge', 230),
+    );
+    expect(seen).toEqual([
+      { candidates: [], channels: [], complete: false, quickAnswered: true, failures: [] },
+    ]);
+    musicBrainz.answer();
+    await final;
+  });
+
+  it('include a cached artist’s channels, which are in before anything is asked', async () => {
+    const musicBrainz = slowMusicBrainz();
+    const { seen, final } = await started(
+      sources(world({ search: musicBrainz.search }), cache(record())),
+    );
+    expect(seen.map((findings) => findings.quickAnswered)).toEqual([false, false, true]);
+    expect(seen.at(-1)).toMatchObject({
+      candidates: [{ videoId: 'testvid0001', source: 'theaudiodb' }],
+      channels: [{ channelId: OFFICIAL, source: 'musicbrainz' }],
+      complete: false,
+    });
+    musicBrainz.answer();
+    await final;
+  });
+});
+
 describe('the artist cache', () => {
   it('makes a known artist’s channels the first thing known, and skips their lookups', async () => {
     const http = world();
@@ -337,6 +475,7 @@ describe('the artist cache', () => {
       candidates: [],
       channels: [{ channelId: OFFICIAL, source: 'musicbrainz' }],
       complete: false,
+      quickAnswered: false,
       failures: [],
     });
     expect(hosts(http).some((path) => path.includes('/ws/2/artist/'))).toBe(false);
@@ -537,6 +676,7 @@ describe('aborting', () => {
       candidates: [{ videoId: 'testvid0001', source: 'theaudiodb' }],
       channels: [],
       complete: true,
+      quickAnswered: true,
       failures: [{ source: 'musicbrainz', failure: { kind: 'aborted' } }],
     });
     expect(hosts(http).filter((path) => path.startsWith('musicbrainz.org'))).toHaveLength(1);
@@ -557,7 +697,13 @@ describe('tracks with nothing to ask about', () => {
       sources(http),
       track('Sokak Lambası', '', 214, { albumArtist: '' }),
     );
-    expect(final).toEqual({ candidates: [], channels: [], complete: true, failures: [] });
+    expect(final).toEqual({
+      candidates: [],
+      channels: [],
+      complete: true,
+      quickAnswered: true,
+      failures: [],
+    });
     expect(http.requests).toHaveLength(0);
   });
 });

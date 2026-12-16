@@ -190,7 +190,7 @@ describe('changing the offset', () => {
     h.free.plan(SOKAK.uri, { afterMs: 30_000, complete: true });
     h.youtube.searchAnswers.push([IDS.official]);
     h.service.setTrack(SOKAK);
-    await h.clock.advance(START_WAIT_MS + 1_000);
+    await h.clock.advance(START_WAIT_MS + FREE_HEAD_START_MS / 2);
     await h.service.pinVideo(SOKAK.uri, IDS.pasted);
     h.service.nudgeOffset(SOKAK.uri, IDS.pasted, 2);
 

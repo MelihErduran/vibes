@@ -38,7 +38,7 @@ import {
   type FreeFindings,
   type FreeSources,
 } from './sources/types';
-import { Aborted, throwIfAborted, waitFor, type TimerSet } from './timing';
+import { Aborted, throwIfAborted, waitFor, type TimerSet, type WaitEnd } from './timing';
 import type { Candidate, OfficialChannel, ScoredCandidate, TrackQuery, VideoFacts } from './types';
 import type { GateFailure, TraceFn, YouTubeGate } from './youtube-gate';
 
@@ -85,7 +85,7 @@ export function createTrackWork(track: TrackQuery, signal: AbortSignal): TrackWo
   return {
     track,
     signal,
-    findings: { ...NO_FREE_FINDINGS, complete: false },
+    findings: { ...NO_FREE_FINDINGS, complete: false, quickAnswered: false },
     lookup: 'idle',
     onFindings: () => undefined,
     hits: [],
@@ -110,8 +110,17 @@ export type Verdict =
   | { kind: 'none'; reason: NoMatchReason; detail: string | null; retryAfterMs: number | null };
 
 export interface ResolveOptions {
-  /** How long the free sources are given before YouTube is asked. */
+  /** How long the free sources are given, at most, before YouTube is asked. */
   headStartMs: number;
+  /**
+   * What ends the head start before `headStartMs` is up, besides the end of the lookup.
+   *
+   * - `quick`: the quick answers are in (`FreeFindings.quickAnswered`). What is still being
+   *   asked then cannot bring a link within `headStartMs` (decisions.ts, FREE_HEAD_START_MS), so
+   *   waiting for it would only hold the search back; it is scored when it comes (`rescore`).
+   * - `complete`: nothing else. For when every link may save a search and nobody is watching.
+   */
+  headStartUntil: 'quick' | 'complete';
   /** A free link that is clearly right may be taken without searching. */
   allowShortcut: boolean;
   /** The first of `searchQueries` to send (the ones before it were sent on an earlier play). */
@@ -128,10 +137,11 @@ export async function resolveTrack(
   startLookup(work, env);
   env.stage('free-sources');
   const startedAt = env.now();
-  await waitForFindings(work, env, options.headStartMs);
+  const end = await waitForFindings(work, env, options.headStartMs, options.headStartUntil);
   throwIfAborted(work.signal);
   env.trace('head-start', uri, {
     waitedMs: env.now() - startedAt,
+    ended: headStartEnd(end, work.findings),
     candidates: work.findings.candidates.length,
     channels: work.findings.channels.length,
     complete: work.findings.complete,
@@ -255,19 +265,24 @@ function startLookup(work: TrackWork, env: PipelineEnv): void {
   if (work.lookup === 'running') return;
   if (work.lookup === 'done' && work.findings.failures.length === 0) return;
   work.lookup = 'running';
-  work.findings = { ...work.findings, complete: false, failures: [] };
+  work.findings = { ...work.findings, complete: false, quickAnswered: false, failures: [] };
 
   const update = (value: unknown): void => {
     if (work.signal.aborted) return;
     const before = findingsSignature(work.findings);
-    const wasComplete = work.findings.complete;
+    const { complete: wasComplete, quickAnswered: wasQuick } = work.findings;
     work.findings = mergeFindings(work.findings, value);
-    if (findingsSignature(work.findings) === before && work.findings.complete === wasComplete) {
+    if (
+      findingsSignature(work.findings) === before &&
+      work.findings.complete === wasComplete &&
+      work.findings.quickAnswered === wasQuick
+    ) {
       return;
     }
     env.trace('free-findings', work.track.uri, {
       candidates: work.findings.candidates.length,
       channels: work.findings.channels.length,
+      quickAnswered: work.findings.quickAnswered,
       complete: work.findings.complete,
       failures: work.findings.failures.length,
     });
@@ -295,14 +310,29 @@ function startLookup(work: TrackWork, env: PipelineEnv): void {
     .catch(() => undefined);
 }
 
-function waitForFindings(work: TrackWork, env: PipelineEnv, ms: number): Promise<void> {
+/** Waits at most `ms` for the free sources: for their quick answers, or for all of them. */
+function waitForFindings(
+  work: TrackWork,
+  env: PipelineEnv,
+  ms: number,
+  until: ResolveOptions['headStartUntil'],
+): Promise<WaitEnd> {
   return waitFor(env.timers, ms, work.signal, {
-    ready: () => work.findings.complete,
+    ready: () => work.findings.complete || (until === 'quick' && work.findings.quickAnswered),
     subscribe: (wake) => {
       work.wakers.add(wake);
       return () => work.wakers.delete(wake);
     },
   });
+}
+
+/**
+ * Why the head start ended, for the trace: `complete`, the lookup was over; `quick`, its quick
+ * answers were in and only slow ones were still being asked; `cap`, time was up first.
+ */
+function headStartEnd(end: WaitEnd, findings: FreeFindings): 'complete' | 'quick' | 'cap' {
+  if (end !== 'ready') return 'cap';
+  return findings.complete ? 'complete' : 'quick';
 }
 
 /**
@@ -319,7 +349,7 @@ async function freeSourcesOnly(
   if (early !== null) return early;
   if (!work.findings.complete) {
     env.stage('free-sources');
-    await waitForFindings(work, env, FREE_MAX_WAIT_MS);
+    await waitForFindings(work, env, FREE_MAX_WAIT_MS, 'complete');
     throwIfAborted(work.signal);
     if (env.gate.usable()) {
       const failure = await verify(work, env, freeIds(work));

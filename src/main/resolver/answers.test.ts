@@ -72,7 +72,7 @@ describe('cleanVideosAnswer', () => {
 describe('mergeFindings', () => {
   it('adds what is new and valid to what was known', () => {
     const first = mergeFindings(
-      { ...NO_FREE_FINDINGS, complete: false },
+      { ...NO_FREE_FINDINGS, complete: false, quickAnswered: false },
       {
         candidates: [
           { videoId: IDS.official, source: 'theaudiodb' },
@@ -91,6 +91,7 @@ describe('mergeFindings', () => {
       candidates: [{ videoId: IDS.official, source: 'theaudiodb' }],
       channels: [{ channelId: 'UCx', source: 'wikidata' }],
       complete: false,
+      quickAnswered: false,
       failures: [{ source: 'musicbrainz', failure: { kind: 'busy', retryAfterMs: 1_000 } }],
     });
 
@@ -99,6 +100,22 @@ describe('mergeFindings', () => {
     expect(second.candidates).toEqual(first.candidates);
     expect(second.complete).toBe(true);
     expect(mergeFindings(second, 'nonsense')).toBe(second);
+  });
+
+  it('keeps the quick answers in once they are, and counts a complete lookup as quick', () => {
+    const asking = { ...NO_FREE_FINDINGS, complete: false, quickAnswered: false };
+    expect(mergeFindings(asking, { complete: false }).quickAnswered).toBe(false);
+    expect(mergeFindings(asking, { quickAnswered: 'yes' }).quickAnswered).toBe(false);
+
+    const quick = mergeFindings(asking, { quickAnswered: true });
+    expect(quick).toMatchObject({ complete: false, quickAnswered: true });
+    expect(mergeFindings(quick, { quickAnswered: false }).quickAnswered).toBe(true);
+
+    // A report without the field, such as the pipeline's own `{ complete: true }` at the end.
+    expect(mergeFindings(asking, { complete: true })).toMatchObject({
+      complete: true,
+      quickAnswered: true,
+    });
   });
 
   it('signs findings by their links and channels, in any order', () => {

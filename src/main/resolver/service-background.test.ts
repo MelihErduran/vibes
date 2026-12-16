@@ -102,7 +102,7 @@ describe('a settled track that is skipped', () => {
     const h = harness();
     h.free.plan(SOKAK.uri, { afterMs: 20_000, channels: [KUZEY_CHANNEL], complete: true });
     h.service.setTrack(SOKAK);
-    await h.clock.advance(START_WAIT_MS + 1_000);
+    await h.clock.advance(START_WAIT_MS + FREE_HEAD_START_MS / 2);
     expect(h.match()).toMatchObject({ status: 'resolving', stage: 'free-sources' });
 
     h.service.setTrack(OTHER);

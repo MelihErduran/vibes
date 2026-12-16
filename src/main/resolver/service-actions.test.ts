@@ -4,7 +4,7 @@
  * that is no longer playing is ignored.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { START_WAIT_MS } from './decisions';
+import { FREE_HEAD_START_MS, START_WAIT_MS } from './decisions';
 import {
   closeHarnesses,
   freeLink,
@@ -157,7 +157,7 @@ describe('"wrong video"', () => {
     h.free.plan(SOKAK.uri, { afterMs: 30_000, complete: true });
     h.youtube.searchAnswers.push([IDS.official]);
     h.service.setTrack(SOKAK);
-    await h.clock.advance(START_WAIT_MS + 1_000);
+    await h.clock.advance(START_WAIT_MS + FREE_HEAD_START_MS / 2);
     await h.service.pinVideo(SOKAK.uri, IDS.pasted);
     expect(h.shown()).toBe(IDS.pasted);
 

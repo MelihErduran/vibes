@@ -118,6 +118,7 @@ const DAY_CHANGE_GRACE_MS = 1_000;
 /** A track that is playing is resolved like this; a look further starts at a later query. */
 const FOREGROUND: ResolveOptions = {
   headStartMs: FREE_HEAD_START_MS,
+  headStartUntil: 'quick',
   allowShortcut: true,
   firstQuery: 0,
 };
@@ -710,9 +711,7 @@ export function createResolverService(options: ResolverServiceOptions): Resolver
     }
     trace('look-further', cur.track.uri, { query: firstQuery + 1 });
     showStage(cur, 'search');
-    runJob(cur, () =>
-      resolveJob(cur, work, { headStartMs: FREE_HEAD_START_MS, allowShortcut: false, firstQuery }),
-    );
+    runJob(cur, () => resolveJob(cur, work, { ...FOREGROUND, allowShortcut: false, firstQuery }));
   }
 
   /** After a pin or an unpin: the store's pick, or the regular steps if it has none. */

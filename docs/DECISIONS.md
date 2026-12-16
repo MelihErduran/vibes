@@ -473,7 +473,7 @@ Built on 2026-12-13, in `src/main/resolver/core/`. Pure: no I/O, no clock.
 `src/main/resolver/service.ts` and the modules next to it. It is told which track is playing (`setTrack`, from the song clock's `track` event) and keeps the `MatchSnapshot` the UI is sent. Everything it is given comes in through `ResolverServiceOptions` (`controller.ts`): the store, the key store, the two sources, the clock and the timers, so it is tested with fakes and a manual clock.
 
 - A new track goes through, in order: its pin; its stored candidates (synchronously, with no network: the brief wants a cached video on screen within about 1.5 s); a stored "no video" verdict that is still believed; otherwise a resolution.
-- A resolution waits 1.5 s first, so skipping through tracks costs nothing, not even a MusicBrainz request. Then the free sources get a 3 s head start (TheAudioDB and a cached artist answer in 1 to 2 s; a new artist on MusicBrainz takes 17 to 35 s and is not waited for, D-032).
+- A resolution waits 1.5 s first, so skipping through tracks costs nothing, not even a MusicBrainz request. Then the free sources get a 3 s head start (shorter since D-041; TheAudioDB and a cached artist answer in 1 to 2 s; a new artist on MusicBrainz takes 17 to 35 s and is not waited for, D-032).
 - A free link is taken without a search only when it is clearly right: checked with `videos.list`, acceptable, a music video, on the artist's own channel, and with no reason against it. Otherwise the first query is sent, and the second only if the first left nothing that can be shown.
 - When the free sources say more after the verdict (the artist's channel usually does), the track is scored again and the pick may change. It does not change under a user who has acted on the track in this play (a pin, a "wrong video").
 - A track change aborts what is in flight, except the free lookup of a track that already has a verdict: it finishes in the background and is scored into what is stored, silently. Without that, a skip before MusicBrainz answers would lose the artist's channel for good, because the next play is served from the cache. At most three such lookups run; the oldest is dropped first.
@@ -563,3 +563,15 @@ The brief asks for Vitest fixtures from about ten of Melih's tracks and a right 
 - The creator's end-screen cards were on screen during the last 10 s or so of the test video. They are part of the video, no state announces them, and nothing may be done about them.
 
 Not established: a slow connection (D-012 saw seek lags up to 246 ms), pauses over 15 s, sleep, the packaged build, and which frame is really on screen: every lag comes from `getCurrentTime()`.
+
+## D-041 · 2026-12-15 · The free sources' head start ends when the quick one has answered
+
+Melih noticed in his first run with real songs that the song starts at once and the video arrives later. Part of that wait bought nothing.
+
+- **What it was.** A search waited up to 3 s for the free sources, because a link from them saves one of the day's 100 searches (D-036). Only the end of the whole lookup ended the wait early, and MusicBrainz, at one request every 1.1 s, is almost never done by then: nine of the ten fixture recordings waited the full 3 s, and none of the ten got a link (D-038).
+- **Measured.** TheAudioDB through the app's own code, for the ten fixture tracks, 35 lookups: its part takes 0.16 s at the median and 0.40 s at most (a second title tried). Connections that had gone cold made no difference.
+- **What it is now.** The head start ends as soon as the quick answers are in (`FreeFindings.quickAnswered`: TheAudioDB's, and an artist's channels from the cache), and after 1 s at the latest. A link from MusicBrainz takes two requests 1.1 s apart, so it could never arrive within that second and is not waited for; it is scored when it comes, as before. On the fixtures the search goes out about 2.8 s sooner.
+- **What it costs.** A link on a channel that only MusicBrainz knows to be the artist's no longer saves the search. The pick is still corrected when the channel arrives.
+- **What did not change.** The 1.5 s before anything is asked, which keeps skipping free. With no searches left or no key, and in the background queue, the free sources still get up to a minute.
+
+The trace's `head-start` line says why the wait ended (`quick`, `complete` or `cap`). Not yet seen in the app with a real song. Revisit if `cap` turns up often.

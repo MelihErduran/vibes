@@ -15,6 +15,10 @@
  *   item), and Wikidata's P2397 for that item, alongside. Then the links of the recording that is
  *   this track and of its video recording, which hold YouTube videos.
  *
+ * TheAudioDB is the quick one: one or two requests, about 0.16 s each when measured on the
+ * fixture tracks. Once it has answered, the findings say `quickAnswered`, so the resolver can
+ * search without waiting for MusicBrainz, whose answers come seconds later.
+ *
  * What is learned about the artist is kept in the artist cache under the comparison form of the
  * primary artist's name, so the next track by them skips the artist's links and Wikidata and has
  * its channels at once: 30 days when a channel was found, 7 when none was (a channel may be added
@@ -138,12 +142,18 @@ async function lookUp(
 
   const learned: Learned = { theAudioDbId: null, artist: null };
   const context: LookupContext = { parsed, primary, sources, findings, learned, signal };
-  const [audioDbAsked, musicBrainzAsked] = await Promise.allSettled([
-    askTheAudioDb(context, track.name),
-    askMusicBrainz(context, cached),
-  ]);
-  // A bug in one of them, not an answer: what it had not asked yet is unknown.
-  if (audioDbAsked.status === 'rejected') findings.fail('theaudiodb', INTERNAL_ERROR);
+  const audioDb = askTheAudioDb(context, track.name)
+    .catch(() => {
+      // A bug, not an answer: what it had not asked yet is unknown.
+      findings.fail('theaudiodb', INTERNAL_ERROR);
+    })
+    .then(() => {
+      // TheAudioDB's was the quick answer, and the cached channels went in before it was asked:
+      // what is left is MusicBrainz and Wikidata, which take seconds.
+      findings.answerQuick();
+    });
+  const [, musicBrainzAsked] = await Promise.allSettled([audioDb, askMusicBrainz(context, cached)]);
+  // A bug in it, not an answer: what it had not asked yet is unknown.
   if (musicBrainzAsked.status === 'rejected') {
     findings.fail('musicbrainz', INTERNAL_ERROR);
     learned.artist = null;
@@ -311,6 +321,8 @@ interface Findings {
   addChannels(channels: readonly OfficialChannel[]): void;
   /** Records a source's first failure; later ones from the same source add nothing. */
   fail(source: FreeSourceName, failure: SourceFailure): void;
+  /** The quick answers are in (`FreeFindings.quickAnswered`). */
+  answerQuick(): void;
   /** The final findings, handed out once with `complete: true`. */
   finish(): FreeFindings;
 }
@@ -319,12 +331,14 @@ function createFindings(onFindings: FreeLookupOptions['onFindings']): Findings {
   const candidates: FreeCandidate[] = [];
   const channels: OfficialChannel[] = [];
   const failures: { source: FreeSourceName; failure: SourceFailure }[] = [];
+  let quickAnswered = false;
   let finished = false;
 
   const snapshot = (complete: boolean): FreeFindings => ({
     candidates: [...candidates],
     channels: [...channels],
     complete,
+    quickAnswered: quickAnswered || complete,
     failures: [...failures],
   });
   const tell = (findings: FreeFindings): void => {
@@ -366,6 +380,11 @@ function createFindings(onFindings: FreeLookupOptions['onFindings']): Findings {
     fail(source, failure) {
       if (failures.some((entry) => entry.source === source)) return;
       failures.push({ source, failure });
+      changed();
+    },
+    answerQuick() {
+      if (quickAnswered) return;
+      quickAnswered = true;
       changed();
     },
     finish() {

@@ -29,12 +29,29 @@ const DAY_MS = 24 * HOUR_MS;
 export const START_WAIT_MS = 1_500;
 
 /**
- * How long the free sources are given before YouTube is searched. Their quick answers
- * (TheAudioDB's link, an artist already in the cache) arrive within a second or two (D-032);
- * three seconds covers those with a margin. MusicBrainz for an artist not seen before takes 17
- * to 35 s, which the search does not wait for: that answer is scored when it arrives.
+ * The longest the free sources are given before YouTube is searched, so that a link that is
+ * about to arrive can still save the search. The head start ends sooner, and usually does, once
+ * their quick answers are in (`FreeFindings.quickAnswered`): TheAudioDB's, and an artist's
+ * channels from the cache, which are there from the start.
+ *
+ * - TheAudioDB, measured on 2026-12-15 through the app's own code for the ten fixture tracks (35
+ *   lookups in four rounds): its part of a lookup took 0.16 s as a median, 0.15 s at the least
+ *   and 0.4 s at the most (two requests, when the title as Spotify spells it found nothing).
+ *   A second is two and a half times the slowest. A 503 or 429 is asked again about 2 s later
+ *   (sources/http.ts): a link that late is not worth holding every search for.
+ * - MusicBrainz is not waited for. A link from it takes two requests paced 1.1 s apart (the
+ *   search, then a recording's links), so it cannot come within this second. In D-032 about half
+ *   of its attempts were answered 503; in the ten fixture recordings it linked no video at all,
+ *   and named an artist's channels within 3 s once. What it says later is scored when it
+ *   arrives: the pick may still change, but the search has been sent. That includes the
+ *   artist's channel, which a free link on a channel that only MusicBrainz names as the artist's
+ *   needs before it is taken without a search.
+ *
+ * Before 2026-12-15 this was 3 s, ended early only by the end of the whole lookup, which comes
+ * in time only when MusicBrainz does not know the artist: nine of the ten fixture tracks waited
+ * the full 3 s when they were recorded.
  */
-export const FREE_HEAD_START_MS = 3_000;
+export const FREE_HEAD_START_MS = 1_000;
 
 /**
  * How long the free sources are waited for when they are all there is (no searches left, no

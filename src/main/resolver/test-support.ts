@@ -256,6 +256,8 @@ export interface FreeStep {
   candidates?: FreeCandidate[];
   channels?: OfficialChannel[];
   failures?: FreeFindings['failures'];
+  /** The quick answers are in from this report on. Implied by `complete`. */
+  quickAnswered?: boolean;
   complete?: boolean;
 }
 
@@ -277,24 +279,32 @@ export class FakeFree implements FreeSources {
     this.lookups.push({ uri: track.uri, signal: options.signal });
     const steps = this.plans.get(track.uri) ?? [{ afterMs: 0, complete: true }];
     return new Promise((resolve) => {
-      let findings: FreeFindings = { candidates: [], channels: [], complete: false, failures: [] };
+      let findings: FreeFindings = {
+        candidates: [],
+        channels: [],
+        complete: false,
+        quickAnswered: false,
+        failures: [],
+      };
       const handles: unknown[] = [];
       let finished = false;
       const finish = (): void => {
         if (finished) return;
         finished = true;
         for (const handle of handles) this.clock.timers.clear(handle);
-        resolve({ ...findings, complete: true });
+        resolve({ ...findings, complete: true, quickAnswered: true });
       };
       options.signal?.addEventListener('abort', finish, { once: true });
       for (const step of steps) {
         handles.push(
           this.clock.timers.set(() => {
+            const complete = step.complete ?? false;
             findings = {
               candidates: [...findings.candidates, ...(step.candidates ?? [])],
               channels: [...findings.channels, ...(step.channels ?? [])],
               failures: [...findings.failures, ...(step.failures ?? [])],
-              complete: step.complete ?? false,
+              complete,
+              quickAnswered: findings.quickAnswered || step.quickAnswered === true || complete,
             };
             options.onFindings?.(findings);
             if (findings.complete) finish();
@@ -351,6 +361,8 @@ export interface HarnessOptions {
   wrapStore?: (store: Store) => Store;
   /** Runs before the service is created, on the real store. */
   prepare?: (store: OpenedStore, clock: ManualClock) => void;
+  /** The free sources the service asks instead of `free`, which then sees no lookups. */
+  freeSources?: (clock: ManualClock, store: OpenedStore) => FreeSources;
 }
 
 export interface Harness {
@@ -392,7 +404,7 @@ export function harness(options: HarnessOptions = {}): Harness {
     apiKeys: keys.store,
     fallbackApiKey: options.fallback ?? null,
     youtube,
-    free,
+    free: options.freeSources?.(clock, store) ?? free,
     regionCode: options.region === undefined ? 'TR' : options.region,
     now: () => clock.now,
     timers: clock.timers,

@@ -9,9 +9,11 @@
  * sources' head start and MusicBrainz's pacing all happen, in a few milliseconds, the same way on
  * every run; and a recording replays as of the day it was made (the Pacific day, the facts' age).
  *
- * Because everything answers at once, a replay does not take exactly the live run's path (the
- * free sources usually finish within the head start here, so there is no late rescore). That is
- * by design: the recording holds answers by meaning, not a script of requests.
+ * Because everything answers at once, a replay does not take exactly the live run's path (a link
+ * TheAudioDB gave after the head start live comes within it here, and may save the search; the
+ * pacing still holds MusicBrainz's answers 1.1 s apart, so they come after the head start and are
+ * scored again, as they usually are live). That is by design: the recording holds answers by
+ * meaning, not a script of requests.
  */
 import type { NoMatchReason } from '@shared/match';
 import type { FreeSourceName } from '../sources/types';

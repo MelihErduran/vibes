@@ -283,22 +283,25 @@ describe('recordFixtures', () => {
   });
 
   it('answers a grouping of ids the live run never asked for', async () => {
-    // Live, MusicBrainz's link came after the verdict and was looked up on its own. In a replay
-    // it comes at once, together with TheAudioDB's: one call for both, answered by id.
-    const { saved, world } = await record({ fixtures: [SOKAK_FIXTURE] });
+    // Live, TheAudioDB answered after the head start: the search went out, and its link was
+    // looked up together with what the search found. In a replay it answers at once, its link is
+    // looked up on its own and taken without a search: a call the live run never made, answered
+    // by id.
+    const slowAudioDb = (clock: VirtualClock): WorldOptions => ({
+      ...worldOptions(clock),
+      delays: { clock, ms: { 'musicbrainz.org': 4_000, 'www.theaudiodb.com': 2_000 } },
+    });
+    const { saved, world } = await record({ fixtures: [SOKAK_FIXTURE], world: slowAudioDb });
     const liveCalls = world
       .asked('www.googleapis.com')
       .filter((url) => new URL(url).pathname.endsWith('/videos'))
       .map((url) => (new URL(url).searchParams.get('id') ?? '').split(','));
-    expect(liveCalls).toContainEqual([V.official]);
-    expect(liveCalls).toContainEqual([V.mbLinked]);
-    expect(liveCalls.some((ids) => ids.includes(V.official) && ids.includes(V.mbLinked))).toBe(
-      false,
-    );
+    expect(liveCalls).toContainEqual(expect.arrayContaining([V.official, V.label]));
+    expect(liveCalls).not.toContainEqual([V.official]);
     const outcome = await replayRecording(theOnly(saved));
     expect(outcome.misses).toEqual([]);
-    // One videos.list call in the replay, and facts for both: they were asked together.
-    expect(outcome.requests.videos).toBe(1);
+    expect(outcome.verdict.status).toBe('video');
+    expect(outcome.requests.searches).toBe(0);
     const facts = outcome.ranking.filter((line) => line.title !== null).map((line) => line.videoId);
     expect(facts).toEqual(expect.arrayContaining([V.official, V.mbLinked]));
   });

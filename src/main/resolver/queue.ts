@@ -39,6 +39,7 @@ export const QUEUE_PAGE = 50;
 /** A queued track is resolved with every chance the free sources can give it. */
 export const QUEUE_RESOLVE_OPTIONS: ResolveOptions = {
   headStartMs: FREE_MAX_WAIT_MS,
+  headStartUntil: 'complete',
   allowShortcut: true,
   firstQuery: 0,
 };
