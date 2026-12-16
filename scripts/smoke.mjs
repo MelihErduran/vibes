@@ -105,6 +105,7 @@ function summarize(result, outFile) {
     store: result.store,
     offScreen: result.offScreen,
     noVideo: result.noVideo,
+    views: result.views,
     youtubeEndedReported: result.everEnded,
     last: status
       ? { state: status.state, videoTime: Number(status.videoTime.toFixed(2)) }

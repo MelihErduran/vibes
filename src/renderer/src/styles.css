@@ -534,6 +534,7 @@ body {
 }
 
 .app[data-mode='mini'] .now-playing {
+  grid-template-columns: minmax(0, 1fr) auto;
   height: var(--mini-strip-height);
   padding: 2px 10px 0 12px;
   -webkit-app-region: drag;
