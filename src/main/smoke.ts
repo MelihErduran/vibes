@@ -16,6 +16,11 @@
  *      (`src/main/store/probe.ts`). The app opens the store as it starts and hands the probe's
  *      result over with `onStore`; a probe that never arrives fails too.
  *
+ * Nothing is read from Spotify in a smoke run: an ad-hoc signed build would ask for the "control
+ * Spotify" permission after every rebuild (docs/DECISIONS.md, D-013). The app plays a made-up
+ * song instead (src/main/now-playing/simulated.ts), the track the run's fixed match names, and
+ * hands the check its controls with `onSong`, to play, pause and seek it as Spotify would be.
+ *
  *   VIBES_SMOKE_OUT=/tmp/vibes-smoke.json  <the app>
  *
  * The result is written as JSON with a screenshot next to it. Exit code 0: every check
@@ -37,6 +42,7 @@ import { PLAYER_HOST_ORIGIN } from '@shared/app-identity';
 import type { PlayerReport } from '@shared/ipc';
 import type { HostStatus } from '@shared/player-protocol';
 import { getAppInfo } from './ipc';
+import type { SongControl } from './now-playing/simulated';
 import type { StoreProbe } from './store/probe';
 
 /** Seconds of video that must go by while playing before playback counts as working. */
@@ -181,6 +187,8 @@ export interface Smoke {
   onPlayerReport(report: PlayerReport): void;
   /** The switch on the smoke run's match: "this song has no video", and back. */
   onMatch(control: { setHasVideo(hasVideo: boolean): void }): void;
+  /** The made-up song the run plays instead of Spotify's: play, pause, seek, where it is. */
+  onSong(control: SongControl): void;
   attach(window: BrowserWindow): void;
   /** What the store probe found when the app opened its store. */
   onStore(probe: StoreProbe): void;
@@ -218,6 +226,7 @@ export function createSmoke(outFile: string): Smoke {
   let reports = 0;
   let storeProbe: StoreProbe | undefined;
   let matchControl: { setHasVideo(hasVideo: boolean): void } | undefined;
+  let songControl: SongControl | undefined;
   let done = false;
   /** What happened when, in ms since start: the first thing to read when a run fails. */
   const timeline: [number, string][] = [];
@@ -285,6 +294,8 @@ export function createSmoke(outFile: string): Smoke {
       app: getAppInfo(),
       store: storeProbe ?? null,
       msToFirstPlaying: firstPlayingAtMs === undefined ? null : firstPlayingAtMs - startedAt,
+      // Where the made-up song was as the result was written, to set beside `lastReport`.
+      songPosition: songControl?.position() ?? null,
       ...details,
       everUnmuted,
       reports,
@@ -597,6 +608,9 @@ export function createSmoke(outFile: string): Smoke {
     },
     onMatch(control) {
       matchControl = control;
+    },
+    onSong(control) {
+      songControl = control;
     },
     onStore(probe) {
       storeProbe = probe;

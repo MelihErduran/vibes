@@ -7,11 +7,14 @@ import { INITIAL_SNAPSHOT, type TrackInfo } from '@shared/now-playing';
 import { registerAppScheme, serveAppProtocol } from './app-protocol';
 import { readDevApiKey } from './dev-api-key';
 import { registerIpc } from './ipc';
+import { createSimulatedSong } from './now-playing/simulated';
 import { startNowPlaying, type NowPlaying } from './now-playing/start';
-import type { MatchController, ResolverService } from './resolver/controller';
+import type { MatchController, ResolverService, ResolverTimers } from './resolver/controller';
 import {
   createFixedMatchController,
+  createFixedResolver,
   createIdleResolver,
+  isResolverFixed,
   isResolverOff,
   SMOKE_VIDEO_ID,
 } from './resolver/fixed';
@@ -41,7 +44,10 @@ if (smoke) app.setPath('userData', join(tmpdir(), 'vibes-smoke-userdata'));
 // JSON lines on stdout for testing from a terminal, with VIBES_TRACE=1 or 2; otherwise nothing.
 const tracer = tracerFromEnvironment();
 
-/** What Spotify is playing; null until the app is ready, in a smoke run, and off macOS. */
+/**
+ * What Spotify is playing, or in a smoke run the made-up song that stands in for it; null until
+ * the app is ready, and off macOS.
+ */
 let nowPlaying: NowPlaying | null = null;
 
 /** What vibes remembers between runs (src/main/store/); null until the app is ready. */
@@ -59,6 +65,21 @@ const uiUrl = devServerUrl ?? `${APP_UI_ORIGIN}/index.html`;
 
 /** Per window (by web contents id): is it shown and not minimized? The UI plays only if so. */
 const shownWatchers = new Map<number, WindowShownWatcher>();
+
+/** Node's own timers, for what takes its timers as an argument (the resolver, the smoke's song). */
+const nodeTimers: ResolverTimers = {
+  set: (run, delayMs) => setTimeout(run, delayMs),
+  clear: (handle) => {
+    clearTimeout(handle as NodeJS.Timeout);
+  },
+};
+
+/**
+ * Where a smoke run's made-up song starts: some way in, like a song that was already playing
+ * when vibes started, and past the largest output latency (3 s), so that the song is never
+ * before the video's first frame.
+ */
+const SMOKE_SONG_START_SECONDS = 10;
 
 /** Sends a pushed state (a match snapshot, the sync settings) to every open window. */
 function sendToAllWindows(channel: string, value: unknown): void {
@@ -103,12 +124,7 @@ function startResolver(store: AppStore['store']): ResolverService {
     free,
     regionCode: region === '' ? null : region,
     now: Date.now,
-    timers: {
-      set: (run, delayMs) => setTimeout(run, delayMs),
-      clear: (handle) => {
-        clearTimeout(handle as NodeJS.Timeout);
-      },
-    },
+    timers: nodeTimers,
     onSnapshot: (snapshot) => {
       sendToAllWindows(IPC.match, snapshot);
     },
@@ -116,6 +132,21 @@ function startResolver(store: AppStore['store']): ResolverService {
       tracer.resolver(event);
     },
   });
+}
+
+/**
+ * The resolver for a run that reads Spotify, by VIBES_RESOLVER (src/main/resolver/fixed.ts):
+ * `off` looks for nothing, `fixed` gives every track the one known video, and anything else is
+ * the real resolver. Neither stand-in asks anyone anything about the track.
+ */
+function chooseResolver(store: AppStore['store']): ResolverService {
+  if (isResolverOff(process.env)) return createIdleResolver();
+  if (isResolverFixed(process.env)) {
+    return createFixedResolver(SMOKE_VIDEO_ID, (snapshot) => {
+      sendToAllWindows(IPC.match, snapshot);
+    });
+  }
+  return startResolver(store);
 }
 
 function openMainWindow(): BrowserWindow {
@@ -199,13 +230,13 @@ if (!app.requestSingleInstanceLock()) {
 
     // The smoke check is about the player, not Spotify, and it runs an ad-hoc signed build that
     // macOS would ask the "control Spotify" question for after every rebuild (D-013). So a
-    // smoke run reads nothing from Spotify and its UI stays at "starting"; it asks no outside
-    // service for a video either, and plays one known video instead. With VIBES_RESOLVER=off
-    // (the live check) Spotify is read and no video is looked for.
+    // smoke run reads nothing from Spotify: it plays a made-up song (now-playing/simulated.ts),
+    // which the check can play, pause and seek. It asks no outside service for a video either,
+    // and shows one known video with the song. Otherwise Spotify is read, and VIBES_RESOLVER
+    // says what finds the video: with `off` (the live check) nothing is looked for, with `fixed`
+    // every track gets the known video, and without either the real resolver looks.
     if (smoke === undefined) {
-      const resolver = isResolverOff(process.env)
-        ? createIdleResolver()
-        : startResolver(appStore.store);
+      const resolver = chooseResolver(appStore.store);
       match = resolver;
       nowPlaying = startNowPlaying(tracer, {
         onTrack: (track) => {
@@ -218,6 +249,23 @@ if (!app.requestSingleInstanceLock()) {
       });
       smoke.onMatch(fixed);
       match = fixed;
+      const song = createSimulatedSong({
+        startPosition: SMOKE_SONG_START_SECONDS,
+        now: Date.now,
+        timers: nodeTimers,
+        onSnapshot: (snapshot) => {
+          tracer.push(snapshot);
+          sendToAllWindows(IPC.nowPlaying, snapshot);
+        },
+        onClockEvent: (event) => {
+          tracer.clock(event);
+        },
+        onSample: (sample) => {
+          tracer.sample(sample);
+        },
+      });
+      smoke.onSong(song);
+      nowPlaying = song;
     }
 
     registerIpc({
