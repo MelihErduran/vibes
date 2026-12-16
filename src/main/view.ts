@@ -59,7 +59,10 @@ export interface ViewController {
   current(): ViewState;
   /** The window to show things in. There is one at a time. */
   attach(window: ViewWindow): void;
+  /** From any view to any other; out of full screen by way of the normal window. */
   setMode(mode: ViewMode): void;
+  /** Does `then` once the window is not full screen: a full-screen window must not be hidden. */
+  leaveFullThen(then: () => void): void;
   /** Asks which display to use, then goes full screen there. */
   chooseFullScreenDisplay(): void;
   setMiniOnTop(onTop: boolean): void;
@@ -114,6 +117,8 @@ export function createViewController(options: ViewOptions): ViewController {
   let home: Box | null = null;
   /** Full screen was asked for and macOS is still on its way there. */
   let goingFull = false;
+  /** What to do once macOS has left full screen, which takes it about a second. */
+  let afterFull: (() => void) | null = null;
 
   function read(): Saved {
     try {
@@ -198,6 +203,17 @@ export function createViewController(options: ViewOptions): ViewController {
     update({ mode: 'normal' });
   }
 
+  /** Does `then` at once, or once the window has left full screen. */
+  function leaveFullThen(then: () => void): void {
+    const target = usable();
+    if (target === null || state.mode !== 'full') {
+      then();
+      return;
+    }
+    afterFull = then;
+    target.setFullScreen(false);
+  }
+
   function rememberMini(target: ViewWindow): void {
     if (state.mode === 'mini' && !target.isDestroyed()) save({ mini: target.getBounds() });
   }
@@ -216,6 +232,9 @@ export function createViewController(options: ViewOptions): ViewController {
         if (home !== null) next.setBounds(onScreen(home));
         home = null;
         update({ mode: 'normal' });
+        const then = afterFull;
+        afterFull = null;
+        then?.();
       });
       next.on('moved', () => {
         rememberMini(next);
@@ -228,6 +247,7 @@ export function createViewController(options: ViewOptions): ViewController {
         window = null;
         home = null;
         goingFull = false;
+        afterFull = null;
         state = { ...state, mode: 'normal' };
       });
     },
@@ -238,9 +258,14 @@ export function createViewController(options: ViewOptions): ViewController {
       if (mode === 'normal') {
         if (state.mode === 'mini') leaveMini(target);
         else target.setFullScreen(false);
-      } else if (state.mode === 'normal') {
-        if (mode === 'mini') enterMini(target);
-        else if (displays().length < 2) enterFull(null);
+      } else if (mode === 'mini') {
+        // From full screen too (the menu bar and the hotkeys can ask for it there).
+        leaveFullThen(() => {
+          enterMini(target);
+        });
+      } else {
+        if (state.mode === 'mini') leaveMini(target);
+        if (displays().length < 2) enterFull(null);
         else {
           const remembered = findDisplay(displays(), saved.display);
           if (remembered === null) chooseFullScreenDisplay();
@@ -248,6 +273,8 @@ export function createViewController(options: ViewOptions): ViewController {
         }
       }
     },
+
+    leaveFullThen,
 
     chooseFullScreenDisplay,
 

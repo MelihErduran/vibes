@@ -1,0 +1,306 @@
+/** The app around the window: the window's keeper, the commands, the track gate and the setup. */
+import { describe, expect, it, vi } from 'vitest';
+import { INITIAL_MATCH_SNAPSHOT, type MatchSnapshot } from '@shared/match';
+import { INITIAL_VIEW, type ViewMode } from '@shared/view';
+import { createCommands } from './commands';
+import { createMainWindowKeeper, type HideableWindow } from './main-window';
+import { createSetup, SETUP_SETTINGS_KEY, setupModeFrom, type SetupOptions } from './setup';
+import { createTrackGate } from './track-gate';
+
+const TRACK = 'spotify:track:0TestTrack000000000000a';
+
+class FakeWindow implements HideableWindow {
+  visible = false;
+  minimized = false;
+  focused = false;
+  onTop = false;
+  destroyed = false;
+  private readonly listeners = new Map<string, ((event: never) => void)[]>();
+
+  isDestroyed = () => this.destroyed;
+  isVisible = () => this.visible;
+  isMinimized = () => this.minimized;
+  isFocused = () => this.focused;
+  isAlwaysOnTop = () => this.onTop;
+  show = () => {
+    this.visible = true;
+    this.emit('show');
+  };
+  hide = () => {
+    this.visible = false;
+    this.focused = false;
+  };
+  restore = () => {
+    this.minimized = false;
+  };
+  focus = () => {
+    this.focused = true;
+  };
+  on = (event: string, listener: (event: never) => void) => {
+    this.listeners.set(event, [...(this.listeners.get(event) ?? []), listener]);
+  };
+  once = this.on;
+  emit(event: string, payload?: unknown): void {
+    for (const listener of this.listeners.get(event) ?? []) listener(payload as never);
+  }
+  /** Cmd+W, or the red button. */
+  close(): void {
+    const preventDefault = vi.fn();
+    this.emit('close', { preventDefault });
+    if (preventDefault.mock.calls.length > 0) return;
+    this.destroyed = true;
+    this.emit('closed');
+  }
+}
+
+function keeper() {
+  const windows: FakeWindow[] = [];
+  const onHidden = vi.fn();
+  const activate = vi.fn();
+  const kept = createMainWindowKeeper({
+    open: () => {
+      const window = new FakeWindow();
+      windows.push(window);
+      return window;
+    },
+    view: {
+      leaveFullThen: (then) => {
+        then();
+      },
+    },
+    activate,
+    onHidden,
+  });
+  return { kept, windows, onHidden, activate };
+}
+
+describe('the main window', () => {
+  it('is hidden by closing it, and is the same one when shown again', () => {
+    const { kept, windows, onHidden } = keeper();
+    expect(kept.away()).toBe(true);
+    kept.show();
+    const [window] = windows;
+    // On its way: its page is being drawn, and the song for it should be looked up.
+    expect(kept.away()).toBe(false);
+    window?.show();
+    window?.close();
+    expect(window).toMatchObject({ destroyed: false, visible: false });
+    expect(onHidden).toHaveBeenCalledOnce();
+    expect(kept.away()).toBe(true);
+    kept.show();
+    expect(windows).toHaveLength(1);
+    expect(window).toMatchObject({ visible: true, focused: true });
+  });
+
+  it('really closes when the app quits, and opens anew if asked after all', () => {
+    const { kept, windows } = keeper();
+    kept.show();
+    windows[0]?.show();
+    kept.letClose();
+    windows[0]?.close();
+    expect(windows[0]?.destroyed).toBe(true);
+    expect(kept.away()).toBe(true);
+    kept.show();
+    expect(windows).toHaveLength(2);
+  });
+
+  it('is hidden by the hotkey when in front or on top, and brought to the front otherwise', () => {
+    const { kept, windows, activate } = keeper();
+    kept.toggle();
+    const window = windows[0];
+    if (window === undefined) throw new Error('no window');
+    window.show();
+    // In view, but another app is in front.
+    kept.toggle();
+    expect(window).toMatchObject({ visible: true, focused: true });
+    expect(activate).toHaveBeenCalledOnce();
+    kept.toggle();
+    expect(window.visible).toBe(false);
+    kept.toggle();
+    window.focused = false;
+    window.onTop = true;
+    kept.toggle();
+    expect(window.visible).toBe(false);
+    window.visible = true;
+    window.minimized = true;
+    expect(kept.away()).toBe(true);
+    kept.toggle();
+    expect(window).toMatchObject({ visible: true, minimized: false });
+  });
+});
+
+describe('the commands', () => {
+  const matched = {
+    ...INITIAL_MATCH_SNAPSHOT,
+    match: { status: 'matched', trackUri: TRACK, video: { videoId: 'AAAAAAAAAA1' } },
+  } as unknown as MatchSnapshot;
+
+  function rig(options: { away?: boolean; ready?: boolean; match?: MatchSnapshot } = {}) {
+    let mode: ViewMode = 'normal';
+    let away = options.away ?? false;
+    const calls: string[] = [];
+    const commands = createCommands({
+      window: {
+        show: () => {
+          away = false;
+          calls.push('show');
+        },
+        hide: () => calls.push('hide'),
+        toggle: () => calls.push('toggle'),
+        away: () => away,
+        letClose: () => undefined,
+      },
+      view: {
+        current: () => ({ ...INITIAL_VIEW, mode }),
+        setMode: (next) => {
+          mode = next;
+          calls.push(next);
+        },
+      },
+      match: {
+        current: () => options.match ?? matched,
+        wrongVideo: (trackUri, videoId) => calls.push(`wrong ${trackUri} ${videoId}`),
+        nudgeOffset: (_trackUri, videoId, seconds) =>
+          calls.push(`nudge ${videoId} ${String(seconds)}`),
+      },
+      ready: () => options.ready ?? true,
+    });
+    return { commands, calls };
+  }
+
+  it('enter a view and leave it again', () => {
+    const { commands, calls } = rig();
+    commands.run('mini');
+    commands.run('full-screen');
+    commands.run('full-screen');
+    commands.run('toggle-window');
+    expect(calls).toEqual(['mini', 'full', 'normal', 'toggle']);
+  });
+
+  it('show a hidden window in the view asked for, even if it was hidden in it', () => {
+    const { commands, calls } = rig({ away: true });
+    commands.run('mini');
+    expect(calls).toEqual(['show', 'mini']);
+    const again = rig({ away: true });
+    again.commands.run('mini');
+    again.commands.run('mini');
+    expect(again.calls).toEqual(['show', 'mini', 'normal']);
+  });
+
+  it('act on the video that shows', () => {
+    const { commands, calls } = rig();
+    expect(commands.hasVideo()).toBe(true);
+    commands.run('wrong-video');
+    commands.run('nudge-back');
+    commands.run('nudge-ahead');
+    expect(calls).toEqual([
+      `wrong ${TRACK} AAAAAAAAAA1`,
+      'nudge AAAAAAAAAA1 -0.1',
+      'nudge AAAAAAAAAA1 0.1',
+    ]);
+  });
+
+  it('leave a video alone that nobody can see, or that is not there', () => {
+    for (const options of [{ away: true }, { match: INITIAL_MATCH_SNAPSHOT }, { ready: false }]) {
+      const { commands, calls } = rig(options);
+      expect(commands.hasVideo()).toBe(false);
+      commands.run('wrong-video');
+      commands.run('nudge-ahead');
+      expect(calls).toEqual([]);
+    }
+  });
+
+  it('only show and hide the window until vibes is set up', () => {
+    const { commands, calls } = rig({ ready: false });
+    commands.run('mini');
+    commands.run('full-screen');
+    commands.run('toggle-window');
+    expect(calls).toEqual(['toggle']);
+  });
+});
+
+describe('the track gate', () => {
+  it('holds a new song while the window is away, and passes the latest when it is back', () => {
+    let away = false;
+    const passed: (string | null)[] = [];
+    const gate = createTrackGate<string>(
+      () => away,
+      (track) => passed.push(track),
+    );
+    gate.onTrack('a');
+    away = true;
+    // The window is back before the song changed: its video is still there.
+    gate.onBack();
+    expect(passed).toEqual(['a']);
+    gate.onTrack('b');
+    gate.onTrack('c');
+    expect(gate.holding()).toBe(true);
+    expect(passed).toEqual(['a', null, null]);
+    away = false;
+    gate.onBack();
+    gate.onBack();
+    expect(passed).toEqual(['a', null, null, 'c']);
+    expect(gate.holding()).toBe(false);
+  });
+
+  it('holds nothing when there is no song', () => {
+    const passed: (string | null)[] = [];
+    const gate = createTrackGate<string>(
+      () => true,
+      (track) => passed.push(track),
+    );
+    gate.onTrack('a');
+    gate.onTrack(null);
+    gate.onBack();
+    expect(passed).toEqual([null, null]);
+  });
+});
+
+describe('the first-run setup', () => {
+  function rig(stored: unknown, mode: SetupOptions['mode'] = 'stored') {
+    const store = new Map<string, unknown>([[SETUP_SETTINGS_KEY, stored]]);
+    const startSpotify = vi.fn();
+    const steps: string[] = [];
+    const setup = createSetup({
+      store: {
+        getSetting: (key) => store.get(key) as string | undefined,
+        setSetting: (key, value) => store.set(key, value),
+      },
+      mode,
+      startSpotify,
+      onChange: (step) => steps.push(step),
+    });
+    return { setup, startSpotify, steps, store };
+  }
+
+  it('asks Spotify nothing until Continue, and is done once', () => {
+    const { setup, startSpotify, steps, store } = rig(undefined);
+    expect(setup.current()).toBe('welcome');
+    expect(startSpotify).not.toHaveBeenCalled();
+    setup.next('welcome');
+    setup.next('welcome'); // a double click
+    expect(setup.current()).toBe('spotify');
+    expect(startSpotify).toHaveBeenCalledOnce();
+    setup.next('spotify');
+    expect(store.get(SETUP_SETTINGS_KEY)).toBeUndefined();
+    setup.next('key');
+    setup.next('done');
+    expect(steps).toEqual(['spotify', 'key', 'done']);
+    expect(store.get(SETUP_SETTINGS_KEY)).toBe('done');
+    expect(startSpotify).toHaveBeenCalledOnce();
+  });
+
+  it('does not come again, unless asked to', () => {
+    expect(rig('done').startSpotify).toHaveBeenCalledOnce();
+    expect(rig('done').setup.current()).toBe('done');
+    expect(rig('done', 'show').setup.current()).toBe('welcome');
+    expect(rig(undefined, 'skip').startSpotify).toHaveBeenCalledOnce();
+  });
+
+  it('stays out of the way of the checks', () => {
+    expect(setupModeFrom({}, false)).toBe('stored');
+    expect(setupModeFrom({}, true)).toBe('skip');
+    expect(setupModeFrom({ VIBES_RESOLVER: 'fixed' }, false)).toBe('skip');
+    expect(setupModeFrom({ VIBES_SETUP: 'show' }, false)).toBe('show');
+  });
+});

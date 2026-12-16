@@ -250,6 +250,7 @@ describe('registerIpc', () => {
     current: vi.fn(() => INITIAL_VIEW),
     attach: vi.fn(),
     setMode: vi.fn(),
+    leaveFullThen: vi.fn(),
     chooseFullScreenDisplay: vi.fn(),
     setMiniOnTop: vi.fn(),
     setLyricsBeside: vi.fn(),

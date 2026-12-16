@@ -88,6 +88,41 @@ function harness(more: Partial<ViewOptions> = {}, screens: ViewDisplay[] = [BUIL
   return { controller, window, store, states, asked, screens };
 }
 
+describe('going from one view straight to another', () => {
+  it('leaves full screen first, and is mini once macOS has left it', () => {
+    const { controller, window } = harness();
+    controller.setMode('full');
+    window.emit('enter-full-screen');
+    controller.setMode('mini');
+    expect(window.full).toBe(false);
+    expect(controller.current().mode).toBe('full');
+    window.emit('leave-full-screen');
+    expect(controller.current().mode).toBe('mini');
+    expect(window.bounds.width).toBe(492);
+
+    controller.setMode('full');
+    expect(window.full).toBe(true);
+    window.emit('enter-full-screen');
+    expect(controller.current().mode).toBe('full');
+    window.emit('leave-full-screen');
+    expect(controller.current().mode).toBe('normal');
+    expect(window.bounds).toEqual(HOME);
+  });
+
+  it('does something at once, or after full screen', () => {
+    const { controller, window } = harness();
+    const done: string[] = [];
+    controller.leaveFullThen(() => done.push('at once'));
+    expect(done).toEqual(['at once']);
+    controller.setMode('full');
+    window.emit('enter-full-screen');
+    controller.leaveFullThen(() => done.push('after'));
+    expect(done).toEqual(['at once']);
+    window.emit('leave-full-screen');
+    expect(done).toEqual(['at once', 'after']);
+  });
+});
+
 describe('the mini player', () => {
   it('is a small window on top, in the corner, and leads back to where the window was', () => {
     const { controller, window, states } = harness();

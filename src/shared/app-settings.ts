@@ -1,0 +1,34 @@
+/**
+ * What the settings window shows besides the YouTube key (src/shared/match.ts) and the output
+ * latency (src/shared/sync.ts), and where the first-run setup stands. Owned by the main process.
+ */
+import { parseHotkeys, type Hotkeys } from './hotkeys';
+
+export interface AppSettings {
+  /** Null where it cannot be set: in development macOS would open Electron, not vibes. */
+  openAtLogin: boolean | null;
+  hotkeys: Hotkeys;
+}
+
+export function parseAppSettings(value: unknown): AppSettings | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { openAtLogin, hotkeys } = value as Record<string, unknown>;
+  const parsed = parseHotkeys(hotkeys);
+  if (parsed === null || (openAtLogin !== null && typeof openAtLogin !== 'boolean')) return null;
+  return { openAtLogin, hotkeys: parsed };
+}
+
+/**
+ * The first-run setup: `welcome` until the user presses Continue, and until then nothing is sent
+ * to Spotify, so that macOS's question comes after vibes has explained it. Then `spotify`, while
+ * macOS asks; then `key`, the YouTube API key; then `done`, for good.
+ */
+export const SETUP_STEPS = ['welcome', 'spotify', 'key', 'done'] as const;
+export type SetupStep = (typeof SETUP_STEPS)[number];
+
+export function parseSetupStep(value: unknown): SetupStep | null {
+  return SETUP_STEPS.find((step) => step === value) ?? null;
+}
+
+/** The part of the page's address, after the `#`, that makes it the settings window's. */
+export const SETTINGS_HASH = 'settings';
