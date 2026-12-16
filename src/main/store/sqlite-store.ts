@@ -10,6 +10,7 @@
  */
 import type Database from 'better-sqlite3';
 import { parseLyrics } from '@shared/lyrics';
+import { isNoChoice } from '@shared/showing';
 import { isOffsetSeconds } from '@shared/sync';
 import type { TrackQuery, VideoFacts } from '../resolver/types';
 import { openDatabase, type OpenedDatabase } from './database';
@@ -17,6 +18,7 @@ import {
   ARTIST_RECORD,
   NO_MATCH,
   OFFICIAL_CHANNELS,
+  SONG_OPTIONS,
   STORED_CANDIDATE,
   TRACK_QUERY,
   VIDEO_FACTS,
@@ -40,6 +42,7 @@ import {
   officialChannelsFromRow,
   pinFromRow,
   queriesRunFromRow,
+  songOptionsFromRow,
   timeOrNull,
   trackParams,
   trackQueryFromRow,
@@ -234,6 +237,16 @@ export function createSqliteStore(
     clearOffset: db.prepare<[string, string]>(
       `DELETE FROM offsets WHERE track_uri = ? AND video_id = ?`,
     ),
+    getSongOptions: db.prepare<[string], Row>(
+      `SELECT cover, lyrics, lyrics_shift, set_at FROM song_options WHERE track_uri = ?`,
+    ),
+    setSongOptions: db.prepare<[string, number | null, number | null, number, number]>(`
+      INSERT INTO song_options (track_uri, cover, lyrics, lyrics_shift, set_at)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT (track_uri) DO UPDATE SET
+        cover = excluded.cover, lyrics = excluded.lyrics,
+        lyrics_shift = excluded.lyrics_shift, set_at = excluded.set_at`),
+    clearSongOptions: db.prepare<[string]>(`DELETE FROM song_options WHERE track_uri = ?`),
     tracksScoredBefore: db
       .prepare<[number, number], string>(
         `
@@ -546,6 +559,36 @@ export function createSqliteStore(
       requireValue(uri, isId, 'uri');
       requireValue(videoId, isId, 'videoId');
       return statements.clearOffset.run(uri, videoId).changes > 0;
+    },
+
+    getSongOptions(uri) {
+      requireValue(uri, isId, 'uri');
+      const found = statements.getSongOptions.get(uri);
+      if (found === undefined) return null;
+      const decoded = songOptionsFromRow(found);
+      if (decoded.ok) return decoded.value;
+      damaged('song_options', decoded.field);
+      return null;
+    },
+
+    setSongOptions(track, options, at) {
+      requireShape(options, SONG_OPTIONS, 'options');
+      requireValue(at, isTime, 'at');
+      const flag = (choice: boolean | null): number | null => (choice === null ? null : +choice);
+      transaction(() => {
+        if (isNoChoice(options)) {
+          statements.clearSongOptions.run(track.uri);
+          return;
+        }
+        upsertTrack(track);
+        statements.setSongOptions.run(
+          track.uri,
+          flag(options.cover),
+          flag(options.lyrics),
+          options.lyricsShiftSeconds,
+          at,
+        );
+      });
     },
 
     listTracksScoredBefore(cutoff, limit) {

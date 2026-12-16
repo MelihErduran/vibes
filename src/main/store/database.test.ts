@@ -299,6 +299,7 @@ describe('a database from version 1 (before the sync offsets)', () => {
       pins: 1,
       rejections: 1,
       offsets: 0,
+      songOptions: 0,
       settings: 1,
     });
     expect(store.getTrack(testTrack(1).uri)).toMatchObject({
@@ -360,7 +361,7 @@ describe('a damaged file', () => {
       fromVersion: 0,
       recovery: {
         quarantinedAs: `${file}.corrupt-1`,
-        salvaged: { pins: 0, rejections: 0, offsets: 0, settings: 0 },
+        salvaged: { pins: 0, rejections: 0, offsets: 0, songOptions: 0, settings: 0 },
       },
     });
     expect(sha256(`${file}.corrupt-1`)).toBe(before);
@@ -383,7 +384,7 @@ describe('a damaged file', () => {
     expect(readFileSync(`${file}.corrupt-1`, 'utf8')).toBe('an earlier one');
   });
 
-  it("with damage in a cache table keeps the user's pins, rejections, offsets and settings", () => {
+  it("with damage in a cache table keeps the user's pins, rejections, offsets, song options and settings", () => {
     const first = opened();
     const track = testTrack(1);
     first.pinVideo(track, videoId(1), 100);
@@ -392,6 +393,8 @@ describe('a damaged file', () => {
     first.setOffset(track, videoId(1), -4.25, 400);
     first.setOffset(testTrack(3), videoId(4), 0, 500);
     first.setOffset(testTrack(3), videoId(5), 7, 600);
+    first.setSongOptions(track, { cover: true, lyrics: null, lyricsShiftSeconds: 0.5 }, 700);
+    first.setSongOptions(testTrack(4), { cover: null, lyrics: false, lyricsShiftSeconds: 0 }, 800);
     first.setSetting('latencyMs', 80);
     first.setSetting('window', { x: 1, y: 2 });
     first.upsertVideoFacts(Array.from({ length: 300 }, (_, n) => testFacts(videoId(n), n)));
@@ -408,11 +411,17 @@ describe('a damaged file', () => {
       pins: 1,
       rejections: 2,
       offsets: 2,
+      songOptions: 2,
       settings: 2,
     });
     expect(second.getOffset(track.uri, videoId(1))).toEqual({ seconds: -4.25, at: 400 });
     expect(second.getOffset(testTrack(3).uri, videoId(4))).toEqual({ seconds: 0, at: 500 });
     expect(second.getOffset(testTrack(3).uri, videoId(5))).toBeNull();
+    expect(second.getSongOptions(track.uri)).toEqual({
+      options: { cover: true, lyrics: null, lyricsShiftSeconds: 0.5 },
+      at: 700,
+    });
+    expect(second.getSongOptions(testTrack(4).uri)?.options.lyrics).toBe(false);
     expect(second.getTrack(testTrack(3).uri)?.track).toEqual(testTrack(3));
     expect(second.getTrack(track.uri)).toMatchObject({
       track,

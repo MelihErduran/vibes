@@ -5,7 +5,7 @@
  * a database written by a newer app is refused, untouched (`database.ts`).
  *
  * Adding a migration: append it with the next number and never edit one that has shipped. If it
- * changes `tracks`, `rejections`, `offsets` or `settings`, also check `salvage.ts`, which reads
+ * changes `tracks`, `rejections`, `offsets`, `song_options` or `settings`, also check `salvage.ts`, which reads
  * those tables out of a damaged file by column name.
  *
  * Tables are STRICT, so a column can only ever hold its declared type, and timestamps are
@@ -159,6 +159,19 @@ CREATE TABLE lyrics (
 ) STRICT, WITHOUT ROWID;
 `;
 
+const VERSION_4 = `
+-- What the user chose to show with one song (src/shared/showing.ts): the user's data, like an
+-- offset. Null: no choice, so the song does as the others do. A song nothing is chosen for has
+-- no row.
+CREATE TABLE song_options (
+  track_uri    TEXT PRIMARY KEY REFERENCES tracks (uri) ON DELETE CASCADE,
+  cover        INTEGER,
+  lyrics       INTEGER,
+  lyrics_shift REAL NOT NULL DEFAULT 0,
+  set_at       INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   {
     version: 1,
@@ -180,6 +193,13 @@ export const MIGRATIONS: readonly Migration[] = [
     description: 'lyrics per track (M4)',
     up(db) {
       db.exec(VERSION_3);
+    },
+  },
+  {
+    version: 4,
+    description: 'what to show per track: cover, lyrics, the lyrics’ times',
+    up(db) {
+      db.exec(VERSION_4);
     },
   },
 ];

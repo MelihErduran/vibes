@@ -11,6 +11,7 @@
  *   entry when nothing matched (item 1, item 5);
  * - per track and video: the sync offset the user set ("Sync engine": "Persist per (track,
  *   video)");
+ * - per track: what the user chose to show with it, cover or video and its lyrics;
  * - per video: YouTube's facts (`VideoFacts`), and a mark when the embedded player could not
  *   play it (item 3);
  * - per artist: official channels and ids from the free sources (item 2);
@@ -32,7 +33,7 @@
  *   `saveResolution` with `how: 'rescored'` and `forgetVideos` for what YouTube no longer
  *   returns); `deleteVideoFactsFetchedBefore` is the backstop. The rule throughout: data that
  *   came from YouTube, or was worked out from it, goes; ids stay, and so do the user's own
- *   decisions (pins, rejections and sync offsets).
+ *   decisions (pins, rejections, sync offsets and song options).
  * - A track's official channels (the artist's YouTube channel ids the candidates were scored
  *   with) are what the free sources said (MusicBrainz, Wikidata, TheAudioDB), not YouTube API
  *   data, so the 30-day deletes leave them alone. So does the count of searches sent.
@@ -40,6 +41,7 @@
  */
 import type { Lyrics } from '@shared/lyrics';
 import type { CandidateSource, NoMatchReason } from '@shared/match';
+import type { SongOptions } from '@shared/showing';
 import type { OfficialChannel, ScoredCandidate, TrackQuery, VideoFacts } from '../resolver/types';
 
 /**
@@ -82,6 +84,13 @@ export interface UserChoice {
 export interface StoredOffset {
   /** Seconds into the video where the song's 0:00 lands. May be negative. */
   seconds: number;
+  /** Epoch milliseconds. */
+  at: number;
+}
+
+/** What the user chose to show with one track (src/shared/showing.ts). */
+export interface StoredSongOptions {
+  options: SongOptions;
   /** Epoch milliseconds. */
   at: number;
 }
@@ -289,6 +298,10 @@ export interface Store {
   setOffset(track: TrackQuery, videoId: string, seconds: number, at: number): void;
   /** False if there was no offset for the video and track. */
   clearOffset(uri: string, videoId: string): boolean;
+  /** What the user chose to show with this track; null when nothing, or its row is damaged. */
+  getSongOptions(uri: string): StoredSongOptions | null;
+  /** Replaces them all. Options with no choice in them (`isNoChoice`) are not kept. */
+  setSongOptions(track: TrackQuery, options: SongOptions, at: number): void;
   /**
    * Tracks with a candidate scored with facts fetched before `cutoff`, the oldest first: the
    * ones to score again with refreshed facts before their candidates expire.

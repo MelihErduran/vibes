@@ -13,6 +13,7 @@ import {
   OFFICIAL_CHANNELS,
   STORED_CANDIDATE,
   STORED_OFFSET,
+  STORED_SONG_OPTIONS,
   TRACK_QUERY,
   VIDEO_FACTS,
   firstProblem,
@@ -23,7 +24,14 @@ import {
   parseJson,
   type Shape,
 } from './decode';
-import type { ArtistRecord, NoMatch, StoredCandidate, StoredOffset, UserChoice } from './store';
+import type {
+  ArtistRecord,
+  NoMatch,
+  StoredCandidate,
+  StoredOffset,
+  StoredSongOptions,
+  UserChoice,
+} from './store';
 
 export type Row = Readonly<Record<string, unknown>>;
 
@@ -92,6 +100,22 @@ export function queriesRunFromRow(row: Row): number | null {
 /** An `offsets` row's offset. */
 export function offsetFromRow(row: Row): Decoded<StoredOffset> {
   return decoded({ seconds: row.seconds, at: row.set_at }, STORED_OFFSET);
+}
+
+/** A `song_options` row. */
+export function songOptionsFromRow(row: Row): Decoded<StoredSongOptions> {
+  const choice = (value: unknown): unknown => (value === null ? null : flagOf(value));
+  return decoded(
+    {
+      options: {
+        cover: choice(row.cover),
+        lyrics: choice(row.lyrics),
+        lyricsShiftSeconds: row.lyrics_shift,
+      },
+      at: row.set_at,
+    },
+    STORED_SONG_OPTIONS,
+  );
 }
 
 export function candidateFromRow(row: Row): Decoded<StoredCandidate> {

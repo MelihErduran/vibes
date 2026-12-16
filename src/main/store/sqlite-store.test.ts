@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
+import { MAX_LYRICS_SHIFT_SECONDS, NO_SONG_OPTIONS } from '@shared/showing';
 import { MAX_OFFSET_SECONDS } from '@shared/sync';
 import { MEMORY, openDatabase } from './database';
 import { SCHEMA_VERSION } from './schema';
@@ -456,6 +457,59 @@ describe('sync offsets', () => {
     expect(() => {
       store.setOffset(testTrack(1), videoId(1), 1e9, 1);
     }).toThrow('store: seconds does not fit its type');
+  });
+});
+
+describe('what to show with a song', () => {
+  const COVER = { cover: true, lyrics: null, lyricsShiftSeconds: 0 };
+
+  it('is nothing until something is chosen, then read back exactly', () => {
+    const { store } = memoryStore();
+    const track = testTrack(1);
+    expect(store.getSongOptions(track.uri)).toBeNull();
+    const options = { cover: false, lyrics: true, lyricsShiftSeconds: -1.25 };
+    store.setSongOptions(track, options, 5_000);
+    expect(store.getSongOptions(track.uri)).toEqual({ options, at: 5_000 });
+    store.setSongOptions(track, COVER, 6_000);
+    expect(store.getSongOptions(track.uri)).toEqual({ options: COVER, at: 6_000 });
+    expect(store.getSongOptions(testTrack(2).uri)).toBeNull();
+    expect(store.getTrack(track.uri)?.track).toEqual(track);
+  });
+
+  it('is forgotten when no choice is left, and leaves a song never chosen for unknown', () => {
+    const { store } = memoryStore();
+    store.setSongOptions(testTrack(1), COVER, 1);
+    store.setSongOptions(testTrack(1), NO_SONG_OPTIONS, 2);
+    expect(store.getSongOptions(testTrack(1).uri)).toBeNull();
+    store.setSongOptions(testTrack(2), NO_SONG_OPTIONS, 3);
+    expect(store.getTrack(testTrack(2).uri)).toBeNull();
+  });
+
+  it('outlives a resolution and the 30-day deletes', () => {
+    const { store } = memoryStore();
+    const track = testTrack(1);
+    store.setSongOptions(track, COVER, 1);
+    store.saveResolution(resolution({ track }));
+    store.deleteVideoFactsFetchedBefore(1e12);
+    expect(store.getSongOptions(track.uri)?.options).toEqual(COVER);
+  });
+
+  it('refuses what does not fit, and writes nothing', () => {
+    const { store } = memoryStore();
+    const track = testTrack(1);
+    for (const bad of [
+      { ...COVER, cover: 1 as unknown as boolean },
+      { ...COVER, lyricsShiftSeconds: MAX_LYRICS_SHIFT_SECONDS + 1 },
+      { ...COVER, lyricsShiftSeconds: Number.NaN },
+    ]) {
+      expect(() => {
+        store.setSongOptions(track, bad, 1);
+      }).toThrow(TypeError);
+    }
+    expect(() => {
+      store.setSongOptions(track, COVER, -1);
+    }).toThrow(TypeError);
+    expect(store.getTrack(track.uri)).toBeNull();
   });
 });
 
