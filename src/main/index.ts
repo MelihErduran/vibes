@@ -46,6 +46,13 @@ const smoke = smokeOut === undefined ? undefined : createSmoke(smokeOut);
 // A smoke run must not collide with (or be swallowed by) a copy of the app the user has open.
 if (smoke) app.setPath('userData', join(tmpdir(), 'vibes-smoke-userdata'));
 
+/**
+ * The window stays above the others and does not take the focus: the smoke check's, and the live
+ * check's (`VIBES_ON_TOP=1`, development only), which can judge only a video that can be seen
+ * while the Mac is being used for something else (D-053).
+ */
+const keepOnTop = smoke !== undefined || (!app.isPackaged && process.env.VIBES_ON_TOP === '1');
+
 // JSON lines on stdout for testing from a terminal, with VIBES_TRACE=1 or 2; otherwise nothing.
 const tracer = tracerFromEnvironment();
 
@@ -204,7 +211,7 @@ function createView(store: AppStore['store']): ViewController {
         })),
       ).popup();
     },
-    alwaysOnTop: smoke !== undefined,
+    alwaysOnTop: keepOnTop,
     onChange: (state) => {
       sendToAllWindows(IPC.view, state);
     },
@@ -221,7 +228,7 @@ function openMainWindow(): BrowserWindow {
   const window = createMainWindow({
     preload: join(__dirname, '../preload/index.js'),
     url: uiUrl,
-    inactive: smoke !== undefined,
+    inactive: keepOnTop,
   });
 
   const { webContents } = window;
@@ -235,6 +242,7 @@ function openMainWindow(): BrowserWindow {
     shownWatchers.delete(contentsId);
   });
 
+  if (keepOnTop) window.setAlwaysOnTop(true, 'floating');
   view?.attach(window);
   // Here and not in the page: the keyboard may be in the player's frame.
   webContents.on('before-input-event', (event, input) => {

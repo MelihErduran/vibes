@@ -27,7 +27,7 @@ npm run fixtures:capture    # adds the track Spotify is playing to the fixtures
 
 `npm run live` (about five minutes) operates Melih's Spotify: it mutes it, plays, pauses, seeks, skips, quits and reopens it, then puts the track, position, play state and volume back (D-027). Run it after touching anything under `src/main/now-playing/`, and only when Melih has said tests may use his Spotify in this session (D-020). It needs Spotify open and paused on a track.
 
-`npm run live -- --lock` does the same with one known video for every track and judges the sync lock too (D-046). Run it after touching the sync engine or its numbers. The app's window must stay uncovered for the whole run, and nothing under `src/` may be edited meanwhile: it runs the dev build.
+`npm run live -- --lock` does the same with one known video for every track and judges the sync lock too (D-046). Run it after touching the sync engine or its numbers. The app's window stays on top by itself, but must stay on the Space in view for the whole run, with no app in full screen, and nothing under `src/` may be edited meanwhile: it runs the dev build.
 
 `npm run live -- --plays` (about five minutes, same conditions) only plays and pauses, 21 times, after a short pause, a long one and a seek in turn, and reports how long the video takes to be in step after each play. It judges nothing: use it before and after a change to the first seconds.
 

@@ -19,8 +19,10 @@
 // With --lock the app runs with VIBES_RESOLVER=fixed instead of off: every track gets one known
 // public video (src/main/resolver/fixed.ts), so that the sync lock can be measured against the
 // real Spotify, and still nothing about the track is asked of anyone. What is done to Spotify is
-// exactly the same. The video plays only while the app's window can be seen, so the window must
-// stay in view for the whole run; play it could not be seen is not judged (n/a).
+// exactly the same. The video plays only while the app's window can be seen, so the window is kept
+// above the others (VIBES_ON_TOP=1) and must stay on the Space in view, with no app in full
+// screen over it; play it could not be seen is not judged (n/a). If it cannot be seen before
+// anything has played, the run stops there.
 //
 // What it does to Spotify. It is the owner's own Spotify, so:
 // - It starts only from a paused Spotify with a track. It records the volume, position and
@@ -87,6 +89,7 @@ const WAIT = {
   appReady: 120_000,
   firstPush: 30_000,
   firstWindow: 5_000,
+  windowBack: 10_000,
   settle: 3_000,
   baseline: 6_000,
   steadyPlay: 40_000,
@@ -407,7 +410,8 @@ function startApp(traceFile, resolver) {
     // No resolver: this run plays whatever is in the owner's Spotify, and that must not go into
     // requests to YouTube or the free sources (docs/DECISIONS.md, D-029). `off` looks for no
     // video; `fixed` gives every track the one known video, and asks nobody about the track.
-    env: { ...process.env, VIBES_TRACE: '2', VIBES_RESOLVER: resolver },
+    // On top, because the video plays only while the window can be seen.
+    env: { ...process.env, VIBES_TRACE: '2', VIBES_RESOLVER: resolver, VIBES_ON_TOP: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const trace = [];
@@ -654,6 +658,20 @@ async function startTheApp(ctx) {
   ctx.original = { number: track.track, durationSeconds: track.durationSeconds, kind: track.kind };
   await ctx.app.waitFor(isLine('window'), WAIT.firstWindow);
   await sleep(WAIT.settle);
+  if (ctx.lock) await requireWindow(ctx);
+}
+
+/** With a video, a run whose window cannot be seen measures nothing: it stops instead. */
+async function requireWindow(ctx) {
+  const shown = () => ctx.app.trace.filter((l) => l.trace === 'window').at(-1)?.shown === true;
+  const deadline = Date.now() + WAIT.windowBack;
+  while (!shown() && Date.now() < deadline) await sleep(250);
+  if (!shown()) {
+    throw new Abort(
+      "The app's window cannot be seen (another Space, an app in full screen, the screen " +
+        'locked?), so nothing can be measured',
+    );
+  }
 }
 
 /**
@@ -753,6 +771,7 @@ async function playManyTimes(ctx, count) {
       await act(ctx, 'seekBy', before.seekBy);
       await sleep(before.pausedMs);
     }
+    await requireWindow(ctx);
     await act(ctx, 'play');
     await sleep(PLAYS.playMs);
     await act(ctx, 'pause');
@@ -1933,8 +1952,8 @@ async function main() {
       '--lock: every track gets one known public video (VIBES_RESOLVER=fixed), and nothing ' +
         'about the tracks is asked of anyone.\n' +
         '  With one video for all tracks, a track change is a seek within it, not a load.\n' +
-        "  Keep the app's window in view for the whole run: not covered, not minimized, on this " +
-        'Space.\n' +
+        "  The app's window stays on top. Keep it in view for the whole run: not minimized, on " +
+        'this Space, no app in full screen.\n' +
         '  The video plays only while the window can be seen; play it could not be seen is not ' +
         'judged (n/a).',
     );
