@@ -8,6 +8,7 @@
     "dev": "electron-vite dev",
     "build": "npm run typecheck && electron-vite build",
     "package": "npm run build && electron-builder --dir",
+    "signing:create": "node scripts/signing-identity.mjs",
     "smoke": "node scripts/smoke.mjs",
     "live": "node scripts/live-check.mjs",
     "fixtures:capture": "node scripts/fixtures-capture.mjs",

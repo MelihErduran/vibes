@@ -15,7 +15,7 @@ npm run typecheck   # tsc for main/preload (node) and renderer (web)
 npm run lint        # eslint
 npm test            # vitest run
 npm run build       # typecheck, then electron-vite build into out/
-npm run package     # build, then electron-builder --dir: ad-hoc signed .app in release/
+npm run package     # build, then electron-builder --dir: signed .app in release/
 npm run smoke -- packaged   # or dev | preview: runs the app against the real YouTube player
 npm run live        # runs the app against the real Spotify, and operates it: see below
 npm run fixtures:report     # the ten fixture tracks, replayed offline: each pick and its reasons
@@ -92,7 +92,7 @@ Other services (MusicBrainz, LRCLIB, Deezer, TheAudioDB, Wikimedia): respect rat
 
 - The repo path contains a space (`Spotify Project`). Quote paths in scripts.
 - Spotify's AppleScript `duration` is in milliseconds (the dictionary says seconds); `player position` is in seconds. With crossfade on, the reported duration is shorter than the catalogue's by the crossfade time. More in D-011.
-- macOS ties the "control Spotify" permission to the code signature. Packaged builds are ad-hoc signed, so every rebuilt `.app` asks again; in `npm run dev` the permission belongs to the terminal that launched Electron.
+- macOS ties the "control Spotify" permission to the code signature. Packaged builds are signed with this Mac's own certificate, so it lasts across rebuilds (D-055); without one (`npm run signing:create`) they are signed ad hoc and every rebuilt `.app` asks again. In `npm run dev` the permission belongs to the terminal that launched Electron.
 - On macOS, window `show`/`hide` events and the page's visibility follow what the window server reports, not what the code just called. Read state (`isVisible()`, `isMinimized()`) instead of trusting an event name. The one use of the events is deliberate: `src/main/window-shown.ts` requires the last of them to be `show`, because that is macOS saying the window can be seen (D-026).
 - JXA hands back `NSUInteger` values (`NSArray.count`, `NSData.length`) as strings. Convert with `Number()`.
 - The fixture report and the replay tests name the ten fixture tracks, which are committed test data. The trace still never names a track, and nothing else Melih listens to goes into a request made during development: use `VIBES_RESOLVER=off` when a test plays his Spotify.

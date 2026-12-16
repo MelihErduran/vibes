@@ -28,10 +28,10 @@ mac:
   target:
     - target: dir
       arch: arm64
-  # Ad-hoc signature ("-"): enough to run on this Mac and to give macOS a proper identity to
-  # attach the "control Spotify" permission to. Every rebuild changes that identity, so macOS
-  # asks again after each rebuild until M5 introduces a stable certificate.
+  # Signed by scripts/sign-mac.mjs: with this Mac's own certificate, so that macOS keeps the
+  # permission to control Spotify from one build to the next (D-055), or ad hoc ("-") without one.
   identity: '-'
+  sign: scripts/sign-mac.mjs
   hardenedRuntime: true
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist

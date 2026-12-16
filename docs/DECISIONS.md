@@ -758,3 +758,14 @@ D-052 left the first play to be cured: the video 0.2 s ahead, in step only after
 - **Hotkeys**, all with ⌃⌥⌘: V show or hide, M mini player, F full screen, X wrong video, J and K nudge the video 0.1 s earlier and later. He uses no window manager.
 - **First-run setup** in English only, with the words proposed to him.
 - He had no further ideas for M5. Intro offsets for music videos stay for later.
+
+## D-055 · 2026-12-15 · Packaged builds are signed with this Mac's own certificate
+
+`npm run signing:create` makes "vibes local signing", a self-signed code-signing certificate, in the login keychain (`scripts/signing-identity.mjs`); `npm run package` signs with it through `scripts/sign-mac.mjs`, and ad hoc on a Mac that has none.
+
+- **Why.** macOS ties the permission to control Spotify, and access to the key `safeStorage` encrypts with, to the app's signature. The designated requirement is now the bundle ID and this certificate, so it is the same for every build, where an ad-hoc one changed each time (D-013).
+- **Why a signing step of our own.** electron-builder looks only for certificates macOS trusts. Marking ours as trusted would have been more than is needed: `codesign` and the permission system work without it.
+- **What it is not.** Nobody else's Mac trusts it. Sharing builds still needs a Developer ID and notarization (M9).
+- The private key is made in a temporary directory that is deleted, cannot be exported from the keychain, and may be used by `codesign` only. If it is lost, a new one costs one more round of prompts.
+- No timestamp from Apple's server, so packaging works offline.
+- To be confirmed by Melih: that the permission survives a rebuild (`docs/NEXT.md`).
