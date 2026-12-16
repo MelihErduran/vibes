@@ -11,10 +11,12 @@ export interface MainWindowOptions {
 
 /**
  * Smallest window that still leaves room for a 16:9 player of at least 356x200, the minimum
- * YouTube allows (the player viewport must be at least 200 px on each side).
+ * YouTube allows (the player viewport must be at least 200 px on each side). The arithmetic is
+ * in src/renderer/src/styles.css: below the stage there are 171 px of fixed rows (the strip, two
+ * control rows, the debug panel) and a 32 px title bar, so 200 + 171 + 32 = 403.
  */
 const MIN_WIDTH = 520;
-const MIN_HEIGHT = 380;
+const MIN_HEIGHT = 403;
 
 export function createMainWindow({
   preload,

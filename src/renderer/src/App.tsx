@@ -1,7 +1,7 @@
 /**
- * The window: the player stage on top, then the now-playing strip, the match controls and the
- * debug panel. Each is its own grid row, so nothing is ever drawn over the player (CLAUDE.md,
- * YouTube rules).
+ * The window: the player stage on top, then the now-playing strip, the match controls, the sync
+ * controls and the debug panel. Each is its own grid row, so nothing is ever drawn over the
+ * player (CLAUDE.md, YouTube rules).
  *
  * The video is the one the resolver in the main process matched to the song (useMatch), and the
  * sync lock (useSyncLock) keeps it with the song: it alone tells the player what to do. With no
@@ -20,6 +20,7 @@ import { createUnplayableReporter, stageContent, videoToShow } from './player/st
 import { createStatusForwarder } from './player/status-reports';
 import { usePlayerHost } from './player/usePlayerHost';
 import { usePlayerVisibility } from './player/usePlayerVisibility';
+import { SyncControls } from './sync/SyncControls';
 import { VIDEO_OVER } from './sync/sync-text';
 import { useSyncLock } from './sync/useSyncLock';
 import { useSyncSettings } from './sync/useSyncSettings';
@@ -87,6 +88,13 @@ export function App() {
       />
       <NowPlaying playback={nowPlaying.playback} devBuild={info?.packaged === false} />
       <MatchControls snapshot={match} />
+      <SyncControls
+        match={match.match}
+        phase={sync.phase}
+        status={status}
+        nowPlaying={nowPlaying}
+        settings={syncSettings}
+      />
       <DebugPanel
         info={info}
         hostReady={host.ready}

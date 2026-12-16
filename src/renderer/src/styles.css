@@ -2,12 +2,13 @@
  * The window's styles. Dark and restrained, with one neutral palette; visual taste is Melih's
  * call, so nothing here is meant to be final.
  *
- * Layout: four rows. The player stage takes what is left after the now-playing strip, the
- * match controls and the debug panel, which have fixed heights so the arithmetic below always
- * holds:
+ * Layout: five rows. The player stage takes what is left after the now-playing strip, the
+ * match controls, the sync controls and the debug panel, which have fixed heights so the
+ * arithmetic below always holds:
  *
- *   smallest window 520x380 = 520x348 of content (the title bar is 32 px)
- *   348 - 72 (strip) - 23 (controls: 18 + 2 x 2 + 1) - 53 (debug: 2 x 18 + 4 + 2 x 6 + 1)
+ *   smallest window 520x403 = 520x371 of content (the title bar is 32 px)
+ *   371 - 72 (strip) - 2 x 23 (two control rows: 18 + 2 x 2 + 1 each)
+ *       - 53 (debug: 2 x 18 + 4 + 2 x 6 + 1)
  *     = 200 >= 200, YouTube's minimum: a 356x200 player at the smallest window size
  *
  * The stage row is also floored at 200 px, so a window that is somehow shorter pushes the rows
@@ -51,7 +52,7 @@ body {
 
 .app {
   display: grid;
-  grid-template-rows: minmax(200px, 1fr) auto auto auto;
+  grid-template-rows: minmax(200px, 1fr) auto auto auto auto;
   height: 100%;
 }
 
@@ -250,9 +251,9 @@ body {
 }
 
 /*
- * Match controls: one fixed-height row, for the song that is playing. Buttons and fields share
- * one look, that of the old text field in the debug panel. What does not fit scrolls sideways
- * instead of wrapping, like the debug rows.
+ * The controls: two fixed-height rows, the match's and the sync's, for the song that is playing.
+ * Buttons and fields share one look, that of the old text field in the debug panel. What does
+ * not fit scrolls sideways instead of wrapping, like the debug rows.
  */
 .controls {
   display: flex;
@@ -277,8 +278,9 @@ body {
   margin: 0;
 }
 
-/* The API key keeps to the far end of the row. */
-.controls-key {
+/* The API key and the output latency keep to the far end of their rows. */
+.controls-key,
+.controls-latency {
   margin-left: auto;
 }
 
@@ -309,12 +311,60 @@ body {
   border-color: var(--bad);
 }
 
+/* After the hover rule, so that a disabled button does not light up. */
+.controls button:disabled {
+  border-color: var(--line);
+  color: var(--dim);
+}
+
 .controls-pin {
   width: 28ch;
 }
 
 .controls-secret {
   width: 16ch;
+}
+
+/* The output latency: a number field without the spin buttons, which do not fit 18 px. */
+.controls-number {
+  width: 7ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.controls-number::-webkit-inner-spin-button,
+.controls-number::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
+}
+
+/*
+ * The offset in force: wide enough for any offset under 100 s, so that the nudges after it do
+ * not move under the pointer as it changes.
+ */
+.controls-value {
+  flex: none;
+  min-width: 9ch;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The nudges, close together. */
+.controls-group {
+  display: flex;
+  flex: none;
+  gap: 3px;
+}
+
+/* "unconfirmed sync", in the strip's tag style. */
+.controls-tag {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  color: var(--attention);
+  font-size: 10px;
+  line-height: 14px;
 }
 
 .controls-label,

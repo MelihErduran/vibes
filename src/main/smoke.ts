@@ -60,8 +60,12 @@ const RESUME_TIMEOUT_MS = 6_000;
 const RELOAD_TIMEOUT_MS = 15_000;
 /** Safety net in case a step never settles. */
 const HARD_TIMEOUT_MS = 120_000;
-/** The smoke window: small, but with room for a player larger than YouTube's 480x270. */
-const WINDOW_SIZE = { width: 640, height: 440 };
+/**
+ * The smoke window: small, but with room for a player larger than YouTube's recommended 480x270.
+ * Of 480 px, 32 go to the title bar and 171 to the rows under the stage (src/renderer/src/
+ * styles.css), which leaves a 277 px stage and a 492x277 player.
+ */
+const WINDOW_SIZE = { width: 640, height: 480 };
 const SCREEN_MARGIN = 16;
 /**
  * How far the cover reaches past the smoke window on every side (as far as the screen allows),
