@@ -82,14 +82,14 @@ describe('isInStep', () => {
 });
 
 describe('saysWhereVideoIs', () => {
-  const sent = { sentAt: T0, sawStill: false };
+  const sent = { sentAt: T0, speedOnly: false, sawStill: false };
 
   it('believes nothing after a command it has not heard of', () => {
     const late = status({ sampledAt: T0 + 5_000 });
-    expect(saysWhereVideoIs(late, { sentAt: null, sawStill: true })).toBe(false);
-    expect(saysWhereVideoIs({ ...late, state: 'paused' }, { sentAt: null, sawStill: true })).toBe(
-      false,
-    );
+    expect(saysWhereVideoIs(late, { ...sent, sentAt: null, sawStill: true })).toBe(false);
+    expect(
+      saysWhereVideoIs({ ...late, state: 'paused' }, { ...sent, sentAt: null, sawStill: true }),
+    ).toBe(false);
   });
 
   it('believes nothing sampled within STALE_REPORT_MS of its command: it may show the player as it was', () => {
@@ -109,6 +109,14 @@ describe('saysWhereVideoIs', () => {
     expect(saysWhereVideoIs(soon, sent)).toBe(false);
     expect(saysWhereVideoIs(soon, { ...sent, sawStill: true })).toBe(true);
     expect(saysWhereVideoIs(status({ sampledAt: T0 + EFFECT_FALLBACK_MS }), sent)).toBe(true);
+  });
+
+  it('believes a video that only changed its speed, which never stops playing', () => {
+    expect(saysWhereVideoIs(status({ sampledAt: T0 + 320 }), { ...sent, speedOnly: true })).toBe(
+      true,
+    );
+    const early = status({ sampledAt: T0 + STALE_REPORT_MS - 1 });
+    expect(saysWhereVideoIs(early, { ...sent, speedOnly: true })).toBe(false);
   });
 
   it('never believes buffering, which stands still while the picture moves, or the other states', () => {
@@ -153,7 +161,7 @@ describe('observe', () => {
     offsetSeconds: 1,
     latencySeconds: 0,
   };
-  const context = { sentAt: T0 - 5_000, sawStill: true };
+  const context = { sentAt: T0 - 5_000, speedOnly: false, sawStill: true };
 
   it('works out the drift of a status that says where the video is, at the moment it was sampled', () => {
     // At T0 + 500 the song was at 39.5 s, so the video should have been at 40.5 s.

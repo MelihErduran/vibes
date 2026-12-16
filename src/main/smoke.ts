@@ -15,8 +15,8 @@
  *      and the video plays again, in step, when there is one. The run's match controller
  *      (src/main/resolver/fixed.ts) is switched to "no video" and back for this.
  *   6. the lock follows the song: a pause (the video pauses on the song's frame, and plays on
- *      with it), a seek far forward and one back, a nudge of +1 s and "Reset" pressed in the
- *      window as a person would, and a video that ends before the song (it is stopped before
+ *      with it), a seek far forward and one back, a nudge of +1 s, three of +0.1 s (which must
+ *      not take a seek) and "Reset" pressed in the window as a person would, and a video that ends before the song (it is stopped before
  *      YouTube's end, the message takes its place, and a seek back brings it again). The end is
  *      reached by setting the match's offset so that the 22-minute video ends a few seconds
  *      ahead of the four-minute song; the offset is put back afterwards.

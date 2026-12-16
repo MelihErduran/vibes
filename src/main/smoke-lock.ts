@@ -8,8 +8,9 @@
  * - `follow`: after anything the video has to follow, it is in step again within a few seconds
  *   and stays so. smoke.ts calls it too, after its own steps (back on screen, the video given
  *   back);
- * - `followTheSong`: the song pauses and plays on, is sought far forward and back, a nudge and
- *   "Reset" are pressed in the window, and the video ends before the song.
+ * - `followTheSong`: the song pauses and plays on, is sought far forward and back, nudges and
+ *   "Reset" are pressed in the window, and the video ends before the song. The small nudges must
+ *   move the video without a seek (D-064).
  *
  * Each step's numbers go into `result`, which smoke.ts writes with the rest as `lock`.
  */
@@ -30,6 +31,7 @@ import {
   STOP_WITHIN_MS,
   stepNumbers,
   stepOutcome,
+  type CommandContext,
   type Observation,
   type OverNumbers,
   type PauseNumbers,
@@ -71,6 +73,8 @@ const BACK_INTO_VIDEO_S = 20;
  * ways, and a report the moment its phase changes, which a nudge does at once.
  */
 const OFFSET_REPORTED_MS = 2_000;
+/** Between two presses of a burst: less than the lock waits for another (NUDGE_DEBOUNCE_MS). */
+const BETWEEN_PRESSES_MS = 100;
 /** How often the stage is read while the video's end is near, for player and message together. */
 const STAGE_READ_MS = 100;
 
@@ -147,8 +151,8 @@ export function createLockCheck(context: LockCheckContext): LockCheck {
   /** Every status, with its true drift where it has one, and every report of the lock. */
   const observations: Observation[] = [];
   const lockReports: SyncReport[] = [];
-  /** When the lock sent each command, by its number. */
-  const sentAt = new Map<number, number>();
+  /** When the lock sent each command, by its number, and whether it was one of speed. */
+  const sent = new Map<number, Pick<CommandContext, 'sentAt' | 'speedOnly'>>();
   /** The numbers of the commands after which the player reported a state other than playing. */
   const stillAfter = new Set<number>();
   /** Hear that something came: a status or a report. */
@@ -346,25 +350,35 @@ export function createLockCheck(context: LockCheckContext): LockCheck {
       await follow(window, step, soughtAt);
     }
 
-    // A nudge of a second through the window, then "Reset", which goes back to the fixed
-    // match's first guess of 0 s (resolver/fixed.ts).
+    // Through the window: a nudge of a second, three small ones in a burst, and "Reset", which
+    // goes back to the fixed match's first guess of 0 s (resolver/fixed.ts).
     const before = truth().offsetSeconds ?? 0;
     const presses = [
       {
         step: 'nudge',
         label: SYNC_BUTTON.nudgeAheadOneSecond,
+        times: 1,
         offsetMs: Math.round((before + 1) * 1000),
       },
-      { step: 'reset', label: SYNC_BUTTON.reset, offsetMs: 0 },
+      {
+        step: 'small-nudges',
+        label: SYNC_BUTTON.nudgeAheadOneTenth,
+        times: 3,
+        offsetMs: Math.round((before + 1.3) * 1000),
+      },
+      { step: 'reset', label: SYNC_BUTTON.reset, times: 1, offsetMs: 0 },
     ];
-    for (const { step, label, offsetMs } of presses) {
+    for (const { step, label, times, offsetMs } of presses) {
       if (!(await readyFor(window, step))) return;
       const pressedAt = Date.now();
-      const pressed = await pressSyncButton(window, label);
-      note(`smoke: press "${label}": ${pressed}`);
-      if (pressed !== 'pressed') {
-        failures.push(`${step}-button-${pressed}`);
-        return;
+      for (let i = 0; i < times; i++) {
+        const pressed = await pressSyncButton(window, label);
+        note(`smoke: press "${label}": ${pressed}`);
+        if (pressed !== 'pressed') {
+          failures.push(`${step}-button-${pressed}`);
+          return;
+        }
+        await delay(BETWEEN_PRESSES_MS);
       }
       const reported = await waitUntil(
         () => lockReports.some((report) => report.at >= pressedAt && report.offsetMs === offsetMs),
@@ -372,6 +386,10 @@ export function createLockCheck(context: LockCheckContext): LockCheck {
       );
       if (!reported) await failUnlessOffScreen(window, step, pressedAt, [`${step}-not-applied`]);
       await follow(window, step, pressedAt);
+      if (step !== 'small-nudges') continue;
+      const commands = result.steps[step]?.commands ?? [];
+      const unseen = commands.length > 0 && commands.every(([, type]) => type === 'speed');
+      if (!unseen) await failUnlessOffScreen(window, step, pressedAt, [`${step}-not-by-speed`]);
     }
 
     await videoOver(window, song, match);
@@ -454,7 +472,7 @@ export function createLockCheck(context: LockCheckContext): LockCheck {
     observe(status) {
       const previous = observations.at(-1)?.status;
       const command = {
-        sentAt: sentAt.get(status.seq) ?? null,
+        ...(sent.get(status.seq) ?? { sentAt: null, speedOnly: false }),
         sawStill:
           stillAfter.has(status.seq) || (previous !== undefined && previous.state !== 'playing'),
       };
@@ -465,7 +483,10 @@ export function createLockCheck(context: LockCheckContext): LockCheck {
     },
     report(report) {
       lockReports.push(report);
-      if (report.command !== null) sentAt.set(report.command.seq, report.at);
+      if (report.command !== null) {
+        const { seq, type } = report.command;
+        sent.set(seq, { sentAt: report.at, speedOnly: type === 'speed' });
+      }
       changed();
     },
     async start(window) {

@@ -7,9 +7,10 @@ Last updated: 2026-12-16, with Melih's list of improvements built on the branch 
 ## Where things stand
 
 - **M0 to M5 are done** and on `main`. Melih runs the packaged app and says it works (2026-12-16).
-- **His list of improvements is built** (D-058 to D-063), except that YouTube's title cannot be removed. It waits for his look and his word before it is merged (D-039).
+- **His list of improvements is built** (D-058 to D-064), except that YouTube's title cannot be removed. It waits for his look and his word before it is merged (D-039).
 - **After it:** M7 (match manager), then M8 (demo mode); he has not settled the order. M6 waits for the D-017 decision.
-- **What last passed, on 2026-12-16:** `npm run check` (3,032 tests) and the packaged smoke check, every step in step. `npm run live` was not run: nothing under `now-playing/` or in the sync engine changed, and he was not asked.
+- **What last passed, on 2026-12-16:** `npm run check` (3,067 tests). The packaged smoke check passed before D-064, not since.
+- **Waiting for Melih to lend the screen and his Spotify:** `npm run smoke -- packaged --full`, then `npm run live -- --lock` and `npm run live -- --plays`, because D-064 changes the sync engine.
 
 ## The improvements, for Melih to look at
 
@@ -20,10 +21,7 @@ Last updated: 2026-12-16, with Melih's list of improvements built on the branch 
 5. **YouTube's own controls,** a setting, as the experiment he asked for (D-063). It works. One press of CC, or one choice of quality, lasts with the setting off again, so it is needed once.
 6. **YouTube's title** shows for about 4 s after every load, play and seek, whatever the app does (D-062).
 
-**For him to decide about the title.** Both ways are allowed by YouTube, and they can go together:
-
-- **Small corrections by speed instead of by seeks** (Claude's recommendation). A seek brings the title back for 4 s; a moment at 1.25 or 0.75 does not, and was exact to about 10 ms in the spike. It would put up to about 0.4 s right, unseen. The first 4 s of each song stay as they are. It changes the sync engine's rule (D-043), so it needs `npm run live -- --lock`, with his permission.
-- **The video starts small beside the cover** and grows once the title has gone. The title is still there, only smaller.
+   Since D-064 (his choice, 2026-12-16) small corrections and nudges go by the video's speed, so the title no longer comes back with them. Its first 4 s stay. One allowed way to soften those is left: the video starts small beside the cover and grows once the title has gone.
 
 **Not seen yet with the real player:** full screen, that is the video making room for the strip without a stutter, the mouse over the player bringing the strip back, and the pointer hiding there. `npm run smoke -- packaged --full` checks the first; it takes over the display for about two minutes, so agree on a moment. The only try was spoiled by the window being minimized.
 

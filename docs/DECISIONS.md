@@ -876,3 +876,30 @@ It shows for 6 s when the song changes and 2.5 s after the mouse moves or a key 
 - **Pressing the rest does no harm.** Pause is undone at once and the video is in step 0.7 s later; a seek is put right in 1.1 s. Unmute is never heard: the window itself is muted, and the host mutes the player again within 250 ms. Another speed is set back to normal by the host (`onPlaybackRateChange`), or the lock would seek for ever. The title and "More videos" open the browser, as they did before.
 
 **The player must be created again for it**, so the main window's app starts again when the setting changes (`Root.tsx`, by key), which resets the lock with it. The host is told in the `hello`, and now says `ready` only in answer to one, so that no player can be created before the host knows.
+
+## D-064 · 2026-12-16 · Small corrections by speed, not by seeks
+
+Melih said yes to it. It replaces "No speed changes" in D-043.
+
+**Why:** YouTube shows the title, a pause button and more for 4 s after every seek, however small, and nothing after a change of speed (D-062).
+
+**What the lock does:** where the video has at most 400 ms to go, for drift or for a nudge, it plays at 1.25 or 0.75 for up to 1.7 s. Further than that it seeks, as before. A song that was sought and a resume in the wrong place still get a seek: the first is a jump anyway, and a play shows the title by itself.
+
+**Measured** (`npx electron spikes/youtube/chrome.cjs --rates`, 16 trials of 0.2 to 1.6 s on two videos, timed by the page):
+
+- The video goes where the speed takes it, less 21 ms [14, 26], whichever way it was moved. The lock allows for that.
+- The player says `playing` throughout, with no `buffering`. Its time is steady within 280 ms of the speed being normal again, in 15 of 16 trials. So the lock believes reports again 300 ms after the end of the change, instead of waiting for a `buffering` that never comes.
+
+**Who ends it:** the command carries its length (`{ type: 'speed', rate, durationMs }`) and the host ends it itself, and at once when any other command comes. A window that stalls can therefore never leave a video running at the wrong speed. This is a timer in the host, which is otherwise kept dumb (D-009), and worth it.
+
+**A video that takes no notice,** as live ones have one speed only, is noticed: if more than half of the way is still to go, the lock seeks, at once for a nudge, and stays with seeks until the next video.
+
+**Small nudges wait for the one before** to end, so that slow clicking on "+0.1 s" adds up without a seek. A large one does not wait.
+
+**Tried** with the real player in the app's window code and a made-up song: nudges of 0.1 to 0.3 s and drifts of 250 and 300 ms ended within 7 ms of their aim, and the title was never seen, looked for more than ten times a second. A nudge of 1 s, a seek, brought it for 4 s.
+
+**The price:** a correction takes up to 1.7 s instead of 0.3 s, during which the drift shrinks. In the simulation the video is still in step within 1.5 s of every play (D-053).
+
+**Not changed:** drift under 100 ms is left alone. That line was drawn for seeks, which cost a jump. It could now be lower, if anyone ever sees such a drift.
+
+**The smoke check** has a step for it: three quick presses of "+0.1 s" must bring the video in step with no seek.

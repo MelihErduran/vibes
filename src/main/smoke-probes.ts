@@ -157,11 +157,15 @@ export async function makeRoomForStrip(window: BrowserWindow, room: boolean): Pr
 
 /**
  * The labels of the sync controls the check presses, as the UI page shows them
- * (src/renderer/src/sync/sync-text.ts: `nudgeLabel(1)` and `SYNC_TEXT.reset.label`), and the name
+ * (src/renderer/src/sync/sync-text.ts: `nudgeLabel(1)`, `nudgeLabel(0.1)` and `SYNC_TEXT.reset.label`), and the name
  * of their row (`SYNC_TEXT.region`). If they change there, the check fails with the button
  * `missing` until they are changed here.
  */
-export const SYNC_BUTTON = { nudgeAheadOneSecond: '+1 s', reset: 'Reset' } as const;
+export const SYNC_BUTTON = {
+  nudgeAheadOneSecond: '+1 s',
+  nudgeAheadOneTenth: '+0.1 s',
+  reset: 'Reset',
+} as const;
 const SYNC_ROW = 'Sync of the video with the song';
 
 /** What became of pressing a button. */

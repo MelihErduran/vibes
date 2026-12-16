@@ -72,6 +72,11 @@ export interface CommandContext {
   /** When the lock sent it: its report's `at`, epoch ms. Null if the check has not heard of it. */
   sentAt: number | null;
   /**
+   * It only changed the speed (D-064): the player then goes on saying `playing`, and its time is
+   * where the video is, also while it plays at another speed.
+   */
+  speedOnly: boolean;
+  /**
    * The player was heard in another state than `playing` after the command (a status with its
    * number), or in the status just before this one. Either way a `playing` status now is the
    * player coming back to it. The main process hears of every change of state, but of only one
@@ -92,7 +97,10 @@ export function saysWhereVideoIs(status: HostStatus, command: CommandContext): b
   const age = status.sampledAt - command.sentAt;
   if (age < STALE_REPORT_MS) return false;
   if (status.state === 'paused') return true;
-  return status.state === 'playing' && (command.sawStill || age >= EFFECT_FALLBACK_MS);
+  return (
+    status.state === 'playing' &&
+    (command.speedOnly || command.sawStill || age >= EFFECT_FALLBACK_MS)
+  );
 }
 
 // ---- Where the song really was -----------------------------------------------------------------
