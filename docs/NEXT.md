@@ -22,6 +22,23 @@ Last updated: 2026-12-15, with M5 built and waiting for Melih's checks at the sc
 - M4's decisions are D-047 to D-052 in `docs/DECISIONS.md`.
 - **The store moved to version 3** (lyrics). A build from `main` older than M4 finds the file too new and runs without its memory for that session; the file is left alone.
 
+## Merging M5
+
+Melih tests M5 in his own time, then merges or asks for changes. The branch is ready: `main` has not moved, so it is a plain fast-forward (D-002), and a fresh clone passes `npm run check` and builds.
+
+To test: `release/mac-arm64/vibes.app` is built from this branch. Do check 1 under "Checks that need Melih at the screen". To see the setup again later: `open --env VIBES_SETUP=show release/mac-arm64/vibes.app`, with vibes quit first.
+
+To merge, from the project folder:
+
+```sh
+git switch main
+git merge --ff-only m5-mac-polish
+git push
+git branch -d m5-mac-polish
+```
+
+Then say in this file that M5 is approved and M6 is next.
+
 ## Waiting on Melih
 
 1. **The M4 look and words:** the size and weight of the lyrics, how dark the backdrop is and how fast it drifts (`styles.css`), and the buttons' words "Lyrics", "Mini", "Full screen", "On top", "Back", "Exit" (`src/renderer/src/layout/ViewButtons.tsx`).
