@@ -18,6 +18,10 @@
 //   line, with every later one of the play too. The trace has a report at every change of state,
 //   so the end of a correction is timed to a few milliseconds.
 // - The corrections for drift the lock sent.
+// - Spotify's own start: how far past the paused position its first reading was (`gap`), and how far
+//   that reading was ahead of the song's line (`stall`: how long the position then stood still).
+// - The kind of pause before it, from the step's marks, because Spotify starts differently after
+//   each (D-053). Plays with no kind are left out.
 
 import { LOCK_LIMITS, MEASURE, readLock, readPlayer, readScreen } from './live-lock.mjs';
 
@@ -54,9 +58,10 @@ function playsOf(steps) {
       (step.commands ?? []).find((c) => c.verb === verb && c.ok === true && c.t1 !== undefined);
     const play = ok('play');
     const pause = ok('pause');
-    return play === undefined || pause === undefined
+    const kind = step.marks?.kind;
+    return play === undefined || pause === undefined || kind === undefined
       ? []
-      : [{ id: step.id, from: play.t1, to: pause.t0 }];
+      : [{ id: step.id, kind, from: play.t1, to: pause.t0 }];
   });
 }
 
@@ -81,8 +86,28 @@ function songLine(trace, from, to) {
   return off.length * 4 > offsets.length ? null : line;
 }
 
-function measurePlay({ id, from, to }, { trace, lock, reports, screen }) {
-  const base = { id, why: null, startErrorMs: null, inStepMs: null, corrections: [], endMs: null };
+/** How Spotify's first reading after the play lies against the paused position and the line. */
+function spotifyStart(trace, from, to, line) {
+  const songs = trace.filter((l) => l.trace === 'sample' && l.kind === 'track');
+  const paused = songs.filter((l) => l.state === 'paused' && l.at < from).at(-1);
+  const first = songs.find((l) => l.state === 'playing' && l.at > from && l.at < to);
+  if (paused === undefined || first === undefined) return { gapMs: null, stallMs: null };
+  return {
+    gapMs: Math.round((first.position - paused.position) * 1000) || 0,
+    stallMs: Math.round((first.position - (line + first.at / 1000)) * 1000) || 0,
+  };
+}
+
+function measurePlay({ id, kind, from, to }, { trace, lock, reports, screen }) {
+  const base = {
+    id,
+    kind,
+    why: null,
+    startErrorMs: null,
+    inStepMs: null,
+    corrections: [],
+    endMs: null,
+  };
   if (screen.offWithin(from, to) > 0) return { ...base, why: 'the window could not be seen' };
   const line = songLine(trace, from, to);
   if (line === null) return { ...base, why: "Spotify's readings do not lie on one line" };
@@ -100,6 +125,7 @@ function measurePlay({ id, from, to }, { trace, lock, reports, screen }) {
   }
   return {
     ...base,
+    ...spotifyStart(trace, from, to, line),
     startErrorMs: Math.round(drifts[0].ms) || 0,
     startedMs: Math.round(drifts[0].at - from),
     inStepMs: inStep === null ? null : Math.round(inStep.at - from),
@@ -116,13 +142,22 @@ export function analysePlays({ steps, trace }) {
   const { reports } = readPlayer(trace, lock.bySeq);
   const context = { trace, lock, reports, screen: readScreen(trace) };
   const plays = playsOf(steps).map((play) => measurePlay(play, context));
+  const kinds = [...new Set(plays.map((p) => p.kind))];
+  return {
+    plays,
+    measured: plays.filter((p) => p.why === null).length,
+    all: sumUp(plays),
+    byKind: Object.fromEntries(kinds.map((k) => [k, sumUp(plays.filter((p) => p.kind === k))])),
+  };
+}
+
+function sumUp(plays) {
   const measured = plays.filter((p) => p.why === null);
   const values = (key) => measured.map((p) => p[key]).filter((v) => v !== null);
   return {
-    plays,
-    measured: measured.length,
     startError: spread(values('startErrorMs')),
     inStep: spread(values('inStepMs')),
+    stall: spread(values('stallMs')),
     neverInStep: measured.filter((p) => p.inStepMs === null).length,
     startedOutOfStep: measured.filter((p) => Math.abs(p.startErrorMs) > LOCK_LIMITS.inStepMs)
       .length,
@@ -143,20 +178,27 @@ export function playsLines(result) {
       : `median ${s.medianMs} ms, ${s.minMs} to ${s.maxMs}, p95 ${s.p95Ms} (n=${s.n})`;
   const lines = result.plays.map((p) =>
     p.why !== null
-      ? `  ${p.id}: not measured: ${p.why}`
-      : `  ${p.id}: started ${p.startErrorMs} ms off after ${p.startedMs} ms; ` +
+      ? `  ${p.id} (${p.kind}): not measured: ${p.why}`
+      : `  ${p.id} (${p.kind}): Spotify's first reading ${p.gapMs} ms past the pause, then still ` +
+        `for ${p.stallMs} ms; the video started ${p.startErrorMs} ms off after ${p.startedMs} ms; ` +
         `in step after ${p.inStepMs === null ? 'never' : `${p.inStepMs} ms`}; corrections: ` +
         `${p.corrections.length === 0 ? 'none' : p.corrections.map((c) => `+${c} ms`).join(', ')}` +
         `; ended ${p.endMs} ms off`,
   );
+  const section = (title, sum) => [
+    `${title}:`,
+    `  Start error (positive: the video is ahead): ${told(sum.startError)}; more than ` +
+      `${LOCK_LIMITS.inStepMs} ms: ${sum.startedOutOfStep}`,
+    `  In step after: ${told(sum.inStep)}; never: ${sum.neverInStep}`,
+    `  Corrected: ${sum.corrected}, more than once: ${sum.correctedMoreThanOnce}; the first ` +
+      `after: ${told(sum.firstCorrection)}`,
+    `  Spotify still for: ${told(sum.stall)}`,
+    `  Off at the end of the play: ${told(sum.end)}`,
+  ];
   return [
     ...lines,
     `Plays measured: ${result.measured} of ${result.plays.length}`,
-    `  Start error (positive: the video is ahead): ${told(result.startError)}; more than ` +
-      `${LOCK_LIMITS.inStepMs} ms: ${result.startedOutOfStep}`,
-    `  In step after: ${told(result.inStep)}; never: ${result.neverInStep}`,
-    `  Corrected: ${result.corrected}, more than once: ${result.correctedMoreThanOnce}; the ` +
-      `first after: ${told(result.firstCorrection)}`,
-    `  Off at the end of the play: ${told(result.end)}`,
+    ...Object.entries(result.byKind).flatMap(([kind, sum]) => section(`After a ${kind}`, sum)),
+    ...section('All', result.all),
   ];
 }

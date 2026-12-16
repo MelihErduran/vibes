@@ -9,7 +9,7 @@
 //   npm run live -- --out <dir>                  the same, writing into <dir> (outside the repo)
 //   npm run live -- --lock                       the same steps with a video, and judges the
 //                                                sync lock too (scripts/live-lock.mjs)
-//   npm run live -- --plays [n]                  only play and pause, n times (20): how long the
+//   npm run live -- --plays [n]                  only play and pause, n times (21): how long the
 //                                                video takes to be in step after a play
 //                                                (scripts/live-plays.mjs). Measures, judges nothing
 //   npm run live -- --restore --out <dir>        puts Spotify back as a run that died left it
@@ -139,10 +139,20 @@ const SEEK_BACK_S = 20;
 const END_MARGIN_S = 13;
 
 /**
- * A play of `--plays`, and the pause after it. The play is long enough for the slowest correction
- * seen (D-052: in step after 4.09 s), the pause for the video to be put on the song's frame.
+ * A play of `--plays`, long enough for the slowest correction seen (D-052: in step after 4.09 s),
+ * and what comes before it, in turn, because Spotify starts differently after each (D-053): a short
+ * pause (still long enough for the video to be put on the song's frame), a long one, and a
+ * seek while paused.
  */
-const PLAYS = { count: 20, playMs: 5_000, pausedMs: 2_500 };
+const PLAYS = {
+  count: 21,
+  playMs: 5_000,
+  before: [
+    { kind: 'short pause', pausedMs: 2_500 },
+    { kind: 'long pause', pausedMs: 12_000 },
+    { kind: 'seek while paused', pausedMs: 2_500, seekBy: -2 },
+  ],
+};
 
 /** Steady play shorter than this says too little: the song is too short for the check. */
 const MIN_STEADY_S = 20;
@@ -714,7 +724,7 @@ async function playAndSeek(ctx) {
 /** `--plays`: the song played and paused over and over, and nothing else. */
 async function playManyTimes(ctx, count) {
   const perPlay = PLAYS.playMs / 1000 + 0.5;
-  const needed = count * perPlay + END_MARGIN_S;
+  const needed = (count + 1) * perPlay + END_MARGIN_S;
   const { durationSeconds } = ctx.original;
   if ((durationSeconds ?? 0) < needed + 1) {
     throw new Abort(
@@ -729,13 +739,25 @@ async function playManyTimes(ctx, count) {
   }
   beginStep('B', 'Paused baseline');
   await sleep(WAIT.baseline);
+  // One play first, not counted: the pause before it was as long as it happened to be.
+  beginStep('P00', 'play once');
+  await act(ctx, 'play');
+  await sleep(PLAYS.playMs);
+  await act(ctx, 'pause');
   for (let i = 1; i <= count; i += 1) {
-    beginStep(`P${String(i).padStart(2, '0')}`, `play ${i} of ${count}`);
+    const before = PLAYS.before[(i - 1) % PLAYS.before.length];
+    beginStep(`P${String(i).padStart(2, '0')}`, `play ${i} of ${count}, after a ${before.kind}`);
+    mark('kind', before.kind);
+    await sleep(before.pausedMs);
+    if (before.seekBy !== undefined) {
+      await act(ctx, 'seekBy', before.seekBy);
+      await sleep(before.pausedMs);
+    }
     await act(ctx, 'play');
     await sleep(PLAYS.playMs);
     await act(ctx, 'pause');
-    await sleep(PLAYS.pausedMs);
   }
+  await sleep(WAIT.settle);
 }
 
 async function changeTracks(ctx) {

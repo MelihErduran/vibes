@@ -16,20 +16,29 @@ interface Spread {
 
 interface Play {
   id: string;
+  kind: string;
   why: string | null;
   startErrorMs: number | null;
   inStepMs: number | null;
   corrections: number[];
   endMs: number | null;
+  gapMs: number | null;
+  stallMs: number | null;
+}
+
+interface Sum {
+  startError: Spread | null;
+  inStep: Spread | null;
+  stall: Spread | null;
+  startedOutOfStep: number;
+  corrected: number;
 }
 
 interface PlaysResult {
   plays: Play[];
   measured: number;
-  startError: Spread | null;
-  inStep: Spread | null;
-  startedOutOfStep: number;
-  corrected: number;
+  all: Sum;
+  byKind: Record<string, Sum>;
 }
 
 interface LivePlays {
@@ -47,6 +56,8 @@ interface PlayOptions {
   stallMs: number;
   /** When the lock corrects the video, after the play; it lands 10 ms off. */
   correctedAt?: number;
+  /** What came before it. */
+  kind?: string;
   /** The window is covered during the play. */
   covered?: boolean;
 }
@@ -57,7 +68,7 @@ interface PlayOptions {
  */
 function play(
   index: number,
-  { stallMs, correctedAt, covered }: PlayOptions,
+  { stallMs, correctedAt, kind = 'long pause', covered }: PlayOptions,
 ): { step: unknown; trace: TraceLine[] } {
   const start = T0 + index * 8_000;
   const end = start + 5_000;
@@ -77,7 +88,14 @@ function play(
     add('window', start + 1_000, { shown: false });
     add('window', start + 2_000, { shown: true });
   }
-  for (let t = start; t < end; t += 250) {
+  add('sample', start - 200, {
+    at: start - 200,
+    kind: 'track',
+    state: 'paused',
+    position: song,
+    track: 1,
+  });
+  for (let t = start + 100; t < end; t += 250) {
     const position = song + Math.max(0, t - start - stallMs) / 1000;
     add('sample', t, { at: t, kind: 'track', state: 'playing', position, track: 1 });
   }
@@ -100,6 +118,7 @@ function play(
     step: {
       id: `P${String(index + 1)}`,
       commands: [command('play', start), command('pause', end + 5)],
+      marks: { kind },
     },
     trace: trace.sort((a, b) => a.t - b.t),
   };
@@ -137,18 +156,26 @@ describe('a play', () => {
   });
 });
 
-it('sums the plays up', () => {
+it("tells how Spotify's own position started", () => {
+  // The first reading, 100 ms after the play, is at the paused position: it stands still till 200.
+  expect(measure({ stallMs: 200 }).plays[0]).toMatchObject({ gapMs: 0, stallMs: 100 });
+  expect(measure({ stallMs: 0 }).plays[0]).toMatchObject({ gapMs: 100, stallMs: 0 });
+});
+
+it('sums the plays up, by what came before them', () => {
   const result = measure(
-    { stallMs: 80 },
+    { stallMs: 80, kind: 'short pause' },
     { stallMs: 200, correctedAt: 2_800 },
     { stallMs: 300, correctedAt: 1_500 },
   );
-  expect(result).toMatchObject({
-    measured: 3,
+  expect(result.measured).toBe(3);
+  expect(result.all).toMatchObject({
     startError: { n: 3, medianMs: 200, minMs: 80, maxMs: 300 },
     inStep: { n: 3, medianMs: 1_800, minMs: 320, maxMs: 3_100 },
     startedOutOfStep: 2,
     corrected: 2,
   });
+  expect(result.byKind['short pause']?.startError?.n).toBe(1);
+  expect(result.byKind['long pause']?.startError?.n).toBe(2);
   expect(playsLines(result).join('\n')).toContain('Plays measured: 3 of 3');
 });
