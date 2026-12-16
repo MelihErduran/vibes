@@ -399,6 +399,9 @@ export function createSmoke(outFile: string): Smoke {
     const loadsBefore = loads;
     controller.setMode('full');
     const played = await until(playedFor(2), RESUME_TIMEOUT_MS);
+    // macOS hides the window for about half a second while it moves it to a Space of its own, so
+    // only what happens once the video plays there says that somebody left it.
+    const settledAt = played === 'met' ? Date.now() : startedStepAt;
     const step: FullStep = {
       mode: controller.current().mode,
       played,
@@ -438,7 +441,7 @@ export function createSmoke(outFile: string): Smoke {
     listeners.delete(listener);
 
     // Someone switched to another Space or minimized the window: the player paused, as it must.
-    const left = windowEvents.some(([at, event]) => at >= startedStepAt && event === 'hide');
+    const left = windowEvents.some(([at, event]) => at >= settledAt && event === 'hide');
     if (left || !(await onScreenNow(window))) {
       environment.push('window-not-on-screen-in-full-window');
     } else {

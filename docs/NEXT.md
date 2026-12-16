@@ -9,8 +9,8 @@ Last updated: 2026-12-16, with Melih's list of improvements built on the branch 
 - **M0 to M5 are done** and on `main`. Melih runs the packaged app and says it works (2026-12-16).
 - **His list of improvements is built** (D-058 to D-064), except that YouTube's title cannot be removed. It waits for his look and his word before it is merged (D-039).
 - **After it:** M7 (match manager), then M8 (demo mode); he has not settled the order. M6 waits for the D-017 decision.
-- **What last passed, on 2026-12-16:** `npm run check` (3,067 tests). The packaged smoke check passed before D-064, not since.
-- **Waiting for Melih to lend the screen and his Spotify:** `npm run smoke -- packaged --full`, then `npm run live -- --lock` and `npm run live -- --plays`, because D-064 changes the sync engine.
+- **What last passed, on 2026-12-16:** `npm run check` (3,067 tests) and `npm run smoke -- packaged --full`, full screen included: the video plays on while it makes room for the strip, and three small nudges go by speed, with no seek.
+- **Still to pass, because D-064 changes the sync engine:** `npm run live -- --lock` and `npm run live -- --plays`. The first was tried on 2026-12-16 and proved nothing: something other than the test paused Spotify 4 to 4.5 s after each of its three plays. The app sends Spotify nothing (D-020). Find out what it was before trying again; the same account playing on another device is the first thing to rule out.
 
 ## The improvements, for Melih to look at
 
@@ -23,7 +23,7 @@ Last updated: 2026-12-16, with Melih's list of improvements built on the branch 
 
    Since D-064 (his choice, 2026-12-16) small corrections and nudges go by the video's speed, so the title no longer comes back with them. Its first 4 s stay. One allowed way to soften those is left: the video starts small beside the cover and grows once the title has gone.
 
-**Not seen yet with the real player:** full screen, that is the video making room for the strip without a stutter, the mouse over the player bringing the strip back, and the pointer hiding there. `npm run smoke -- packaged --full` checks the first; it takes over the display for about two minutes, so agree on a moment. The only try was spoiled by the window being minimized.
+**Not seen yet:** a real mouse over the player in full screen, bringing the strip back and hiding the pointer. The smoke check moves a made-up one.
 
 ## Waiting on Melih
 
