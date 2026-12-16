@@ -24,6 +24,8 @@ const STATUS_INTERVAL_MS = 250;
 /** Origin of the page framing us. The response's CSP (frame-ancestors) guarantees it is the UI. */
 const uiOrigin = location.ancestorOrigins[0];
 
+/** Whether the player gets YouTube's own controls: as the UI's first message says. */
+let controls = false;
 let apiRequested = false;
 let player: YT.Player | undefined;
 let playerReady = false;
@@ -75,9 +77,10 @@ function createPlayer(videoId: string): void {
     videoId,
     playerVars: {
       // The song's audio and transport live in Spotify, so the player shows no controls of
-      // its own. Every parameter here is a documented one. There is no `autoplay`: playback
-      // starts from onReady, after the player has been muted.
-      controls: 0,
+      // its own unless the user wants them, for captions and quality (D-063). Every parameter
+      // here is a documented one. There is no `autoplay`: playback starts from onReady, after
+      // the player has been muted.
+      controls: controls ? 1 : 0,
       disablekb: 1,
       fs: 0,
       iv_load_policy: 3,
@@ -92,6 +95,13 @@ function createPlayer(videoId: string): void {
         startPending();
       },
       onStateChange: postStatus,
+      onPlaybackQualityChange: (event) => {
+        post({ type: 'quality', quality: event.data });
+      },
+      // YouTube's settings menu offers other speeds. The song has one.
+      onPlaybackRateChange: (event) => {
+        if (event.data !== 1) event.target.setPlaybackRate(1);
+      },
       onError: (event) => {
         post({ type: 'error', code: event.data });
       },
@@ -118,6 +128,7 @@ function load(command: LoadCommand): void {
 function handle(command: HostCommand): void {
   switch (command.type) {
     case 'hello':
+      controls = command.controls;
       post({ type: 'ready' });
       postStatus();
       break;
@@ -159,7 +170,6 @@ function start(): void {
   });
 
   setInterval(postStatus, STATUS_INTERVAL_MS);
-  post({ type: 'ready' });
 }
 
 start();

@@ -47,8 +47,13 @@ import { useSyncSettings } from './sync/useSyncSettings';
 /** What the match comes to while the cover shows: nothing for the player, nor for the rows. */
 const NO_MATCH: Match = { status: 'none' };
 
-export function App() {
-  const host = usePlayerHost();
+interface AppProps {
+  /** Fixed for the component's life: usePlayerHost.ts. */
+  youtubeControls: boolean;
+}
+
+export function App({ youtubeControls }: AppProps) {
+  const host = usePlayerHost(youtubeControls);
   const { status, error, onStatus } = host;
   const visibility = usePlayerVisibility();
   const nowPlaying = useNowPlaying();
@@ -228,6 +233,7 @@ export function App() {
             info={info}
             hostReady={host.ready}
             status={status}
+            quality={host.quality}
             error={error}
             visibility={visibility}
             nowPlaying={nowPlaying}

@@ -37,12 +37,15 @@ export function playerStateFromCode(code: number): PlayerState {
 /**
  * UI -> host.
  *
+ * `hello` comes first, and says whether the player shows YouTube's own controls. That is fixed when
+ * the player is created, so it holds for as long as the page does.
+ *
  * `load` plays the video once it has loaded. `stop` is for when there is no video to show: the
  * player stops and drops the current video (and any it was about to load), so nothing can
  * resume it; the next video comes with a new `load`.
  */
 export type HostCommand =
-  | { type: 'hello' }
+  | { type: 'hello'; controls: boolean }
   | { type: 'load'; videoId: string; startSeconds: number }
   | { type: 'play' }
   | { type: 'pause' }
@@ -83,9 +86,14 @@ export interface HostStatus {
 
 /** Host -> UI. */
 export type HostEvent =
-  { type: 'ready' } | { type: 'status'; status: HostStatus } | { type: 'error'; code: number };
+  | { type: 'ready' }
+  | { type: 'status'; status: HostStatus }
+  /** The quality YouTube has chosen, in its own words (`hd720`). Nobody can ask for another. */
+  | { type: 'quality'; quality: string }
+  | { type: 'error'; code: number };
 
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
+const QUALITY = /^[a-z0-9]{1,16}$/;
 
 export function isVideoId(value: unknown): value is string {
   return typeof value === 'string' && VIDEO_ID.test(value);
@@ -139,6 +147,9 @@ export function parseHostCommand(data: unknown): NumberedCommand | null {
 function parseCommand(message: Record<string, unknown>): HostCommand | null {
   switch (message.type) {
     case 'hello':
+      return typeof message.controls === 'boolean'
+        ? { type: 'hello', controls: message.controls }
+        : null;
     case 'play':
     case 'pause':
     case 'stop':
@@ -163,6 +174,10 @@ export function parseHostEvent(data: unknown): HostEvent | null {
     case 'error':
       return Number.isInteger(message.code)
         ? { type: 'error', code: message.code as number }
+        : null;
+    case 'quality':
+      return typeof message.quality === 'string' && QUALITY.test(message.quality)
+        ? { type: 'quality', quality: message.quality }
         : null;
     case 'status': {
       const status = parseHostStatus(message.status);

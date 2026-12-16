@@ -49,7 +49,8 @@ describe('playerStateFromCode', () => {
 
 describe('commands', () => {
   const commands: HostCommand[] = [
-    { type: 'hello' },
+    { type: 'hello', controls: true },
+    { type: 'hello', controls: false },
     { type: 'play' },
     { type: 'pause' },
     { type: 'stop' },
@@ -75,6 +76,8 @@ describe('commands', () => {
       [],
       { channel: PLAYER_CHANNEL },
       { channel: PLAYER_CHANNEL, seq: 1, type: 'unmute' },
+      { channel: PLAYER_CHANNEL, seq: 0, type: 'hello' },
+      { channel: PLAYER_CHANNEL, seq: 0, type: 'hello', controls: 1 },
       { channel: PLAYER_CHANNEL, seq: 1, type: 'load', videoId: 'nope', startSeconds: 0 },
       { channel: PLAYER_CHANNEL, seq: 1, type: 'load', videoId: 'M7lc1UVf-VE' },
       { channel: PLAYER_CHANNEL, seq: 1, type: 'load', videoId: 'M7lc1UVf-VE', startSeconds: -1 },
@@ -119,6 +122,7 @@ describe('events', () => {
   it('survive a round trip through the envelope', () => {
     const events: HostEvent[] = [
       { type: 'ready' },
+      { type: 'quality', quality: 'hd1080' },
       { type: 'error', code: 153 },
       { type: 'status', status },
     ];

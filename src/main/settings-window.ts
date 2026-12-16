@@ -27,7 +27,7 @@ export function createSettingsWindow({ preload, url, onClosed }: SettingsWindowO
       }
       const next = new BrowserWindow({
         width: 560,
-        height: 612,
+        height: 760,
         useContentSize: true,
         resizable: false,
         maximizable: false,

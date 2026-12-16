@@ -109,7 +109,7 @@ export interface IpcOptions {
   showing: ShowingOwner;
   /** How the window is shown. Changes are pushed on `IPC.view` by its owner. */
   view: ViewController;
-  /** Open at login and the hotkeys. Changes are pushed on `IPC.appSettings` by their owner. */
+  /** Open at login, the hotkeys and YouTube's own controls. Changes are pushed on `IPC.appSettings` by their owner. */
   settings: AppSettingsOwner;
   openSettings: () => void;
   /** The first-run setup. Changes are pushed on `IPC.setup` by its owner. */
@@ -368,6 +368,11 @@ export function registerIpc({
   ipcMain.on(IPC.setOpenAtLogin, (event, open: unknown) => {
     if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
     if (typeof open === 'boolean') settings.setOpenAtLogin(open);
+  });
+
+  ipcMain.on(IPC.setYouTubeControls, (event, show: unknown) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    if (typeof show === 'boolean') settings.setYouTubeControls(show);
   });
 
   ipcMain.on(IPC.setHotkey, (event, command: unknown, accelerator: unknown) => {

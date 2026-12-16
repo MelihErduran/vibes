@@ -8,14 +8,17 @@ export interface AppSettings {
   /** Null where it cannot be set: in development macOS would open Electron, not vibes. */
   openAtLogin: boolean | null;
   hotkeys: Hotkeys;
+  /** Show the controls YouTube's player has of its own: captions, quality and the rest (D-063). */
+  youtubeControls: boolean;
 }
 
 export function parseAppSettings(value: unknown): AppSettings | null {
   if (typeof value !== 'object' || value === null) return null;
-  const { openAtLogin, hotkeys } = value as Record<string, unknown>;
+  const { openAtLogin, hotkeys, youtubeControls } = value as Record<string, unknown>;
   const parsed = parseHotkeys(hotkeys);
   if (parsed === null || (openAtLogin !== null && typeof openAtLogin !== 'boolean')) return null;
-  return { openAtLogin, hotkeys: parsed };
+  if (typeof youtubeControls !== 'boolean') return null;
+  return { openAtLogin, hotkeys: parsed, youtubeControls };
 }
 
 /**

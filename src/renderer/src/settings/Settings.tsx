@@ -26,7 +26,7 @@ export function Settings() {
   const view = useView();
   const showing = useShowing(null, null);
   if (settings === null) return null;
-  const { openAtLogin, hotkeys } = settings;
+  const { openAtLogin, hotkeys, youtubeControls } = settings;
 
   return (
     <main className="settings">
@@ -86,6 +86,24 @@ export function Settings() {
         <p className="field-help">
           What you choose for a song with “Cover” or “Lyrics” is kept for that song and comes first.
           No video is looked up for a song that shows its cover.
+        </p>
+      </section>
+      <section>
+        <h2>YouTube’s player</h2>
+        <label className="field-row">
+          <input
+            type="checkbox"
+            checked={youtubeControls}
+            onChange={(event) => {
+              window.vibes.setYouTubeControls(event.target.checked);
+            }}
+          />
+          Show its own controls over the video
+        </label>
+        <p className="field-help">
+          For captions (CC) and quality (the gear). YouTube remembers what you choose, also after
+          this is off again. They show when the mouse moves over the video and when one starts. The
+          video stays silent and goes on following Spotify, whatever is pressed there.
         </p>
       </section>
       <section>

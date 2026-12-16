@@ -272,6 +272,7 @@ describe('registerIpc', () => {
   const settings = {
     current: vi.fn(),
     setOpenAtLogin: vi.fn(),
+    setYouTubeControls: vi.fn(),
     setHotkey: vi.fn(),
     resetHotkeys: vi.fn(),
     recordHotkey: vi.fn(),
@@ -432,6 +433,7 @@ describe('registerIpc', () => {
       [IPC.setLyricsShown, TRACK, false],
       [IPC.setLyricsShift, TRACK, 0.5],
       [IPC.setCoverAlways, true],
+      [IPC.setYouTubeControls, true],
     ];
     for (const [channel, ...args] of messages) {
       call(channel, fromPlayerHost, ...args);
@@ -633,6 +635,13 @@ describe('registerIpc', () => {
     call(IPC.setOutputLatency, fromUi, 0);
     call(IPC.setOutputLatency, fromUi, MAX_OUTPUT_LATENCY_SECONDS);
     expect(sync.setOutputLatency.mock.calls).toEqual([[0], [MAX_OUTPUT_LATENCY_SECONDS]]);
+  });
+
+  it('switches YouTube’s controls on and off, and nothing in between', () => {
+    for (const value of [undefined, null, 1, 'true']) call(IPC.setYouTubeControls, fromUi, value);
+    expectNoAction();
+    call(IPC.setYouTubeControls, fromUi, true);
+    expect(settings.setYouTubeControls).toHaveBeenCalledExactlyOnceWith(true);
   });
 
   it('passes on what to show with a song, checked', () => {

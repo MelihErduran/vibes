@@ -36,6 +36,7 @@ export interface DebugPanelProps {
   info: AppInfo | null;
   hostReady: boolean;
   status: HostStatus | null;
+  quality: string | null;
   error: PlayerError | null;
   visibility: PlayerVisibility;
   nowPlaying: NowPlayingSnapshot;
@@ -69,6 +70,7 @@ export function DebugPanel({
   info,
   hostReady,
   status,
+  quality,
   error,
   visibility,
   nowPlaying,
@@ -150,6 +152,7 @@ export function DebugPanel({
             value={status ? (status.muted ? 'muted' : 'NOT MUTED') : '—'}
             bad={status?.muted === false}
           />
+          <Field name="quality" value={quality ?? '—'} />
           <Field name="matched" value={readout.video} />
           <Field
             name="build"

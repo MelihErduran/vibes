@@ -485,6 +485,7 @@ if (!app.requestSingleInstanceLock()) {
     const settings = createAppSettings({
       login: loginItem,
       hotkeys: hotkeysOwner,
+      store,
       onChange: (next) => {
         sendToAllWindows(IPC.appSettings, next);
       },

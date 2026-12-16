@@ -40,6 +40,16 @@ declare namespace YT {
     data: number;
   }
 
+  /** `data` is the quality's name, such as `hd720`. */
+  interface OnPlaybackQualityChangeEvent extends PlayerEvent {
+    data: string;
+  }
+
+  /** `data` is the new speed, 1 for normal. */
+  interface OnPlaybackRateChangeEvent extends PlayerEvent {
+    data: number;
+  }
+
   interface PlayerOptions {
     width?: number | string;
     height?: number | string;
@@ -48,6 +58,8 @@ declare namespace YT {
     events?: {
       onReady?: (event: PlayerEvent) => void;
       onStateChange?: (event: OnStateChangeEvent) => void;
+      onPlaybackQualityChange?: (event: OnPlaybackQualityChangeEvent) => void;
+      onPlaybackRateChange?: (event: OnPlaybackRateChangeEvent) => void;
       onError?: (event: OnErrorEvent) => void;
     };
   }
@@ -77,6 +89,7 @@ declare namespace YT {
     getDuration(): number;
     getAvailablePlaybackRates(): number[];
     getPlaybackRate(): number;
+    setPlaybackRate(suggestedRate: number): void;
 
     destroy(): void;
   }

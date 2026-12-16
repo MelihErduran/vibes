@@ -168,6 +168,9 @@ const bridge: VibesBridge = {
   setOpenAtLogin: (open) => {
     ipcRenderer.send(IPC.setOpenAtLogin, open);
   },
+  setYouTubeControls: (show) => {
+    ipcRenderer.send(IPC.setYouTubeControls, show);
+  },
   setHotkey: (command, accelerator) => {
     ipcRenderer.send(IPC.setHotkey, command, accelerator);
   },
