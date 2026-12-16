@@ -23,6 +23,9 @@
  *
  *   VIBES_SMOKE_OUT=/tmp/vibes-smoke.json  <the app>
  *
+ * The sync lock's reports (src/shared/sync.ts) are kept in the result as `sync`, and each command
+ * and change of phase is noted in the timeline; no check depends on them yet.
+ *
  * The result is written as JSON with a screenshot next to it. Exit code 0: every check
  * passed. 2: a check failed. 3: inconclusive, because the window was not really on screen
  * (another Space, a full-screen app in front, a locked screen), which this check needs.
@@ -39,8 +42,9 @@ import {
   type WebFrameMain,
 } from 'electron';
 import { PLAYER_HOST_ORIGIN } from '@shared/app-identity';
-import type { PlayerReport } from '@shared/ipc';
+import type { PlayerEventReport, PlayerReport } from '@shared/ipc';
 import type { HostStatus } from '@shared/player-protocol';
+import type { SyncPhase, SyncReport } from '@shared/sync';
 import { getAppInfo } from './ipc';
 import type { SongControl } from './now-playing/simulated';
 import type { StoreProbe } from './store/probe';
@@ -201,7 +205,8 @@ export function smokeOutputPath(): string | undefined {
 
 export function createSmoke(outFile: string): Smoke {
   const startedAt = Date.now();
-  const listeners = new Set<(report: PlayerReport) => void>();
+  /** Hear every report about the player (statuses and errors), not the sync lock's. */
+  const listeners = new Set<(report: PlayerEventReport) => void>();
   let attached = false;
   /** macOS has reported the window as actually visible on screen at least once. */
   let seenOnScreen = false;
@@ -221,9 +226,17 @@ export function createSmoke(outFile: string): Smoke {
    */
   let cover: BaseWindow | undefined;
   let firstPlayingAtMs: number | undefined;
-  let lastReport: PlayerReport | undefined;
+  /** The last status or error: the sync lock's reports are kept apart, in `sync`. */
+  let lastReport: PlayerEventReport | undefined;
   let everUnmuted = false;
   let reports = 0;
+  /**
+   * What the sync lock reported (src/shared/sync.ts): how many reports, the last, and the drift
+   * of each that was sent while it was locked. Recorded for whoever reads the result; no check
+   * depends on it.
+   */
+  const sync = { reports: 0, last: null as SyncReport | null, lockedDriftMs: [] as number[] };
+  let lastSyncPhase: SyncPhase | undefined;
   let storeProbe: StoreProbe | undefined;
   let matchControl: { setHasVideo(hasVideo: boolean): void } | undefined;
   let songControl: SongControl | undefined;
@@ -278,6 +291,24 @@ export function createSmoke(outFile: string): Smoke {
     cover = undefined;
   }
 
+  /** Keeps what the sync lock reports, and notes each command and change of phase. */
+  function onSyncReport(report: SyncReport): void {
+    sync.reports += 1;
+    sync.last = report;
+    if (report.phase === 'locked' && report.driftMs !== null) {
+      sync.lockedDriftMs.push(report.driftMs);
+    }
+    const { command } = report;
+    if (command !== null) {
+      const where = command.seconds === null ? '' : ` ${command.seconds.toFixed(2)} s`;
+      note(`sync: ${command.type}${where} (${command.reason})`);
+    }
+    if (report.phase !== lastSyncPhase) {
+      lastSyncPhase = report.phase;
+      note(`sync: ${report.phase}`);
+    }
+  }
+
   /**
    * `failures` are checks that failed. `environment` lists reasons the run could not prove
    * anything; they only matter when nothing failed.
@@ -300,6 +331,7 @@ export function createSmoke(outFile: string): Smoke {
       everUnmuted,
       reports,
       lastReport: lastReport ?? null,
+      sync,
       timeline,
     };
     mkdirSync(dirname(outFile), { recursive: true });
@@ -315,7 +347,7 @@ export function createSmoke(outFile: string): Smoke {
         listeners.delete(listener);
         resolve(result);
       };
-      const listener = (report: PlayerReport): void => {
+      const listener = (report: PlayerEventReport): void => {
         if (report.kind === 'error') settle('player-error');
         else if (condition(report.status)) settle('met');
       };
@@ -592,6 +624,10 @@ export function createSmoke(outFile: string): Smoke {
       });
     },
     onPlayerReport(report) {
+      if (report.kind === 'sync') {
+        onSyncReport(report.report);
+        return;
+      }
       reports += 1;
       lastReport = report;
       if (report.kind === 'status') {

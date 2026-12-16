@@ -7,7 +7,8 @@
  * Then it checks every argument, because the renderer is less trusted than the main process:
  * strings only, track URIs of a plausible shape, video ids by `isVideoId`, integer error codes,
  * offsets and latencies as finite numbers within their limits (`isOffsetSeconds`,
- * `isOutputLatencySeconds`, src/shared/sync.ts), and pasted text and API keys no longer than
+ * `isOutputLatencySeconds`, src/shared/sync.ts), the player's and the sync lock's reports by their
+ * parsers (`parseHostStatus`, `parseSyncReport`), and pasted text and API keys no longer than
  * `MAX_UI_TEXT_LENGTH` (longer is refused, never cut). A bad message on a one-way channel is
  * dropped. A bad request gets the refusal that fits (`not-a-video`, `empty`) when there is
  * one, and is rejected otherwise. Error messages are fixed strings: no argument, and above all
@@ -19,7 +20,7 @@ import { IPC, MAX_UI_TEXT_LENGTH, type AppInfo, type PlayerReport } from '@share
 import { isTrackUri, type PinResult, type SetApiKeyResult } from '@shared/match';
 import type { NowPlayingSnapshot } from '@shared/now-playing';
 import { isVideoId, isVideoUnplayable, parseHostStatus } from '@shared/player-protocol';
-import { isOffsetSeconds, isOutputLatencySeconds } from '@shared/sync';
+import { isOffsetSeconds, isOutputLatencySeconds, parseSyncReport } from '@shared/sync';
 import type { MatchController } from './resolver/controller';
 import type { SyncSettingsOwner } from './sync-settings';
 
@@ -45,6 +46,10 @@ export function parsePlayerReport(value: unknown): PlayerReport | null {
     return Number.isInteger(value.code) && typeof value.message === 'string'
       ? { kind: 'error', code: value.code as number, message: value.message.slice(0, 200) }
       : null;
+  }
+  if (value.kind === 'sync') {
+    const report = parseSyncReport(value.report);
+    return report ? { kind: 'sync', report } : null;
   }
   return null;
 }

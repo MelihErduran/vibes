@@ -3,12 +3,16 @@ import {
   DEFAULT_SYNC_SETTINGS,
   MAX_OFFSET_SECONDS,
   MAX_OUTPUT_LATENCY_SECONDS,
+  MAX_REPORTED_DRIFT_MS,
   isOffsetSeconds,
   isOutputLatencySeconds,
+  parseSyncReport,
   parseSyncSettings,
   parseVideoOffset,
   roundToMs,
   videoPositionFor,
+  type SyncCommandReport,
+  type SyncReport,
   type VideoOffset,
 } from './sync';
 
@@ -148,5 +152,112 @@ describe('parseSyncSettings', () => {
     ['an infinite latency', { outputLatencySeconds: Number.POSITIVE_INFINITY }],
   ])('refuses %s', (_name, value) => {
     expect(parseSyncSettings(value)).toBeNull();
+  });
+});
+
+describe('parseSyncReport', () => {
+  const T0 = Date.UTC(2026, 11, 15, 20);
+  const locked: SyncReport = {
+    at: T0,
+    phase: 'locked',
+    driftMs: -12,
+    offsetMs: 4_500,
+    latencyMs: 0,
+    command: null,
+  };
+  const load: SyncCommandReport = { seq: 1, type: 'load', reason: 'load', seconds: 10.85 };
+
+  it('accepts a report with or without a command, unchanged', () => {
+    const valid: SyncReport[] = [
+      locked,
+      { ...locked, phase: 'idle', driftMs: null, offsetMs: null },
+      { ...locked, phase: 'loading', driftMs: null, command: load },
+      { ...locked, command: { seq: 9, type: 'seek', reason: 'drift', seconds: 0 } },
+      { ...locked, command: { seq: 2, type: 'pause', reason: 'off-screen', seconds: null } },
+      { ...locked, command: { seq: 3, type: 'play', reason: 'on-screen', seconds: null } },
+      { ...locked, command: { seq: 4, type: 'stop', reason: 'no-video', seconds: null } },
+      {
+        ...locked,
+        offsetMs: -MAX_OFFSET_SECONDS * 1000,
+        latencyMs: MAX_OUTPUT_LATENCY_SECONDS * 1000,
+      },
+      { ...locked, driftMs: MAX_REPORTED_DRIFT_MS },
+    ];
+    for (const report of valid) expect(parseSyncReport(report)).toEqual(report);
+  });
+
+  it('accepts every phase and every reason', () => {
+    const phases = [
+      'idle',
+      'off-screen',
+      'before-start',
+      'loading',
+      'settling',
+      'locked',
+      'paused',
+      'over',
+      'failed',
+    ] as const;
+    for (const phase of phases) expect(parseSyncReport({ ...locked, phase })?.phase).toBe(phase);
+    const reasons = [
+      'load',
+      'no-video',
+      'over',
+      'off-screen',
+      'on-screen',
+      'before-start',
+      'song-paused',
+      'song-resumed',
+      'song-seeked',
+      'offset-changed',
+      'drift',
+      'unexpected-state',
+    ] as const;
+    for (const reason of reasons) {
+      const report = { ...locked, command: { ...load, reason } };
+      expect(parseSyncReport(report)?.command?.reason).toBe(reason);
+    }
+  });
+
+  it('drops fields that are not part of the contract, at every level', () => {
+    const padded = {
+      ...locked,
+      videoId: 'AAAAAAAAAA1',
+      command: { ...load, command: { type: 'load', videoId: 'AAAAAAAAAA1' }, videoId: 'x' },
+    };
+    expect(parseSyncReport(padded)).toEqual({ ...locked, command: load });
+  });
+
+  it.each<[string, unknown]>([
+    ['null', null],
+    ['an array', [locked]],
+    ['no time', { ...locked, at: undefined }],
+    ['a time in a string', { ...locked, at: String(T0) }],
+    ['an unknown phase', { ...locked, phase: 'drifting' }],
+    ['an inherited property as a phase', { ...locked, phase: 'constructor' }],
+    ['no drift field', { ...locked, driftMs: undefined }],
+    ['a drift past the limit', { ...locked, driftMs: MAX_REPORTED_DRIFT_MS + 1 }],
+    ['a NaN drift', { ...locked, driftMs: Number.NaN }],
+    ['an offset past the limit', { ...locked, offsetMs: (MAX_OFFSET_SECONDS + 1) * 1000 }],
+    ['an offset in a string', { ...locked, offsetMs: '4500' }],
+    ['no latency', { ...locked, latencyMs: null }],
+    ['a negative latency', { ...locked, latencyMs: -1 }],
+    ['a latency past the limit', { ...locked, latencyMs: MAX_OUTPUT_LATENCY_SECONDS * 1000 + 1 }],
+    ['no command field', { ...locked, command: undefined }],
+    ['a command that is not an object', { ...locked, command: 'seek' }],
+    ['a command numbered 0', { ...locked, command: { ...load, seq: 0 } }],
+    ['a command with a fractional number', { ...locked, command: { ...load, seq: 1.5 } }],
+    [
+      'the handshake as a command',
+      { ...locked, command: { ...load, type: 'hello', seconds: null } },
+    ],
+    ['an unknown command', { ...locked, command: { ...load, type: 'mute', seconds: null } }],
+    ['an unknown reason', { ...locked, command: { ...load, reason: 'boredom' } }],
+    ['a load without a time', { ...locked, command: { ...load, seconds: null } }],
+    ['a seek to a negative time', { ...locked, command: { ...load, type: 'seek', seconds: -1 } }],
+    ['a seek past a day', { ...locked, command: { ...load, type: 'seek', seconds: 86_400 } }],
+    ['a pause with a time', { ...locked, command: { ...load, type: 'pause', seconds: 3 } }],
+  ])('refuses %s', (_name, value) => {
+    expect(parseSyncReport(value)).toBeNull();
   });
 });

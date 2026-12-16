@@ -10,8 +10,12 @@
  * - The **output latency** belongs to the listener's headphones or speakers: how long after
  *   Spotify plays a moment it is heard. The video waits for it. One number for the whole app.
  *
+ * Also what the lock tells the main process about itself (`SyncReport`), for the trace and the
+ * smoke check: numbers and fixed words, never a video id, a track or a name.
+ *
  * Pure: no I/O and no clock, so it compiles for both sides.
  */
+import type { HostCommand } from './player-protocol';
 
 /** Where an offset comes from, and so how far to trust it. */
 export type OffsetOrigin =
@@ -63,16 +67,124 @@ export function roundToMs(seconds: number): number {
   return rounded === 0 ? 0 : rounded; // never -0
 }
 
+/**
+ * What the lock is doing (src/renderer/src/sync/sync-engine.ts), for the stage, the debug panel
+ * and the trace.
+ */
+export type SyncPhase =
+  /** No video, no song that goes with it, or a player that is not running yet. */
+  | 'idle'
+  /** The player is off screen, so it is paused. */
+  | 'off-screen'
+  /** The song has not reached the video's first frame yet (a negative offset, or latency). */
+  | 'before-start'
+  /** A video was asked for and is not playing yet. */
+  | 'loading'
+  /** A seek, a resume or an unsettled song clock: the drift means nothing yet. */
+  | 'settling'
+  | 'locked'
+  /** The song is paused, and so is the video. */
+  | 'paused'
+  /** The song has gone past the video's end. The stage shows no player. */
+  | 'over'
+  /** The player could not play the video; the resolver is looking for another. */
+  | 'failed';
+
+/** Why a command was sent, for the trace. Never holds an id or a name. */
+export type SyncReason =
+  | 'load'
+  | 'no-video'
+  | 'over'
+  | 'off-screen'
+  /** Back on screen: the player resumes, and is put where the song is. */
+  | 'on-screen'
+  /** Holding the video at its first frame until the song reaches it, and starting it then. */
+  | 'before-start'
+  | 'song-paused'
+  | 'song-resumed'
+  | 'song-seeked'
+  | 'offset-changed'
+  | 'drift'
+  | 'unexpected-state';
+
+/** The commands the lock sends the player: all of them but the handshake. */
+export type SyncCommandType = Exclude<HostCommand['type'], 'hello'>;
+
+/** A command the lock sent, as far as anyone outside the UI hears of it: never the video's id. */
+export interface SyncCommandReport {
+  /** Its number (`NumberedCommand.seq`), from 1. */
+  seq: number;
+  type: SyncCommandType;
+  reason: SyncReason;
+  /** Seconds into the video: where a load starts or a seek goes. Null for the other commands. */
+  seconds: number | null;
+}
+
+/**
+ * What the lock is doing, sent by the UI to the main process (`PlayerReport` of kind `sync`)
+ * whenever it sends a command or its phase changes, and at most once a second besides while it
+ * is locked, so that a steady lock can be watched from the trace.
+ */
+export interface SyncReport {
+  /** When the lock made it: epoch milliseconds, by the wall clock. */
+  at: number;
+  phase: SyncPhase;
+  /** The lock's own drift (video minus where it should be, positive: ahead), when it has one. */
+  driftMs: number | null;
+  /** The offset in force, in milliseconds; null when there is no video. */
+  offsetMs: number | null;
+  /** The output latency in force, in milliseconds. */
+  latencyMs: number;
+  /** The command sent in this step, if one was. */
+  command: SyncCommandReport | null;
+}
+
+/** A day either way: far beyond any real drift, so only a bug or a hostile sender meets it. */
+export const MAX_REPORTED_DRIFT_MS = 86_400_000;
+
 // Validation, used on both sides of the bridge: the preload checks what the main process sends
 // (`parseVideoOffset` inside a match snapshot, `parseSyncSettings`), and the main process checks
-// the numbers the UI sends (`isOffsetSeconds`, `isOutputLatencySeconds`). As with the other
-// contracts, a value that fails is dropped, never repaired.
+// the numbers the UI sends (`isOffsetSeconds`, `isOutputLatencySeconds`) and its reports
+// (`parseSyncReport`). As with the other contracts, a value that fails is dropped, never
+// repaired.
 
-/** Every value of the union, as a table, so adding a value without listing it fails to compile. */
+/** Every value of each union, as a table, so adding a value without listing it fails to compile. */
 const OFFSET_ORIGINS: Readonly<Record<OffsetOrigin, true>> = {
   user: true,
   expected: true,
   guess: true,
+};
+const SYNC_PHASES: Readonly<Record<SyncPhase, true>> = {
+  idle: true,
+  'off-screen': true,
+  'before-start': true,
+  loading: true,
+  settling: true,
+  locked: true,
+  paused: true,
+  over: true,
+  failed: true,
+};
+const SYNC_REASONS: Readonly<Record<SyncReason, true>> = {
+  load: true,
+  'no-video': true,
+  over: true,
+  'off-screen': true,
+  'on-screen': true,
+  'before-start': true,
+  'song-paused': true,
+  'song-resumed': true,
+  'song-seeked': true,
+  'offset-changed': true,
+  drift: true,
+  'unexpected-state': true,
+};
+const SYNC_COMMAND_TYPES: Readonly<Record<SyncCommandType, true>> = {
+  load: true,
+  play: true,
+  pause: true,
+  stop: true,
+  seek: true,
 };
 
 function isOneOf<K extends string>(table: Readonly<Record<K, true>>, value: unknown): value is K {
@@ -116,4 +228,53 @@ export function parseSyncSettings(value: unknown): SyncSettings | null {
   if (!isRecord(value)) return null;
   const { outputLatencySeconds } = value;
   return isOutputLatencySeconds(outputLatencySeconds) ? { outputLatencySeconds } : null;
+}
+
+/** A time in a video, as the player protocol allows it: not negative, under 24 h. */
+function isVideoSeconds(value: unknown): value is number {
+  return isFiniteNumber(value) && value >= 0 && value < 86_400;
+}
+
+function parseCommandReport(value: unknown): SyncCommandReport | null {
+  if (!isRecord(value)) return null;
+  const { seq, type, reason, seconds } = value;
+  if (
+    !Number.isSafeInteger(seq) ||
+    (seq as number) < 1 ||
+    !isOneOf(SYNC_COMMAND_TYPES, type) ||
+    !isOneOf(SYNC_REASONS, reason)
+  ) {
+    return null;
+  }
+  // A load and a seek say where in the video; the other commands have no time to say.
+  const timed = type === 'load' || type === 'seek';
+  if (timed ? !isVideoSeconds(seconds) : seconds !== null) return null;
+  return { seq: seq as number, type, reason, seconds: timed ? (seconds as number) : null };
+}
+
+/**
+ * Checks a report from the UI and rebuilds it from the known fields only: unknown fields are
+ * dropped at every level, and a missing field, a number out of range (a drift past
+ * MAX_REPORTED_DRIFT_MS, an offset or latency past its own limit, in milliseconds), a word that
+ * is not one of the known values, or a time where none belongs makes it invalid (null).
+ */
+export function parseSyncReport(value: unknown): SyncReport | null {
+  if (!isRecord(value)) return null;
+  const { at, phase, driftMs, offsetMs, latencyMs } = value;
+  if (
+    !isFiniteNumber(at) ||
+    !isOneOf(SYNC_PHASES, phase) ||
+    !(
+      driftMs === null ||
+      (isFiniteNumber(driftMs) && Math.abs(driftMs) <= MAX_REPORTED_DRIFT_MS)
+    ) ||
+    !(offsetMs === null || (isFiniteNumber(offsetMs) && isOffsetSeconds(offsetMs / 1000))) ||
+    !isFiniteNumber(latencyMs) ||
+    !isOutputLatencySeconds(latencyMs / 1000)
+  ) {
+    return null;
+  }
+  if (value.command === null) return { at, phase, driftMs, offsetMs, latencyMs, command: null };
+  const command = parseCommandReport(value.command);
+  return command ? { at, phase, driftMs, offsetMs, latencyMs, command } : null;
 }

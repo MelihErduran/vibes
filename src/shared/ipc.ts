@@ -7,7 +7,7 @@
 import type { MatchSnapshot, PinResult, SetApiKeyResult } from './match';
 import type { NowPlayingSnapshot } from './now-playing';
 import type { HostStatus } from './player-protocol';
-import type { SyncSettings } from './sync';
+import type { SyncReport, SyncSettings } from './sync';
 
 export const IPC = {
   /** UI -> main, request/response. */
@@ -72,9 +72,17 @@ export interface AppInfo {
   versions: { electron: string; chrome: string; node: string };
 }
 
-/** What the UI tells the main process about the player. */
+/**
+ * What the UI tells the main process about the player: a status as the host reported it (on a
+ * change of state, and otherwise once a second), an error, or what the sync lock is doing.
+ */
 export type PlayerReport =
-  { kind: 'status'; status: HostStatus } | { kind: 'error'; code: number; message: string };
+  | { kind: 'status'; status: HostStatus }
+  | { kind: 'error'; code: number; message: string }
+  | { kind: 'sync'; report: SyncReport };
+
+/** A report about the player itself, as opposed to the sync lock's. */
+export type PlayerEventReport = Exclude<PlayerReport, { kind: 'sync' }>;
 
 export interface VibesBridge {
   getAppInfo(): Promise<AppInfo>;

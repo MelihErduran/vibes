@@ -104,6 +104,8 @@ function recordingTracer() {
     push: record('push'),
     notification: record('notification'),
     resolver: record('resolver'),
+    player: record('player'),
+    sync: record('sync'),
   };
   return { tracer, calls, kinds: () => calls.map(([kind]) => kind) };
 }

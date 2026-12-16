@@ -137,6 +137,25 @@ describe('parsePlayerReport', () => {
     for (const value of bad) expect(parsePlayerReport(value)).toBeNull();
   });
 
+  it("accepts the sync lock's reports, checked by their own parser", () => {
+    const report = {
+      at: 1,
+      phase: 'locked',
+      driftMs: 8,
+      offsetMs: 0,
+      latencyMs: 150,
+      command: { seq: 4, type: 'seek', reason: 'drift', seconds: 61.07 },
+    };
+    expect(parsePlayerReport({ kind: 'sync', report })).toEqual({ kind: 'sync', report });
+    expect(parsePlayerReport({ kind: 'sync', report: { ...report, videoId: VIDEO } })).toEqual({
+      kind: 'sync',
+      report,
+    });
+    for (const bad of [undefined, null, { ...report, phase: 'adrift' }, { ...report, at: '1' }]) {
+      expect(parsePlayerReport({ kind: 'sync', report: bad })).toBeNull();
+    }
+  });
+
   it('caps the length of error messages', () => {
     const report = parsePlayerReport({ kind: 'error', code: 5, message: 'x'.repeat(5000) });
     expect(report?.kind === 'error' && report.message.length).toBe(200);

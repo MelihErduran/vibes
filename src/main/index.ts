@@ -270,7 +270,11 @@ if (!app.requestSingleInstanceLock()) {
 
     registerIpc({
       uiOrigin,
-      onPlayerReport: (report) => smoke?.onPlayerReport(report),
+      onPlayerReport: (report) => {
+        if (report.kind === 'sync') tracer.sync(report.report);
+        else tracer.player(report);
+        smoke?.onPlayerReport(report);
+      },
       isWindowShown: (webContentsId) => shownWatchers.get(webContentsId)?.current() ?? false,
       getNowPlaying: () => nowPlaying?.current() ?? INITIAL_SNAPSHOT,
       match,

@@ -4,7 +4,7 @@
  *
  *   VIBES_TRACE=1 npm run dev    clock events, snapshots sent, Spotify's notifications, the
  *                                window's shown state, the source's log, the resolver's steps,
- *                                start and quit
+ *                                the player's reports, the sync lock's, start and quit
  *   VIBES_TRACE=2 npm run dev    all of that, and every reading (about 4 a second)
  *
  * One JSON object per line on stdout, each starting with `"trace"` (what kind of line) and `"t"`
@@ -14,12 +14,15 @@
  * reports and test logs. No line ever holds a track name, artist, album, artwork URL or Spotify
  * URI. A track appears only as a number counted per run (1 for the first URI seen, 2 for the
  * next, the same number when one comes back), with its kind and duration. The source's log is
- * free text, so it is redacted before it is written (see `redactMessage`).
+ * free text, so it is redacted before it is written (see `redactMessage`). The player's and the
+ * sync lock's lines hold numbers and fixed words only: not even the video's id.
  *
  * The functions that turn events into lines are pure and tested; the tracer that writes them is
  * a thin object made once at start-up.
  */
+import type { PlayerEventReport } from '@shared/ipc';
 import type { NowPlayingSnapshot, Playback, TrackInfo } from '@shared/now-playing';
+import type { SyncReport } from '@shared/sync';
 import type { SpotifyNotice } from './now-playing/macos/spotify-notification';
 import type { ResolverTraceEvent } from './resolver/controller';
 import type { ClockEvent } from './now-playing/song-clock';
@@ -35,7 +38,16 @@ export function traceLevelOf(value: string | undefined): TraceLevel {
 }
 
 export type TraceKind =
-  'app' | 'window' | 'source' | 'notification' | 'sample' | 'clock' | 'push' | 'resolver';
+  | 'app'
+  | 'window'
+  | 'source'
+  | 'notification'
+  | 'sample'
+  | 'clock'
+  | 'push'
+  | 'resolver'
+  | 'player'
+  | 'sync';
 
 /** A line's fields after `trace` and `t`. JSON values only. */
 export type TraceFields = Record<string, unknown>;
@@ -167,6 +179,40 @@ export function resolverFields(
   return fields;
 }
 
+/**
+ * A report of the player as it arrived: its state and times, or an error's code. Not the
+ * error's message, which is free text from the page.
+ */
+export function playerFields(report: PlayerEventReport): TraceFields {
+  if (report.kind === 'error') return { kind: report.kind, code: report.code };
+  const { seq, state, videoTime, duration, sampledAt } = report.status;
+  return { kind: report.kind, seq, state, videoTime, duration, sampledAt };
+}
+
+/**
+ * A report of the sync lock: numbers and fixed words, rebuilt field by field so that nothing
+ * the page might add comes through. It holds no video id by contract (`SyncReport`).
+ */
+export function syncFields(report: SyncReport): TraceFields {
+  const { at, phase, driftMs, offsetMs, latencyMs, command } = report;
+  return {
+    at,
+    phase,
+    driftMs,
+    offsetMs,
+    latencyMs,
+    command:
+      command === null
+        ? null
+        : {
+            seq: command.seq,
+            type: command.type,
+            reason: command.reason,
+            seconds: command.seconds,
+          },
+  };
+}
+
 /** The longest message a `source` line carries. */
 export const MAX_MESSAGE_LENGTH = 300;
 
@@ -247,6 +293,10 @@ export interface Tracer {
   notification(notice: SpotifyNotice): void;
   /** A step of the resolver service, its track given as a number (src/main/resolver/). */
   resolver(event: ResolverTraceEvent): void;
+  /** A status or an error the UI reported from the player, as it arrived. */
+  player(report: PlayerEventReport): void;
+  /** What the sync lock reported doing (src/renderer/src/sync/). */
+  sync(report: SyncReport): void;
 }
 
 const ignore = (): void => undefined;
@@ -262,6 +312,8 @@ export const NO_TRACE: Tracer = {
   push: ignore,
   notification: ignore,
   resolver: ignore,
+  player: ignore,
+  sync: ignore,
 };
 
 export interface TracerOptions {
@@ -324,6 +376,12 @@ export function createTracer({ level, write, now }: TracerOptions): Tracer {
     },
     resolver(event) {
       emit('resolver', resolverFields(event, ordinal, secrets));
+    },
+    player(report) {
+      emit('player', playerFields(report));
+    },
+    sync(report) {
+      emit('sync', syncFields(report));
     },
   };
 }

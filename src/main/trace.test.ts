@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { NowPlayingSnapshot, TrackInfo } from '@shared/now-playing';
+import type { SyncReport } from '@shared/sync';
 import { createHelperRunner, type HelperChild } from './now-playing/macos/helper-runner';
 import type { ClockEvent } from './now-playing/song-clock';
 import type { NowPlayingSample } from './now-playing/source';
@@ -9,10 +10,12 @@ import {
   clockFields,
   createTracer,
   notificationFields,
+  playerFields,
   pushFields,
   redactMessage,
   resolverFields,
   sampleFields,
+  syncFields,
   traceLevelOf,
   traceLine,
   trackOrdinals,
@@ -520,6 +523,116 @@ describe('the resolver line', () => {
     });
     const text = lines.join('');
     for (const secret of SECRET_STRINGS) expect(text).not.toContain(secret);
+  });
+});
+
+/** A made-up video id: it must not reach the trace either. */
+const VIDEO_ID = 'AAAAAAAAAA1';
+
+const LOCKED: SyncReport = {
+  at: T0,
+  phase: 'locked',
+  driftMs: -12,
+  offsetMs: 4_500,
+  latencyMs: 200,
+  command: null,
+};
+
+describe('playerFields', () => {
+  it('gives a status as its number, state and times', () => {
+    const status = {
+      seq: 3,
+      state: 'playing' as const,
+      videoTime: 12.5,
+      duration: 213,
+      muted: true,
+      sampledAt: T0,
+    };
+    expect(playerFields({ kind: 'status', status })).toEqual({
+      kind: 'status',
+      seq: 3,
+      state: 'playing',
+      videoTime: 12.5,
+      duration: 213,
+      sampledAt: T0,
+    });
+  });
+
+  it("gives an error as its code alone, without the page's message", () => {
+    expect(
+      playerFields({ kind: 'error', code: 150, message: `${VIDEO_ID} is not allowed` }),
+    ).toEqual({
+      kind: 'error',
+      code: 150,
+    });
+  });
+});
+
+describe('syncFields', () => {
+  it('gives the phase and the numbers, with no command', () => {
+    expect(syncFields(LOCKED)).toEqual({
+      at: T0,
+      phase: 'locked',
+      driftMs: -12,
+      offsetMs: 4_500,
+      latencyMs: 200,
+      command: null,
+    });
+  });
+
+  it('gives a command as its number, type, reason and time, and nothing else it was given', () => {
+    const report = {
+      ...LOCKED,
+      phase: 'loading' as const,
+      driftMs: null,
+      command: { seq: 1, type: 'load' as const, reason: 'load' as const, seconds: 10.85 },
+    };
+    // Fields beyond the contract, as a page could send them, do not come through.
+    const padded = {
+      ...report,
+      videoId: VIDEO_ID,
+      command: { ...report.command, videoId: VIDEO_ID },
+    };
+    expect(syncFields(padded)).toEqual({
+      at: T0,
+      phase: 'loading',
+      driftMs: null,
+      offsetMs: 4_500,
+      latencyMs: 200,
+      command: { seq: 1, type: 'load', reason: 'load', seconds: 10.85 },
+    });
+  });
+});
+
+describe('the player and sync lines', () => {
+  it('are written at level 1, and not at all when off', () => {
+    const status = {
+      seq: 1,
+      state: 'buffering' as const,
+      videoTime: 10,
+      duration: 0,
+      muted: true,
+      sampledAt: T0,
+    };
+    const { tracer, parsed, lines } = recorder(1);
+    tracer.player({ kind: 'status', status });
+    tracer.player({ kind: 'error', code: 153, message: 'missing Referer' });
+    tracer.sync(LOCKED);
+    expect(parsed()).toEqual([
+      { trace: 'player', t: T0 + 1, ...playerFields({ kind: 'status', status }) },
+      { trace: 'player', t: T0 + 2, kind: 'error', code: 153 },
+      { trace: 'sync', t: T0 + 3, ...syncFields(LOCKED) },
+    ]);
+    expect(lines.join('')).not.toContain('Referer');
+
+    const off = recorder(0);
+    off.tracer.player({ kind: 'status', status });
+    off.tracer.sync(LOCKED);
+    expect(off.lines).toEqual([]);
+    expect(() => {
+      NO_TRACE.player({ kind: 'error', code: 2, message: 'x' });
+      NO_TRACE.sync(LOCKED);
+    }).not.toThrow();
   });
 });
 

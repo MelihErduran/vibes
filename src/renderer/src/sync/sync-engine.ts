@@ -33,6 +33,7 @@ import type {
   NumberedCommand,
   PlayerState,
 } from '@shared/player-protocol';
+import type { SyncPhase, SyncReason } from '@shared/sync';
 import {
   afterCorrection,
   afterReading,
@@ -77,6 +78,9 @@ import {
 } from './sync-tuning';
 
 export { initialSyncState, type SyncState } from './sync-state';
+// What the lock is doing and why it sent a command: shared, because the UI reports both to the
+// main process (`SyncReport`).
+export type { SyncPhase, SyncReason } from '@shared/sync';
 
 /** The video to show and how it lies against the song. */
 export interface SyncTarget {
@@ -106,43 +110,6 @@ export interface SyncInput {
    */
   failed: boolean;
 }
-
-/** What the lock is doing, for the stage, the debug panel and the trace. */
-export type SyncPhase =
-  /** No video, no song that goes with it, or a player that is not running yet. */
-  | 'idle'
-  /** The player is off screen, so it is paused. */
-  | 'off-screen'
-  /** The song has not reached the video's first frame yet (a negative offset, or latency). */
-  | 'before-start'
-  /** A video was asked for and is not playing yet. */
-  | 'loading'
-  /** A seek, a resume or an unsettled song clock: the drift means nothing yet. */
-  | 'settling'
-  | 'locked'
-  /** The song is paused, and so is the video. */
-  | 'paused'
-  /** The song has gone past the video's end. The stage shows no player. */
-  | 'over'
-  /** The player could not play the video; the resolver is looking for another. */
-  | 'failed';
-
-/** Why a command was sent, for the trace. Never holds an id or a name. */
-export type SyncReason =
-  | 'load'
-  | 'no-video'
-  | 'over'
-  | 'off-screen'
-  /** Back on screen: the player resumes, and is put where the song is. */
-  | 'on-screen'
-  /** Holding the video at its first frame until the song reaches it, and starting it then. */
-  | 'before-start'
-  | 'song-paused'
-  | 'song-resumed'
-  | 'song-seeked'
-  | 'offset-changed'
-  | 'drift'
-  | 'unexpected-state';
 
 export interface SyncStep {
   state: SyncState;
