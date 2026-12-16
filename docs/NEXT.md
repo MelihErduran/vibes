@@ -2,7 +2,7 @@
 
 Read this first in a new session. It says where the project stands, what is waiting on Melih, and what to do next. Update it whenever work stops: at the end of a milestone, or midway if a session ends early.
 
-Last updated: 2026-12-14, after M2 was merged.
+Last updated: 2026-12-15, when M3 was started.
 
 ## Where things stand
 
@@ -17,18 +17,17 @@ Last updated: 2026-12-14, after M2 was merged.
   - `npm run package`, then `npm run smoke -- packaged`: pass, including the "song with no video" step and the store probe (the SQLite module loads from outside the asar).
   - `npm run live`: pass, with Spotify put back as it was. It runs the app with the resolver off (D-036).
   - The ten fixture tracks, recorded from the real services and replayed offline: 10 of 10 right against the answers Melih confirmed (D-038, D-039). The brief asks for 9.
-- **Not done, and why:** the app has not been run with the real resolver against a real song. That would look up videos for whatever is in Melih's Spotify, which development does not do without him (D-029). It is the first thing in the list below.
-- **M3 has not been started.** Start it only when Melih says so.
+- **Real songs:** Melih ran the app with the real resolver on 2026-12-14. What he noticed is under "Next: M3" below. Development itself still does not look up what he plays without him (D-029).
+- **M3 is in progress** on `m3-sync-lock`, since 2026-12-15.
 - M2's decisions are D-029 to D-039 in `docs/DECISIONS.md`.
 
 ## Waiting on Melih
 
-1. **Say go for M3.**
-2. **Try the app with real songs.** `npm run dev` with Spotify open. In development the app uses the key in `.env.local`; from then on it asks YouTube and the free sources about whatever plays, as the finished app will. (`VIBES_RESOLVER=off npm run dev` reads Spotify and looks nothing up.) Things to try: skip through a few tracks, "Wrong video", paste a link to pin and "Unpin", a track with no video, then the same track again (it should come from the cache at once: the debug panel says `cached`).
-3. **Choices in the M2 window** that were kept neutral and are his (D-037): the controls row and its labels, every message in `src/renderer/src/match/match-text.ts`, and the debug panel's new fields. The M1 choices (D-025) are still open too.
-4. **The M1 checks that need him at the screen** (below). Still open.
-5. **More fixture kinds, if he wants them.** The ten have no live version, no visualizer-only track and no English video with a long intro, which the brief lists. `npm run fixtures:capture` adds the track Spotify is playing; `npm run fixtures:record` then records it (two searches).
-6. **Policy:** the two risks in D-017 and the scoring question in D-031. None blocks a personal build; M6 and open-sourcing need them decided.
+1. **Keep trying the app with real songs.** `npm run dev` with Spotify open. In development the app uses the key in `.env.local`; from then on it asks YouTube and the free sources about whatever plays, as the finished app will. (`VIBES_RESOLVER=off npm run dev` reads Spotify and looks nothing up.) Things to try: skip through a few tracks, "Wrong video", paste a link to pin and "Unpin", a track with no video, then the same track again (it should come from the cache at once: the debug panel says `cached`).
+2. **Choices in the M2 window** that were kept neutral and are his (D-037): the controls row and its labels, every message in `src/renderer/src/match/match-text.ts`, and the debug panel's new fields. The M1 choices (D-025) are still open too.
+3. **The M1 checks that need him at the screen** (below). Still open.
+4. **More fixture kinds, if he wants them.** The ten have no live version, no visualizer-only track and no English video with a long intro, which the brief lists. `npm run fixtures:capture` adds the track Spotify is playing; `npm run fixtures:record` then records it (two searches).
+5. **Policy:** the two risks in D-017 and the scoring question in D-031. None blocks a personal build; M6 and open-sourcing need them decided.
 
 ## The fixtures
 
@@ -83,6 +82,13 @@ Where it connects to M2:
 - The store (`src/main/store/`) is where a confirmed offset belongs, per track and video. That is a new migration.
 - What the player is told and when is in `src/renderer/src/player/stage-plan.ts`, a pure function. Sync commands belong next to it.
 - The fixtures already show the awkward cases: a video 53 s shorter than its song (fixture 3) and one 36 s longer (fixture 7). The video ending before the song needs a decision in M3.
+
+From Melih's first run of the app with real songs (2026-12-14): the song starts at once and the video arrives later, and the sync has to allow for that.
+
+- It does not go into the stored offset, which is a property of the video (where the song's 0:00 lands in it). The video is loaded at the song's position at that moment (`loadVideoById(id, startSeconds)`, with the time the player takes to start added) and re-synced once it is really playing, as the brief's sync section says. A video found 6 s into the song starts 6 s in.
+- The wait itself, on the first play of a song, is by design about 5 to 7 s: 1.5 s before anything is asked (`START_WAIT_MS`), up to 3 s of head start for the free sources (`FREE_HEAD_START_MS`), then the search, `videos.list` and the player's start. A cached song has no such wait. Measure it with `VIBES_TRACE=1` before changing anything.
+- Worth deciding in M3: the 3 s head start exists so that a free source's link can save a search, and on the ten fixtures no free source had a link (D-038). Ending it as soon as TheAudioDB has answered, or shortening it, would put the video on screen sooner for the cost of nothing measured so far.
+- The next song cannot be found ahead of time: AppleScript does not say what is queued. That needs the Web API (M6).
 
 Follow-ups from M2, none of them blocking:
 
