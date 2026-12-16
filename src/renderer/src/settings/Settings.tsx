@@ -1,0 +1,99 @@
+/**
+ * The settings window (src/main/settings-window.ts). Every setting is owned by the main process
+ * and takes effect at once; there is nothing to save.
+ */
+import type { AppSettings } from '@shared/app-settings';
+import { useMatch } from '../match/useMatch';
+import { describeApiKeyStatus } from '../match/match-text';
+import { SYNC_TEXT } from '../sync/sync-text';
+import { useSyncSettings } from '../sync/useSyncSettings';
+import { useBridgeState } from '../useBridgeState';
+import { ApiKeyForm } from './ApiKeyForm';
+import { HotkeyField } from './HotkeyField';
+import { LatencyForm } from './LatencyForm';
+import { HOTKEY_LABELS, HOTKEY_ORDER, OPEN_AT_LOGIN_IN_DEV } from './settings-text';
+
+const get = (): Promise<AppSettings | null> => window.vibes.getAppSettings();
+const onChange = (listener: (settings: AppSettings) => void): (() => void) =>
+  window.vibes.onAppSettings(listener);
+
+export function Settings() {
+  const settings = useBridgeState<AppSettings | null>(null, get, onChange);
+  const { apiKey } = useMatch();
+  const sync = useSyncSettings();
+  if (settings === null) return null;
+  const { openAtLogin, hotkeys } = settings;
+
+  return (
+    <main className="settings">
+      <section>
+        <h2>General</h2>
+        <label className="field-row">
+          <input
+            type="checkbox"
+            checked={openAtLogin === true}
+            disabled={openAtLogin === null}
+            onChange={(event) => {
+              window.vibes.setOpenAtLogin(event.target.checked);
+            }}
+          />
+          Open vibes at login
+          <span className="field-note">
+            {openAtLogin === null ? OPEN_AT_LOGIN_IN_DEV : 'It waits in the menu bar'}
+          </span>
+        </label>
+      </section>
+      <section>
+        <h2>
+          YouTube API key
+          <span className="field-status" data-status={apiKey}>
+            {describeApiKeyStatus(apiKey)}
+          </span>
+        </h2>
+        <ApiKeyForm status={apiKey} />
+        <p className="field-help">
+          Stored encrypted on this Mac.{' '}
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              window.vibes.openHelp('youtube-key');
+            }}
+          >
+            How to get one
+          </button>
+        </p>
+      </section>
+      <section>
+        <h2>Sound</h2>
+        <LatencyForm seconds={sync.settings.outputLatencySeconds} />
+        <p className="field-help">{SYNC_TEXT.latency.title}</p>
+      </section>
+      <section>
+        <h2>Shortcuts</h2>
+        <dl className="hotkeys">
+          {HOTKEY_ORDER.map((command) => (
+            <div key={command}>
+              <dt>{HOTKEY_LABELS[command]}</dt>
+              <dd>
+                <HotkeyField command={command} hotkey={hotkeys[command]} />
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <p className="field-help">
+          They work in every app. Click one and press the new keys; Delete removes it.{' '}
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              window.vibes.resetHotkeys();
+            }}
+          >
+            Use the defaults
+          </button>
+        </p>
+      </section>
+    </main>
+  );
+}

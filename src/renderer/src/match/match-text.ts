@@ -83,14 +83,14 @@ export function describeMatch({ match, quota, apiKey }: MatchSnapshot): MatchMes
                 title: 'YouTube refused the API key',
                 detail:
                   'The free sources found nothing, and YouTube cannot be searched without a ' +
-                  'working key. Check the key, or enter another below.',
+                  'working key. Check the key, or enter another in Settings.',
                 needsAction: true,
               }
             : {
                 title: 'No video found without a YouTube API key',
                 detail:
                   'The free sources found nothing for this song. With an API key, vibes can ' +
-                  'search YouTube too: enter one below.',
+                  'search YouTube too: enter one in Settings.',
                 needsAction: true,
               };
         case 'failed':

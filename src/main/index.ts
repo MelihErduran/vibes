@@ -1,15 +1,32 @@
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { app, BrowserWindow, Menu, safeStorage, screen, session } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  globalShortcut,
+  Menu,
+  safeStorage,
+  screen,
+  session,
+  shell,
+  type Tray,
+} from 'electron';
 import { APP_NAME, APP_UI_ORIGIN, appUserAgent, originOf } from '@shared/app-identity';
 import { IPC } from '@shared/ipc';
 import { INITIAL_LYRICS } from '@shared/lyrics';
 import { INITIAL_SNAPSHOT, type TrackInfo } from '@shared/now-playing';
+import { installAppMenu } from './app-menu';
 import { registerAppScheme, serveAppProtocol } from './app-protocol';
+import { createAppSettings, type LoginItem } from './app-settings';
+import { createCommands } from './commands';
 import { readDevApiKey } from './dev-api-key';
+import { HELP_URLS } from './help';
+import { createHotkeys, type HotkeysOwner } from './hotkeys';
 import { registerIpc } from './ipc';
 import { createLrclib } from './lyrics/lrclib';
 import { createIdleLyrics, createLyricsService, type LyricsService } from './lyrics/service';
+import { createMainWindowKeeper, type MainWindowKeeper } from './main-window';
+import { createMenuBar } from './menu-bar';
 import { createSimulatedSong } from './now-playing/simulated';
 import { startNowPlaying, type NowPlaying } from './now-playing/start';
 import type { MatchController, ResolverService, ResolverTimers } from './resolver/controller';
@@ -29,11 +46,14 @@ import { createApiKeyStore } from './store/api-key';
 import { denyAllPermissions, hardenApp } from './security/guards';
 import { uiCsp } from './security/csp';
 import { installYoutubeReferer } from './security/youtube-referer';
+import { createSettingsWindow } from './settings-window';
+import { createSetup, setupModeFrom } from './setup';
 import { createSmoke, smokeOutputPath } from './smoke';
 import { describeOpening, openAppStore, type AppStore } from './store/app-store';
 import { probeStore } from './store/probe';
 import { createSyncSettings } from './sync-settings';
 import { tracerFromEnvironment } from './trace';
+import { createTrackGate } from './track-gate';
 import { createViewController, type ViewController } from './view';
 import { createMainWindow, WINDOW_MINIMUM } from './window';
 import { watchWindowShown, type WindowShownWatcher } from './window-shown';
@@ -74,6 +94,15 @@ let lyrics: LyricsService | null = null;
 /** Normal window, full screen or mini player (src/main/view.ts); null until the app is ready. */
 let view: ViewController | null = null;
 
+/** The window with the player, shown or hidden (src/main/main-window.ts); null until ready. */
+let mainWindow: MainWindowKeeper | null = null;
+
+/** The global hotkeys (src/main/hotkeys.ts); null until the app is ready, and in a smoke run. */
+let hotkeys: HotkeysOwner | null = null;
+
+/** The menu bar's icon. Held here, because one that is garbage collected disappears. */
+let menuBar: Tray | null = null;
+
 // In `npm run dev` electron-vite serves the UI from its dev server and tells us where.
 const devServerUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
 const devServerOrigin =
@@ -106,6 +135,16 @@ function sendToAllWindows(channel: string, value: unknown): void {
     if (!webContents.isDestroyed()) webContents.send(channel, value);
   }
 }
+
+/**
+ * Open at login. In development the login item would be Electron itself, so there is none.
+ */
+const loginItem: LoginItem = {
+  get: () => (app.isPackaged ? app.getLoginItemSettings().openAtLogin : null),
+  set: (openAtLogin) => {
+    app.setLoginItemSettings({ openAtLogin });
+  },
+};
 
 /** What the resolver is told about a track: what Spotify reported, without the artwork. */
 function trackQueryOf(track: TrackInfo): TrackQuery {
@@ -224,7 +263,8 @@ function createView(store: AppStore['store']): ViewController {
   return controller;
 }
 
-function openMainWindow(): BrowserWindow {
+/** `onShown` is called whenever macOS says the window can be seen again. */
+function openMainWindow(onShown: () => void): BrowserWindow {
   const window = createMainWindow({
     preload: join(__dirname, '../preload/index.js'),
     url: uiUrl,
@@ -235,6 +275,7 @@ function openMainWindow(): BrowserWindow {
   const contentsId = webContents.id;
   const watcher = watchWindowShown(window, (shown) => {
     tracer.window(shown);
+    if (shown) onShown();
     if (!webContents.isDestroyed()) webContents.send(IPC.windowShown, shown);
   });
   shownWatchers.set(contentsId, watcher);
@@ -262,11 +303,7 @@ if (!app.requestSingleInstanceLock()) {
   hardenApp(app, uiOrigin);
 
   app.on('second-instance', () => {
-    const [window] = BrowserWindow.getAllWindows();
-    if (!window) return;
-    if (window.isMinimized()) window.restore();
-    window.show();
-    window.focus();
+    mainWindow?.show();
   });
 
   void app.whenReady().then(() => {
@@ -322,24 +359,39 @@ if (!app.requestSingleInstanceLock()) {
     // and shows one known video with the song. Otherwise Spotify is read, and VIBES_RESOLVER
     // says what finds the video: with `off` (the live check) nothing is looked for, with `fixed`
     // every track gets the known video, and without either the real resolver looks.
+    /** Starts following the song. Null for the smoke check's, which is already playing. */
+    let startSpotify: (() => void) | null = null;
+    /** Finds a video for a song. The smoke check's stand-in has its one whatever the song is. */
+    let findVideo: ResolverService['setTrack'] = () => undefined;
+    /** Looks a song up only if the window can show a video for it (src/main/track-gate.ts). */
+    const gate = createTrackGate<TrackQuery>(
+      () => mainWindow?.away() ?? false,
+      (track) => {
+        findVideo(track);
+        lyrics?.setTrack(track);
+      },
+    );
+    let matchOwner: MatchController;
     if (smoke === undefined) {
       const resolver = chooseResolver(appStore.store);
-      const words = chooseLyrics(appStore.store);
-      match = resolver;
-      lyrics = words;
-      nowPlaying = startNowPlaying(tracer, {
-        onTrack: (track) => {
-          const query = track === null ? null : trackQueryOf(track);
-          resolver.setTrack(query);
-          words.setTrack(query);
-        },
-      });
+      findVideo = (track) => {
+        resolver.setTrack(track);
+      };
+      matchOwner = resolver;
+      lyrics = chooseLyrics(appStore.store);
+      startSpotify = () => {
+        nowPlaying = startNowPlaying(tracer, {
+          onTrack: (track) => {
+            gate.onTrack(track === null ? null : trackQueryOf(track));
+          },
+        });
+      };
     } else {
       const fixed = createFixedMatchController(SMOKE_VIDEO_ID, (snapshot) => {
         sendToAllWindows(IPC.match, snapshot);
       });
       smoke.onMatch(fixed);
-      match = fixed;
+      matchOwner = fixed;
       const song = createSimulatedSong({
         startPosition: SMOKE_SONG_START_SECONDS,
         now: Date.now,
@@ -359,9 +411,100 @@ if (!app.requestSingleInstanceLock()) {
       nowPlaying = song;
     }
 
-    const viewOwner = createView(appStore.store);
+    match = matchOwner;
+
+    const { store } = appStore;
+    const viewOwner = createView(store);
     view = viewOwner;
     smoke?.onView(viewOwner);
+
+    const keeper = createMainWindowKeeper({
+      open: () =>
+        openMainWindow(() => {
+          gate.onBack();
+        }),
+      view: viewOwner,
+      activate: () => {
+        app.show();
+        app.focus({ steal: true });
+      },
+      onHidden: () => {
+        // Nothing of vibes left to look at: the app that was in front before gets the keyboard.
+        if (!BrowserWindow.getAllWindows().some((window) => window.isVisible())) app.hide();
+      },
+    });
+    mainWindow = keeper;
+    // The smoke check opens and closes windows as it likes.
+    if (smoke !== undefined) keeper.letClose();
+
+    const setup = createSetup({
+      store,
+      mode: setupModeFrom(process.env, smoke !== undefined),
+      startSpotify: () => startSpotify?.(),
+      onChange: (step) => {
+        sendToAllWindows(IPC.setup, step);
+      },
+    });
+
+    const commands = createCommands({
+      window: keeper,
+      view: viewOwner,
+      match: matchOwner,
+      ready: () => setup.current() === 'done',
+    });
+    const hotkeysOwner = createHotkeys({
+      store,
+      // A smoke run takes no shortcuts from a copy of the app that is in use.
+      shortcuts:
+        smoke === undefined
+          ? globalShortcut
+          : { register: () => false, unregister: () => undefined },
+      run: commands.run,
+    });
+    hotkeys = hotkeysOwner;
+    const settings = createAppSettings({
+      login: loginItem,
+      hotkeys: hotkeysOwner,
+      onChange: (next) => {
+        sendToAllWindows(IPC.appSettings, next);
+      },
+    });
+    const settingsWindow = createSettingsWindow({
+      preload: join(__dirname, '../preload/index.js'),
+      url: uiUrl,
+      onClosed: () => {
+        // It may have been closed while recording a shortcut.
+        hotkeysOwner.pause(false);
+      },
+    });
+
+    installAppMenu({
+      development: !app.isPackaged,
+      run: commands.run,
+      show: keeper.show,
+      openSettings: settingsWindow.open,
+    });
+    if (smoke === undefined) {
+      menuBar = createMenuBar({
+        state: () => ({
+          nowPlaying: nowPlaying?.current() ?? INITIAL_SNAPSHOT,
+          match: matchOwner.current(),
+          mode: viewOwner.current().mode,
+          away: keeper.away(),
+          held: gate.holding(),
+          hasVideo: commands.hasVideo(),
+          ready: setup.current() === 'done',
+          hotkeys: hotkeysOwner.current(),
+        }),
+        run: commands.run,
+        show: keeper.show,
+        hide: keeper.hide,
+        openSettings: settingsWindow.open,
+        quit: () => {
+          app.quit();
+        },
+      });
+    }
 
     registerIpc({
       uiOrigin,
@@ -373,21 +516,36 @@ if (!app.requestSingleInstanceLock()) {
       isWindowShown: (webContentsId) => shownWatchers.get(webContentsId)?.current() ?? false,
       getNowPlaying: () => nowPlaying?.current() ?? INITIAL_SNAPSHOT,
       getLyrics: () => lyrics?.current() ?? INITIAL_LYRICS,
-      match,
+      match: matchOwner,
       sync,
       view: viewOwner,
+      settings,
+      openSettings: settingsWindow.open,
+      setup,
+      openHelp: (topic) => {
+        void shell.openExternal(HELP_URLS[topic]);
+      },
     });
-    openMainWindow();
+    // Opened by macOS at login, vibes waits in the menu bar; opened by hand, it shows itself.
+    if (!app.isPackaged || !app.getLoginItemSettings().wasOpenedAtLogin) keeper.show();
 
+    // A click on the Dock icon.
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) openMainWindow();
+      if (keeper.away()) keeper.show();
     });
+  });
+
+  // Until here closing the window only hid it.
+  app.on('before-quit', () => {
+    mainWindow?.letClose();
   });
 
   // The helper also exits by itself when this process goes away (it watches its parent and
   // its stdin), but a clean quit stops it here rather than leaving that to chance.
   app.on('will-quit', () => {
     tracer.app('quit', { packaged: app.isPackaged, pid: process.pid });
+    hotkeys?.stop();
+    menuBar?.destroy();
     nowPlaying?.stop();
     nowPlaying = null;
     match?.stop();
@@ -398,7 +556,7 @@ if (!app.requestSingleInstanceLock()) {
     appStore = null;
   });
 
-  // macOS convention: closing the window does not quit the app.
+  // vibes stays in the menu bar when its windows are gone.
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
   });

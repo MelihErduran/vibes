@@ -8,6 +8,12 @@
  * messages say what was dropped, never what was in it.
  */
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import {
+  parseAppSettings,
+  parseSetupStep,
+  type AppSettings,
+  type SetupStep,
+} from '@shared/app-settings';
 import { IPC, type AppInfo, type VibesBridge } from '@shared/ipc';
 import { parseLyricsSnapshot, type LyricsSnapshot } from '@shared/lyrics';
 import {
@@ -135,6 +141,35 @@ const bridge: VibesBridge = {
   },
   setLyricsBeside: (beside) => {
     ipcRenderer.send(IPC.setLyricsBeside, beside);
+  },
+
+  getAppSettings: (): Promise<AppSettings> =>
+    request(parseAppSettings, 'settings', IPC.getAppSettings),
+  onAppSettings: (listener) => subscribe(IPC.appSettings, parseAppSettings, listener, 'settings'),
+  setOpenAtLogin: (open) => {
+    ipcRenderer.send(IPC.setOpenAtLogin, open);
+  },
+  setHotkey: (command, accelerator) => {
+    ipcRenderer.send(IPC.setHotkey, command, accelerator);
+  },
+  resetHotkeys: () => {
+    ipcRenderer.send(IPC.resetHotkeys);
+  },
+  recordHotkey: (recording) => {
+    ipcRenderer.send(IPC.recordHotkey, recording);
+  },
+  openSettings: () => {
+    ipcRenderer.send(IPC.openSettings);
+  },
+
+  getSetup: (): Promise<SetupStep> => request(parseSetupStep, 'setup step', IPC.getSetup),
+  onSetup: (listener) => subscribe(IPC.setup, parseSetupStep, listener, 'setup step'),
+  finishSetupStep: (step) => {
+    ipcRenderer.send(IPC.finishSetupStep, step);
+  },
+
+  openHelp: (topic) => {
+    ipcRenderer.send(IPC.openHelp, topic);
   },
 };
 

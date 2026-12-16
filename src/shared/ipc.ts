@@ -4,6 +4,8 @@
  * The preload implements `VibesBridge` and exposes it as `window.vibes`; the main process
  * registers a handler per channel. The UI gets nothing else: no Node, no Electron.
  */
+import type { AppSettings, SetupStep } from './app-settings';
+import type { HotkeyCommand } from './hotkeys';
 import type { LyricsSnapshot } from './lyrics';
 import type { MatchSnapshot, PinResult, SetApiKeyResult } from './match';
 import type { NowPlayingSnapshot } from './now-playing';
@@ -72,7 +74,36 @@ export const IPC = {
   setMiniOnTop: 'view:set-mini-on-top',
   /** UI -> main, one way: `(beside)`. */
   setLyricsBeside: 'view:set-lyrics-beside',
+  /** UI -> main, request/response: the current `AppSettings`. */
+  getAppSettings: 'settings:get',
+  /** main -> UI: new `AppSettings`, sent whenever they change. */
+  appSettings: 'settings:state',
+  /** UI -> main, one way: `(open)`. */
+  setOpenAtLogin: 'settings:set-open-at-login',
+  /** UI -> main, one way: `(command, accelerator | null)`. */
+  setHotkey: 'settings:set-hotkey',
+  /** UI -> main, one way. */
+  resetHotkeys: 'settings:reset-hotkeys',
+  /** UI -> main, one way: `(recording)`. */
+  recordHotkey: 'settings:record-hotkey',
+  /** UI -> main, one way. */
+  openSettings: 'settings:open',
+  /** UI -> main, request/response: the current `SetupStep`. */
+  getSetup: 'setup:get',
+  /** main -> UI: the new `SetupStep`. */
+  setup: 'setup:state',
+  /** UI -> main, one way: `(step)`, the step the user has finished. */
+  finishSetupStep: 'setup:finish-step',
+  /** UI -> main, one way: `(topic)`. */
+  openHelp: 'help:open',
 } as const;
+
+/**
+ * Pages outside the app that vibes can open, by name: the addresses are the main process's
+ * (src/main/help.ts), so that the UI can never name one.
+ */
+export const HELP_TOPICS = ['automation-settings', 'youtube-key'] as const;
+export type HelpTopic = (typeof HELP_TOPICS)[number];
 
 /**
  * The longest text the main process reads from the UI for a pasted link or an API key. Longer
@@ -203,4 +234,26 @@ export interface VibesBridge {
   chooseFullScreenDisplay(): void;
   setMiniOnTop(onTop: boolean): void;
   setLyricsBeside(beside: boolean): void;
+
+  /** The settings window's state. Rejects if the answer is not valid settings. */
+  getAppSettings(): Promise<AppSettings>;
+  /** As `onNowPlaying`, for the settings. */
+  onAppSettings(listener: (settings: AppSettings) => void): () => void;
+  setOpenAtLogin(open: boolean): void;
+  /** An accelerator by `acceleratorFor` (src/shared/hotkeys.ts), or null for none. */
+  setHotkey(command: HotkeyCommand, accelerator: string | null): void;
+  /** Every hotkey back to its default. */
+  resetHotkeys(): void;
+  /** While true, the hotkeys do nothing, so that one can be pressed to record it. */
+  recordHotkey(recording: boolean): void;
+  openSettings(): void;
+
+  /** Where the first-run setup stands. Rejects if the answer is not a step. */
+  getSetup(): Promise<SetupStep>;
+  /** As `onNowPlaying`, for the setup. */
+  onSetup(listener: (step: SetupStep) => void): () => void;
+  /** On to the step after `step`, which is the one that shows. */
+  finishSetupStep(step: SetupStep): void;
+
+  openHelp(topic: HelpTopic): void;
 }

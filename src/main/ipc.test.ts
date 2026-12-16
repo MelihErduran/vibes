@@ -256,6 +256,16 @@ describe('registerIpc', () => {
     setLyricsBeside: vi.fn(),
     displaysChanged: vi.fn(),
   } satisfies ViewController;
+  const settings = {
+    current: vi.fn(),
+    setOpenAtLogin: vi.fn(),
+    setHotkey: vi.fn(),
+    resetHotkeys: vi.fn(),
+    recordHotkey: vi.fn(),
+  };
+  const setup = { current: vi.fn(() => 'done' as const), next: vi.fn() };
+  const openSettings = vi.fn();
+  const openHelp = vi.fn();
   registerIpc({
     uiOrigin,
     onPlayerReport,
@@ -265,6 +275,10 @@ describe('registerIpc', () => {
     match,
     sync,
     view,
+    settings,
+    openSettings,
+    setup,
+    openHelp,
   });
 
   beforeEach(() => {
@@ -298,11 +312,55 @@ describe('registerIpc', () => {
     view.chooseFullScreenDisplay,
     view.setMiniOnTop,
     view.setLyricsBeside,
+    ...Object.values(settings),
+    ...Object.values(setup),
+    openSettings,
+    openHelp,
   ];
   const expectNoAction = (): void => {
     for (const action of actions) expect(action).not.toHaveBeenCalled();
     expect(match.stop).not.toHaveBeenCalled();
   };
+
+  it('passes on the settings and the setup, checked', () => {
+    call(IPC.setOpenAtLogin, fromUi, true);
+    call(IPC.setHotkey, fromUi, 'mini', 'Control+Alt+M');
+    call(IPC.setHotkey, fromUi, 'mini', null);
+    call(IPC.recordHotkey, fromUi, true);
+    call(IPC.finishSetupStep, fromUi, 'welcome');
+    call(IPC.openHelp, fromUi, 'youtube-key');
+    expect(settings.setOpenAtLogin).toHaveBeenCalledExactlyOnceWith(true);
+    expect(settings.setHotkey.mock.calls).toEqual([
+      ['mini', 'Control+Alt+M'],
+      ['mini', null],
+    ]);
+    expect(settings.recordHotkey).toHaveBeenCalledExactlyOnceWith(true);
+    expect(setup.next).toHaveBeenCalledExactlyOnceWith('welcome');
+    expect(openHelp).toHaveBeenCalledExactlyOnceWith('youtube-key');
+  });
+
+  it('drops settings, setup steps and help topics that are none', () => {
+    const bad: [string, ...unknown[]][] = [
+      [IPC.setOpenAtLogin, 'yes'],
+      [IPC.setHotkey, 'quit', 'Control+Alt+M'],
+      [IPC.setHotkey, 'mini', 'Command+C'],
+      [IPC.setHotkey, 'mini'],
+      [IPC.recordHotkey, 1],
+      [IPC.finishSetupStep, 'all'],
+      [IPC.openHelp, 'https://example.com/'],
+    ];
+    for (const [channel, ...args] of bad) call(channel, fromUi, ...args);
+    for (const event of [fromPlayerHost, fromElsewhere]) {
+      call(IPC.setOpenAtLogin, event, true);
+      call(IPC.setHotkey, event, 'mini', null);
+      call(IPC.resetHotkeys, event);
+      call(IPC.recordHotkey, event, true);
+      call(IPC.openSettings, event);
+      call(IPC.finishSetupStep, event, 'welcome');
+      call(IPC.openHelp, event, 'youtube-key');
+    }
+    expectNoAction();
+  });
 
   it('answers the now-playing request with the state at the time of asking', () => {
     expect(call(IPC.getNowPlaying, fromUi)).toBe(INITIAL_SNAPSHOT);
@@ -324,6 +382,8 @@ describe('registerIpc', () => {
       [IPC.pinVideo, TRACK, VIDEO],
       [IPC.setApiKey, KEY],
       [IPC.getSyncSettings],
+      [IPC.getAppSettings],
+      [IPC.getSetup],
     ];
     for (const [channel, ...args] of requests) {
       expect(() => call(channel, fromPlayerHost, ...args)).toThrow('untrusted sender');

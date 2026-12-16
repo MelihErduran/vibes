@@ -16,14 +16,25 @@
  */
 import { app, ipcMain, type WebFrameMain } from 'electron';
 import { APP_BUNDLE_ID, APP_NAME, appReferer, originOf } from '@shared/app-identity';
-import { IPC, MAX_UI_TEXT_LENGTH, type AppInfo, type PlayerReport } from '@shared/ipc';
+import { parseSetupStep } from '@shared/app-settings';
+import { isAccelerator, isHotkeyCommand } from '@shared/hotkeys';
+import {
+  HELP_TOPICS,
+  IPC,
+  MAX_UI_TEXT_LENGTH,
+  type AppInfo,
+  type HelpTopic,
+  type PlayerReport,
+} from '@shared/ipc';
 import type { LyricsSnapshot } from '@shared/lyrics';
 import { isTrackUri, type PinResult, type SetApiKeyResult } from '@shared/match';
 import type { NowPlayingSnapshot } from '@shared/now-playing';
 import { isVideoId, isVideoUnplayable, parseHostStatus } from '@shared/player-protocol';
 import { isOffsetSeconds, isOutputLatencySeconds, parseSyncReport } from '@shared/sync';
 import { isViewMode } from '@shared/view';
+import type { AppSettingsOwner } from './app-settings';
 import type { MatchController } from './resolver/controller';
+import type { SetupOwner } from './setup';
 import type { SyncSettingsOwner } from './sync-settings';
 import type { ViewController } from './view';
 
@@ -94,6 +105,12 @@ export interface IpcOptions {
   sync: SyncSettingsOwner;
   /** How the window is shown. Changes are pushed on `IPC.view` by its owner. */
   view: ViewController;
+  /** Open at login and the hotkeys. Changes are pushed on `IPC.appSettings` by their owner. */
+  settings: AppSettingsOwner;
+  openSettings: () => void;
+  /** The first-run setup. Changes are pushed on `IPC.setup` by its owner. */
+  setup: SetupOwner;
+  openHelp: (topic: HelpTopic) => void;
 }
 
 /** Text the user typed or pasted: a string of at most `MAX_UI_TEXT_LENGTH` characters. */
@@ -140,6 +157,10 @@ export function registerIpc({
   match,
   sync,
   view,
+  settings,
+  openSettings,
+  setup,
+  openHelp,
 }: IpcOptions): void {
   ipcMain.handle(IPC.getAppInfo, (event) => {
     if (!isTrustedSender(event.senderFrame, uiOrigin)) throw new Error('untrusted sender');
@@ -293,5 +314,56 @@ export function registerIpc({
   ipcMain.on(IPC.setLyricsBeside, (event, beside: unknown) => {
     if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
     if (typeof beside === 'boolean') view.setLyricsBeside(beside);
+  });
+
+  // ---- The settings window and the first-run setup ----
+
+  ipcMain.handle(IPC.getAppSettings, (event) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) throw new Error('untrusted sender');
+    return settings.current();
+  });
+
+  ipcMain.on(IPC.setOpenAtLogin, (event, open: unknown) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    if (typeof open === 'boolean') settings.setOpenAtLogin(open);
+  });
+
+  ipcMain.on(IPC.setHotkey, (event, command: unknown, accelerator: unknown) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    if (isHotkeyCommand(command) && (accelerator === null || isAccelerator(accelerator))) {
+      settings.setHotkey(command, accelerator);
+    }
+  });
+
+  ipcMain.on(IPC.resetHotkeys, (event) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    settings.resetHotkeys();
+  });
+
+  ipcMain.on(IPC.recordHotkey, (event, recording: unknown) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    if (typeof recording === 'boolean') settings.recordHotkey(recording);
+  });
+
+  ipcMain.on(IPC.openSettings, (event) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    openSettings();
+  });
+
+  ipcMain.handle(IPC.getSetup, (event) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) throw new Error('untrusted sender');
+    return setup.current();
+  });
+
+  ipcMain.on(IPC.finishSetupStep, (event, value: unknown) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    const step = parseSetupStep(value);
+    if (step !== null) setup.next(step);
+  });
+
+  ipcMain.on(IPC.openHelp, (event, value: unknown) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    const topic = HELP_TOPICS.find((known) => known === value);
+    if (topic !== undefined) openHelp(topic);
   });
 }

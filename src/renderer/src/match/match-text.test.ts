@@ -115,7 +115,7 @@ describe('describeMatch', () => {
     const rejected = describeMatch(noMatch('no-api-key', { apiKey: 'rejected' }));
     expect(missing?.needsAction).toBe(true);
     expect(rejected?.needsAction).toBe(true);
-    expect(missing?.detail).toContain('enter one below');
+    expect(missing?.detail).toContain('enter one in Settings');
     expect(rejected?.title).toBe('YouTube refused the API key');
     // Only a missing or refused key needs the user; every other state resolves by itself.
     for (const reason of REASONS.filter((reason) => reason !== 'no-api-key')) {
