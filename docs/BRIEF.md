@@ -1,18 +1,20 @@
 # vibes: music videos for whatever Spotify is playing
 
-You're building a macOS desktop app for me (Melih; CS student, comfortable in TypeScript, Python, and C++). We're working in this repo with Claude Code. Before writing code, save this brief as `docs/BRIEF.md` and write a short `CLAUDE.md` (commands, architecture rules, the compliance guardrails below) so future sessions keep context. Log notable decisions in `docs/DECISIONS.md`.
+This is the brief Melih gave Claude Code at the start of the project, so "you" is Claude Code and "me" is Melih. A few personal lines were reworded when the repository was made public. The technical content is as it was, and where the app went another way, `docs/DECISIONS.md` says so.
+
+You're building a macOS desktop app in this repo. Before writing code, save this brief as `docs/BRIEF.md` and write a short `CLAUDE.md` (commands, architecture rules, the compliance guardrails below) so future sessions keep context. Log notable decisions in `docs/DECISIONS.md`.
 
 ## The product
-When a song plays in the Spotify desktop app on my Mac, vibes shows that song's official YouTube music video in its own window, muted and time-locked to the song. Audio always stays in Spotify (Lossless, my playlists). No music video? vibes falls back to other official clips, then an artist photo + album art slideshow, with synced lyrics whenever available.
+When a song plays in the Spotify desktop app on the Mac, vibes shows that song's official YouTube music video in its own window, muted and time-locked to the song. Audio always stays in Spotify. No music video? vibes falls back to other official clips, then an artist photo + album art slideshow, with synced lyrics whenever available.
 
 ## Decisions already made
 - macOS (Apple Silicon) first. Electron + TypeScript + React (e.g., electron-vite). Keep platform code behind interfaces so Windows/Linux can come later.
 - Now-playing source: the Spotify desktop app via AppleScript/JXA (`osascript`). No Spotify Web API in v1.
-- One separate window: normal, fullscreen on any display, or a small mini player. I use external monitors, possibly a 32:9 ultrawide soon.
-- Personal tool + portfolio piece now, open source later: local-first, no backend server, bring-your-own API keys, no secrets in git.
+- One separate window: normal, fullscreen on any display, or a small mini player. It should work well on external monitors, up to a 32:9 ultrawide.
+- A personal tool first, open source later: local-first, no backend server, bring-your-own API keys, no secrets in git.
 - Sync: lock the video to the song with a per-song offset I can nudge; remember it.
 - Visual priority: official music video → other official clips (visualizer, lyric video, live or studio session) → slideshow (artist photos + album art) → album art alone. Synced lyrics alongside whenever they exist.
-- My library is mostly Turkish hip hop with a dark, moody aesthetic. Matching and design should be great for that.
+- Turkish music, hip hop above all, is a main case for the matching. The design is dark and moody.
 
 ## Architecture
 - Main process: `NowPlayingSource` interface (macOS AppleScript adapter now; Windows SMTC, Linux MPRIS, Spotify Web API later) → `SongClock` (interpolated position + play/pause/seek/track events) → `Resolver` (pure scoring core + I/O adapters) → `Store` (SQLite via better-sqlite3 in userData).
@@ -72,7 +74,7 @@ When a song plays in the Spotify desktop app on my Mac, vibes shows that song's 
 ## v1 milestones (stop after each one, show me, wait for my go-ahead)
 - M0 Spike + scaffold. Prove: (a) AppleScript reads reliable state without launching Spotify, (b) a muted YouTube embed plays in Electron in both dev and a packaged build, (c) seek accuracy and latency. Report findings and risks before M1.
 - M1 Now-playing engine + basic window: track info, album art, song clock, play/pause/seek/skip, debug panel (song time, video time, drift, offset, match reasons) outside the player.
-- M2 Resolver + cache: free sources, YouTube search, scoring, SQLite, quota guard, "wrong video" and paste-to-pin. Vitest fixtures: ask me for ~10 tracks from my library (Turkish music videos, an English video with a long intro, a visualizer-only track, a deep cut with no video, a live version, a remix, a "feat." track, titles with ğ/ş/ı/İ).
+- M2 Resolver + cache: free sources, YouTube search, scoring, SQLite, quota guard, "wrong video" and paste-to-pin. Vitest fixtures: ask me for ~10 tracks (Turkish music videos, an English video with a long intro, a visualizer-only track, a deep cut with no video, a live version, a remix, a "feat." track, titles with ğ/ş/ı/İ).
 - M3 Sync lock: offset model, drift correction, nudges, "song starts now", latency setting, persistence.
 - M4 Fallbacks: clip classification (locked vs loose), slideshow, LRCLIB lyrics, album-art mode, all three layouts.
 - M5 Mac polish: menu bar icon (now playing, match status, show/hide, mini/fullscreen, wrong video, nudge, settings, quit), configurable global hotkeys, onboarding (Automation prompt, YouTube key stored with Electron `safeStorage`), electron-builder packaging.
@@ -80,7 +82,7 @@ When a song plays in the Spotify desktop app on my Mac, vibes shows that song's 
 ## Later milestones (design for them, don't build yet)
 - M6 Optional Spotify login via the Web API's Personal tier (Premium owner, small user cap, personal non-commercial use): Authorization Code with PKCE, loopback redirect `http://127.0.0.1:<port>/callback` (`localhost` is rejected), refresh tokens that expire after 6 months (on `invalid_grant`, send me through login again; don't retry). Use it for queue prefetch (resolve and cue the next song) and playlist pre-scans within the YouTube quota.
 - M7 Match manager: library view of matches; swap, pin, paste links, edit offsets.
-- M8 Demo mode: sample tracks, no Spotify needed, for recruiters and the README GIF.
+- M8 Demo mode: sample tracks, no Spotify needed, for trying the app out and for the README GIF.
 - M9 Open source: Windows and Linux adapters, CI, README (setup, how it works, limitations, "not affiliated with Spotify or YouTube"), license (ask me).
 
 ## v1 acceptance targets
@@ -92,6 +94,6 @@ When a song plays in the Spotify desktop app on my Mac, vibes shows that song's 
 ## How to work
 - Typecheck, lint, and test before calling a milestone done; commit at the end of each one.
 - Ask before adding heavy dependencies or changing the architecture. Ask me about naming, license, and visual taste; make the other calls yourself and log them.
-- Keep the scoring core and song clock pure and well tested. That's the code recruiters will read.
+- Keep the scoring core and song clock pure and well tested. That's the code people will read first.
 - Prior art: Vidify (archived, Python, LGPL) did a version of this. Skim it for ideas, don't copy its code, and don't copy any approach that downloads YouTube audio.
 - APIs change. If anything in this brief turns out wrong, tell me and adapt.
