@@ -1,5 +1,6 @@
-# `npm run package` builds an unpacked .app into release/. Installers (dmg/zip), a real signing
-# identity, and notarization belong to M5.
+# `npm run package` builds an unpacked .app into release/, and `npm run package:dmg` a disk image
+# as well. Both are for this Mac: another one would refuse the app, because it is not notarized,
+# which takes a paid Apple Developer account (D-054). The icon is build/icon.png (`npm run icons`).
 appId: io.github.meliherduran.vibes
 productName: vibes
 directories:
@@ -15,6 +16,8 @@ files:
   - '!node_modules/better-sqlite3/binding.gyp'
   - '!node_modules/better-sqlite3/prebuilds/{darwin-x64,linux-*,linuxmusl-*,win32-*}.node'
   - '!node_modules/node-addon-api/**'
+# vibes does not update itself, so no update feed goes into the app.
+publish: null
 asar: true
 # A native module cannot be loaded from inside the asar: Electron loads it from
 # app.asar.unpacked instead, so it has to be there.
@@ -26,7 +29,7 @@ npmRebuild: false
 mac:
   category: public.app-category.music
   target:
-    - target: dir
+    - target: dmg
       arch: arm64
   # Signed by scripts/sign-mac.mjs: with this Mac's own certificate, so that macOS keeps the
   # permission to control Spotify from one build to the next (D-055), or ad hoc ("-") without one.
@@ -38,3 +41,12 @@ mac:
   notarize: false
   extendInfo:
     NSAppleEventsUsageDescription: vibes reads the current track and playback position from the Spotify app so it can show the matching music video in sync.
+dmg:
+  title: vibes
+  # The app and the Applications folder to drag it to, side by side.
+  window:
+    width: 540
+    height: 340
+  contents:
+    - { x: 150, y: 160 }
+    - { x: 390, y: 160, type: link, path: /Applications }
