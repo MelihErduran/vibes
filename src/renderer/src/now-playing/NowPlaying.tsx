@@ -4,8 +4,10 @@
  *
  * It sits in its own row under the player stage and never overlaps the player (YouTube's
  * rule: nothing may overlay or obscure it; CLAUDE.md). vibes only reflects what Spotify does,
- * so nothing here is a control: no buttons, nothing clickable.
+ * so nothing here controls playback; the buttons at its end (`children`) are about vibes's own
+ * window. In the mini player the strip is also what the window is dragged by (styles.css).
  */
+import type { ReactNode } from 'react';
 import type { ClockAnchor, Playback, TrackInfo } from '@shared/now-playing';
 import { Artwork } from '../art/Artwork';
 import { describeEmptyState } from './empty-state';
@@ -23,13 +25,18 @@ export interface NowPlayingProps {
   playback: Playback;
   /** A development build: the macOS permission message points at the terminal instead. */
   devBuild: boolean;
+  children: ReactNode;
 }
 
-export function NowPlaying({ playback, devBuild }: NowPlayingProps) {
+export function NowPlaying({ playback, devBuild, children }: NowPlayingProps) {
   if (playback.status === 'track') {
     // Keyed by track so a new song starts with a fresh clock and its progress line does not
     // sweep back from where the last one ended.
-    return <TrackStrip key={playback.track.uri} track={playback.track} anchor={playback.anchor} />;
+    return (
+      <TrackStrip key={playback.track.uri} track={playback.track} anchor={playback.anchor}>
+        {children}
+      </TrackStrip>
+    );
   }
   const text = describeEmptyState(playback, { devBuild });
   return (
@@ -44,6 +51,7 @@ export function NowPlaying({ playback, devBuild }: NowPlayingProps) {
           {text.detail}
         </p>
       </div>
+      {children}
     </section>
   );
 }
@@ -51,10 +59,11 @@ export function NowPlaying({ playback, devBuild }: NowPlayingProps) {
 interface TrackStripProps {
   track: TrackInfo;
   anchor: ClockAnchor;
+  children: ReactNode;
 }
 
 /** Only mounted while there is a song, so no clock runs without one; none runs while paused. */
-function TrackStrip({ track, anchor }: TrackStripProps) {
+function TrackStrip({ track, anchor, children }: TrackStripProps) {
   const now = useNow(anchor.playing, CLOCK_TICK_MS);
   const position = displayPosition(anchor, track.durationSeconds, now);
   const fraction = progressFraction(position, track.durationSeconds);
@@ -83,6 +92,7 @@ function TrackStrip({ track, anchor }: TrackStripProps) {
           {formatClock(position)} / {formatClock(track.durationSeconds)}
         </span>
       </div>
+      {children}
     </section>
   );
 }

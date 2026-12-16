@@ -16,6 +16,7 @@
  * on hover.
  */
 import type { AppInfo } from '@shared/ipc';
+import type { Lyrics } from '@shared/lyrics';
 import type { MatchSnapshot } from '@shared/match';
 import type { NowPlayingSnapshot, Playback } from '@shared/now-playing';
 import type { HostStatus } from '@shared/player-protocol';
@@ -45,6 +46,7 @@ export interface DebugPanelProps {
   lock: SyncView;
   /** The output latency in force. */
   outputLatencySeconds: number;
+  lyrics: Lyrics;
 }
 
 function describeVisibility({ pageVisible, windowShown }: PlayerVisibility): string {
@@ -74,6 +76,7 @@ export function DebugPanel({
   videoId,
   lock,
   outputLatencySeconds,
+  lyrics,
 }: DebugPanelProps) {
   const { playback, lastEvent } = nowPlaying;
   const song =
@@ -127,6 +130,14 @@ export function DebugPanel({
           <Field name="reasons" value={readout.reasons} />
           <Field name="quota" value={readout.quota} />
           <Field name="queued" value={readout.queued} />
+          <Field
+            name="lyrics"
+            value={
+              lyrics.status === 'none'
+                ? 'none'
+                : `${lyrics.status}, ${String(lyrics.lines.length)} lines`
+            }
+          />
         </dl>
       </div>
       <div className="debug-row">

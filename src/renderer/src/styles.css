@@ -2,17 +2,20 @@
  * The window's styles. Dark and restrained, with one neutral palette; visual taste is Melih's
  * call, so nothing here is meant to be final.
  *
- * Layout: five rows. The player stage takes what is left after the now-playing strip, the
- * match controls, the sync controls and the debug panel, which have fixed heights so the
- * arithmetic below always holds:
+ * Layout: six rows. The player stage takes what is left after the title bar's row, the
+ * now-playing strip, the match controls, the sync controls and the debug panel, which have fixed
+ * heights so the arithmetic below always holds:
  *
- *   smallest window 520x403 = 520x371 of content (the title bar is 32 px)
- *   371 - 72 (strip) - 2 x 23 (two control rows: 18 + 2 x 2 + 1 each)
+ *   smallest window 520x403
+ *   403 - 32 (title bar) - 72 (strip) - 2 x 23 (two control rows: 18 + 2 x 2 + 1 each)
  *       - 53 (debug: 2 x 18 + 4 + 2 x 6 + 1)
  *     = 200 >= 200, YouTube's minimum: a 356x200 player at the smallest window size
  *
  * The stage row is also floored at 200 px, so a window that is somehow shorter pushes the rows
  * below out of view instead of cropping the player.
+ *
+ * Full screen has the stage and the strip, and so has the mini player, whose measures are in
+ * src/shared/view.ts: 6 px around the video, 44 for the strip.
  */
 :root {
   color-scheme: dark;
@@ -30,6 +33,9 @@
   --art-size: 48px;
   --debug-row: 18px;
   --controls-height: 23px;
+  --title-bar-height: 32px;
+  --mini-inset: 6px;
+  --mini-strip-height: 44px;
   font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
   font-size: 12px;
 }
@@ -55,8 +61,25 @@ body {
 .app {
   position: relative;
   display: grid;
-  grid-template-rows: minmax(200px, 1fr) auto auto auto auto;
+  grid-template-rows: var(--title-bar-height) minmax(200px, 1fr) auto auto auto auto;
   height: 100%;
+}
+
+.app[data-mode='full'],
+.app[data-mode='mini'] {
+  grid-template-rows: minmax(200px, 1fr) auto;
+}
+
+/* The window has no title bar of its own (src/main/window.ts): this row stands in for it. */
+.title-bar {
+  -webkit-app-region: drag;
+}
+
+/* Between the title bar and the strip: cover, player, lyrics. The widths come from layout.ts. */
+.middle {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
 }
 
 /*
@@ -208,11 +231,109 @@ body {
   color: var(--attention);
 }
 
+/* The cover and the song, beside the video. */
+.track-panel {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-width: 0;
+  padding: 32px;
+  container-type: inline-size;
+  text-align: center;
+}
+
+.track-panel-art {
+  display: block;
+  width: min(640px, 72cqw);
+  aspect-ratio: 1;
+  margin-bottom: 24px;
+  border-radius: 6px;
+  object-fit: cover;
+  box-shadow: 0 18px 60px rgb(0 0 0 / 0.55);
+  user-select: none;
+}
+
+.track-panel p {
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.track-panel-name {
+  color: var(--text-strong);
+  font-size: clamp(16px, 4cqw, 34px);
+  font-weight: 600;
+}
+
+.track-panel-artist {
+  color: var(--text);
+  font-size: clamp(13px, 2.8cqw, 24px);
+  opacity: 0.75;
+}
+
+/*
+ * The lyrics, beside the player and never over it. The size of the text follows the panel's
+ * width. A timed text starts and ends half a panel away from the edges, so that its first and
+ * last lines can stand in the middle too.
+ */
+.lyrics {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  padding: 24px 28px;
+  overflow: hidden auto;
+  scrollbar-width: none;
+  container-type: size;
+  mask-image: linear-gradient(transparent, #000 14%, #000 86%, transparent);
+}
+
+.lyrics-line {
+  margin: 0 0 0.55em;
+  color: var(--text);
+  font-size: clamp(15px, 6.4cqw, 40px);
+  font-weight: 600;
+  line-height: 1.28;
+  overflow-wrap: break-word;
+}
+
+.lyrics[data-synced='false'] .lyrics-line {
+  min-height: 0.7em;
+  font-size: clamp(14px, 4.6cqw, 26px);
+  font-weight: 500;
+  opacity: 0.85;
+}
+
+.lyrics[data-synced='true'] .lyrics-line {
+  opacity: 0.42;
+  transition:
+    opacity 260ms ease-out,
+    color 260ms ease-out;
+}
+
+.lyrics[data-synced='true'] .lyrics-line[data-past='true'] {
+  opacity: 0.26;
+}
+
+.lyrics[data-synced='true'] .lyrics-line[aria-current='true'] {
+  color: #fff;
+  opacity: 1;
+}
+
+.lyrics[data-synced='true'] .lyrics-line:first-child {
+  margin-top: 42cqh;
+}
+
+.lyrics[data-synced='true'] .lyrics-line:last-child {
+  margin-bottom: 42cqh;
+}
+
 /* Now playing: its own row under the stage. Everything in it stays inside its own box. */
 .now-playing {
   position: relative;
   display: grid;
-  grid-template-columns: var(--art-size) minmax(0, 1fr) auto;
+  grid-template-columns: var(--art-size) minmax(0, 1fr) auto auto;
   gap: 12px;
   align-items: center;
   height: var(--strip-height);
@@ -222,7 +343,7 @@ body {
 }
 
 .now-playing[data-empty='true'] {
-  grid-template-columns: var(--art-size) minmax(0, 1fr);
+  grid-template-columns: var(--art-size) minmax(0, 1fr) auto;
 }
 
 /* The top edge of the strip doubles as the progress line. */
@@ -338,6 +459,101 @@ body {
 
 .now-playing[data-playing='false'] .np-time {
   color: var(--dim);
+}
+
+/* vibes's own window: lyrics, mini player, full screen. */
+.view-buttons {
+  display: flex;
+  gap: 4px;
+  -webkit-app-region: no-drag;
+}
+
+.view-buttons button {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 4px;
+  background: rgb(8 8 10 / 0.5);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.view-buttons button:hover,
+.view-buttons button:focus-visible {
+  border-color: var(--dim);
+  outline: none;
+}
+
+.view-buttons button[aria-pressed='true'] {
+  background: rgb(255 255 255 / 0.16);
+  color: var(--text-strong);
+}
+
+/* Full screen and the mini player: a smaller strip, without the cover. */
+.app:not([data-mode='normal']) .np-art {
+  display: none;
+}
+
+.app:not([data-mode='normal']) .now-playing {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.app:not([data-mode='normal']) .now-playing[data-empty='true'] {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.app:not([data-mode='normal']) .now-playing[data-empty='true'] .np-detail {
+  display: block;
+  white-space: nowrap;
+}
+
+/* One line: the song, its artist, the clock. */
+.app[data-mode='full'] .now-playing {
+  height: 40px;
+}
+
+.app[data-mode='full'] .np-text {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.app[data-mode='full'] .np-title {
+  flex: none;
+  max-width: 60%;
+}
+
+.app[data-mode='full'] .np-state {
+  display: none;
+}
+
+.app[data-mode='mini'] .middle {
+  padding: var(--mini-inset) var(--mini-inset) 0;
+}
+
+.app[data-mode='mini'] .now-playing {
+  height: var(--mini-strip-height);
+  padding: 2px 10px 0 12px;
+  -webkit-app-region: drag;
+}
+
+.app[data-mode='mini'] .np-text {
+  gap: 1px;
+}
+
+.app[data-mode='mini'] .np-title {
+  font-size: 13px;
+}
+
+.app[data-mode='mini'] .np-clock {
+  display: none;
+}
+
+/* No message under the cover there, as a rule: the cover can have its room. */
+.app:not([data-mode='normal']) .cover:only-child {
+  width: min(640px, 86cqw, 100cqh - 24px);
 }
 
 /*

@@ -1,16 +1,26 @@
 /**
- * The window: the player stage on top, then the now-playing strip, the match controls, the sync
- * controls and the debug panel, all over a blurred copy of the album art. Each is its own grid
- * row, so nothing is ever drawn over the player (CLAUDE.md, YouTube rules).
+ * The window, over a blurred copy of the album art. From the top: the title bar's row, the player
+ * stage with room for the cover and the lyrics at its sides (layout.ts), the now-playing strip,
+ * the match controls, the sync controls and the debug panel. Each has its own place in a grid,
+ * so nothing is ever drawn over the player (CLAUDE.md, YouTube rules). Full screen and the mini
+ * player are the same page with fewer rows: the player must stay where it is in the tree, or its
+ * frame would load again.
  *
  * The video is the one the resolver in the main process matched to the song (useMatch), and the
  * sync lock (useSyncLock) keeps it with the song: it alone tells the player what to do. With no
  * video, or once the song has gone past the end of its video, the stage shows the album art.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AppInfo } from '@shared/ipc';
 import { Backdrop } from './art/Backdrop';
 import { DebugPanel } from './DebugPanel';
+import { layoutFor } from './layout/layout';
+import { TrackPanel } from './layout/TrackPanel';
+import { useSize } from './layout/useSize';
+import { useView } from './layout/useView';
+import { ViewButtons } from './layout/ViewButtons';
+import { LyricsPanel } from './lyrics/LyricsPanel';
+import { useLyrics } from './lyrics/useLyrics';
 import { MatchControls } from './match/MatchControls';
 import { describeMatch } from './match/match-text';
 import { useMatch } from './match/useMatch';
@@ -81,38 +91,79 @@ export function App() {
   }, [reportUnplayable, error, match.match]);
 
   const { playback } = nowPlaying;
-  const artworkUrl = playback.status === 'track' ? playback.track.artworkUrl : undefined;
+  const song = playback.status === 'track' ? playback : null;
+  const artworkUrl = song?.track.artworkUrl;
+  const { outputLatencySeconds } = syncSettings.settings;
+
+  const view = useView();
+  const lyrics = useLyrics(song?.track.uri ?? null);
+  const middle = useRef<HTMLDivElement>(null);
+  const layout = layoutFor({
+    ...useSize(middle),
+    mode: view.mode,
+    video: stage === 'player',
+    lyrics: lyrics.status !== 'none',
+    lyricsBeside: view.lyricsBeside,
+  });
+  // Away from the normal window there is nothing to click, so only what needs the user is said.
+  const message = stage === 'video-over' ? VIDEO_OVER : describeMatch(match);
+  const shownMessage = view.mode === 'normal' || message?.needsAction === true ? message : null;
 
   return (
-    <div className="app">
+    <div className="app" data-mode={view.mode}>
       <Backdrop url={artworkUrl ?? null} />
-      <PlayerStage
-        frameRef={host.frameRef}
-        showPlayer={stage === 'player'}
-        artworkUrl={artworkUrl}
-        message={stage === 'video-over' ? VIDEO_OVER : describeMatch(match)}
-      />
-      <NowPlaying playback={playback} devBuild={info?.packaged === false} />
-      <MatchControls snapshot={match} />
-      <SyncControls
-        match={match.match}
-        phase={sync.phase}
-        status={status}
-        nowPlaying={nowPlaying}
-        settings={syncSettings}
-      />
-      <DebugPanel
-        info={info}
-        hostReady={host.ready}
-        status={status}
-        error={error}
-        visibility={visibility}
-        nowPlaying={nowPlaying}
-        match={match}
-        videoId={videoId}
-        lock={sync}
-        outputLatencySeconds={syncSettings.settings.outputLatencySeconds}
-      />
+      {view.mode === 'normal' && <div className="title-bar" />}
+      <div
+        ref={middle}
+        className="middle"
+        style={{
+          gridTemplateColumns: `${String(layout.left)}px minmax(0, 1fr) ${String(layout.right)}px`,
+        }}
+      >
+        {layout.left > 0 ? <TrackPanel track={song?.track ?? null} /> : <div />}
+        <PlayerStage
+          frameRef={host.frameRef}
+          showPlayer={stage === 'player'}
+          artworkUrl={artworkUrl}
+          message={shownMessage}
+        />
+        {layout.right > 0 && song !== null && (
+          <LyricsPanel
+            key={song.track.uri}
+            lyrics={lyrics}
+            anchor={song.anchor}
+            latencySeconds={outputLatencySeconds}
+          />
+        )}
+      </div>
+      <NowPlaying playback={playback} devBuild={info?.packaged === false}>
+        <ViewButtons view={view} lyricsButton={layout.lyricsButton} />
+      </NowPlaying>
+      {view.mode === 'normal' && (
+        <>
+          <MatchControls snapshot={match} />
+          <SyncControls
+            match={match.match}
+            phase={sync.phase}
+            status={status}
+            nowPlaying={nowPlaying}
+            settings={syncSettings}
+          />
+          <DebugPanel
+            info={info}
+            hostReady={host.ready}
+            status={status}
+            error={error}
+            visibility={visibility}
+            nowPlaying={nowPlaying}
+            match={match}
+            videoId={videoId}
+            lock={sync}
+            outputLatencySeconds={outputLatencySeconds}
+            lyrics={lyrics}
+          />
+        </>
+      )}
     </div>
   );
 }
