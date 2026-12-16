@@ -2,12 +2,12 @@
 
 Read this first in a new session. It says where the project stands, what is waiting on Melih, and what to do next. Update it whenever work stops: at the end of a milestone, or midway if a session ends early.
 
-Last updated: 2026-12-15, with M4 built and waiting for Melih to look at it.
+Last updated: 2026-12-15, after Melih approved M4.
 
 ## Where things stand
 
-- **M0 to M3 are done and approved**, and on `main`.
-- **M4 (fallbacks) is built**, on the branch `m4-fallbacks`, not merged and not pushed. It waits for Melih to try it.
+- **M0 to M4 are done and approved**, and on `main`. There are no other branches.
+- **M5 (Mac polish) is next** and has not been started.
 - **What M4 added.**
   - When a song has no official video, the app searches once more for a live or studio clip of it. Such a clip plays freely instead of locked, round and round, and pauses with the song (D-049).
   - Otherwise the album art, over a slowly drifting blurred copy of itself, which also fills the space beside a video (D-050).
@@ -24,14 +24,13 @@ Last updated: 2026-12-15, with M4 built and waiting for Melih to look at it.
 
 ## Waiting on Melih
 
-1. **M4: try it with real songs, then say whether to merge.** Worth looking at: a song with no video, lyrics in step or not, the mini player, full screen, and on an external display the "▾" button and the side panels.
-2. **The M4 look and words:** the size and weight of the lyrics, how dark the backdrop is and how fast it drifts (`styles.css`), and the buttons' words "Lyrics", "Mini", "Full screen", "On top", "Back", "Exit" (`src/renderer/src/layout/ViewButtons.tsx`).
-3. **The list of channels trusted for live and studio clips** (`SESSION_CHANNELS` in `src/main/resolver/core/vocabulary.ts`): he may know more, Turkish ones above all.
-4. **The M3 wording and look** (D-044): everything in `src/renderer/src/sync/sync-text.ts`, and the row itself. Under about 800 px of width it scrolls sideways.
-5. **Choices in the M2 window** that were kept neutral and are his (D-037): the controls row and its labels, every message in `src/renderer/src/match/match-text.ts`, and the debug panel's new fields. The M1 choices (D-025) are still open too.
-6. **The M1 checks that need him at the screen** (below). Still open.
-7. **More fixture kinds, if he wants them.** The ten have no live version, no visualizer-only track, no English video with a long intro, and no song whose best clip is a live one. `npm run fixtures:capture` adds the track Spotify is playing; `npm run fixtures:record` then records it (two or three searches).
-8. **Policy:** the two risks in D-017 and the scoring question in D-031. None blocks a personal build; M6 and open-sourcing need them decided.
+1. **The M4 look and words:** the size and weight of the lyrics, how dark the backdrop is and how fast it drifts (`styles.css`), and the buttons' words "Lyrics", "Mini", "Full screen", "On top", "Back", "Exit" (`src/renderer/src/layout/ViewButtons.tsx`).
+2. **The list of channels trusted for live and studio clips** (`SESSION_CHANNELS` in `src/main/resolver/core/vocabulary.ts`): he may know more, Turkish ones above all.
+3. **The M3 wording and look** (D-044): everything in `src/renderer/src/sync/sync-text.ts`, and the row itself. Under about 800 px of width it scrolls sideways.
+4. **Choices in the M2 window** that were kept neutral and are his (D-037): the controls row and its labels, every message in `src/renderer/src/match/match-text.ts`, and the debug panel's new fields. The M1 choices (D-025) are still open too.
+5. **The M1 checks that need him at the screen** (below). Still open.
+6. **More fixture kinds, if he wants them.** The ten have no live version, no visualizer-only track, no English video with a long intro, and no song whose best clip is a live one. `npm run fixtures:capture` adds the track Spotify is playing; `npm run fixtures:record` then records it (two or three searches).
+7. **Policy:** the two risks in D-017 and the scoring question in D-031. None blocks a personal build; M6 and open-sourcing need them decided.
 
 ## The fixtures
 
@@ -60,7 +59,7 @@ Use the debug panel: "on screen" says whether the player may play, "spotify" say
 
 ## Starting a session
 
-If M4 is approved, merge it and delete the branch (D-039), then for M5:
+For M5:
 
 ```sh
 git switch main
