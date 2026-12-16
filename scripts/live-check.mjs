@@ -1514,7 +1514,10 @@ const CHECKS = {
     );
     const pushes = view.pushes(step);
     const unavailable = pushes.filter((p) => p.status === 'unavailable');
-    const during = lines.filter((l) => l.t > stopAt + 50 && l.t < contAt);
+    // Up to the first wake signal (t0): the thaw sends one to each process, and the app is
+    // already writing what the page had waiting for it before the last has gone out (contAt).
+    const thaw = (step.commands ?? []).find((c) => c.verb === 'thaw');
+    const during = lines.filter((l) => l.t > stopAt + 50 && l.t < (thaw?.t0 ?? contAt));
     const firstGood = lines.find(
       (l) =>
         l.trace === 'sample' &&
