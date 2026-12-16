@@ -2,17 +2,17 @@
 
 Read this first in a new session. It says where the project stands, what is waiting on Melih, and what to do next. Update it whenever work stops: at the end of a milestone, or midway if a session ends early.
 
-Last updated: 2026-12-16, with Melih's list of improvements built on the branch `improvements` and waiting for him to look.
+Last updated: 2026-12-16, with Melih's list of improvements merged into `main`.
 
 ## Where things stand
 
-- **M0 to M5 are done** and on `main`. Melih runs the packaged app and says it works (2026-12-16).
-- **His list of improvements is built** (D-058 to D-064), except that YouTube's title cannot be removed. It waits for his look and his word before it is merged (D-039).
-- **After it:** M7 (match manager), then M8 (demo mode); he has not settled the order. M6 waits for the D-017 decision.
+- **M0 to M5 and Melih's list of improvements are done** and on `main`. Melih runs the packaged app and says it works (2026-12-16).
+- **The improvements** are D-058 to D-064. Everything on his list is there, except that YouTube's title cannot be removed. He had them merged and pushed on 2026-12-16.
+- **Next:** M7 (match manager), then M8 (demo mode); he has not settled the order. M6 waits for the D-017 decision.
 - **What last passed, on 2026-12-16:** `npm run check` (3,067 tests) and `npm run smoke -- packaged --full`, full screen included: the video plays on while it makes room for the strip, and three small nudges go by speed, with no seek.
 - **Not passed since D-064 changed the sync engine:** `npm run live -- --lock` and `npm run live -- --plays`. The first was tried on 2026-12-16 and proved nothing: something other than the test paused Spotify 4 to 5 s after each of its three plays. The app sends Spotify nothing (D-020). Melih said not to worry about it, so it was not looked into and the second was not run. If the sync ever seems off with the real Spotify, start with these two.
 
-## The improvements, for Melih to look at
+## The improvements
 
 1. **Nudges** of 5 s, and an offset that can be typed (D-059).
 2. **Full screen:** the video has the whole height; the song's name comes for a few seconds with a new song or the mouse, and can be made to stay in the settings (D-060). The mouse pointer hides with it.
@@ -65,7 +65,7 @@ Use the debug panel: "on screen" says whether the player may play, "spotify" say
 
 ## Starting a session
 
-The branch is `improvements`. Merge it into `main` and delete it when Melih approves (D-039).
+Everything is on `main`. Start the next piece on a branch of its own, and merge it when Melih approves (D-039).
 
 ```sh
 npm install      # only if node_modules is missing
