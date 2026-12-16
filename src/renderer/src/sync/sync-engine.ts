@@ -67,6 +67,7 @@ import {
   PLAY_LAG_MS,
   HOLD_FRAME_TOLERANCE_S,
   HOLD_MIN_S,
+  MAX_ANCHOR_LEAD_MS,
   MAX_LEARNABLE_RESIDUAL_MS,
   MISMATCH_GRACE_MS,
   NUDGE_DEBOUNCE_MS,
@@ -74,7 +75,6 @@ import {
   PLAY_RESEND_MS,
   RESEND_MS,
   RESYNC_TOLERANCE_MS,
-  RESYNC_TOLERANCE_SETTLING_MS,
   SAMPLE_MAX_AGE_MS,
   STALE_REPORT_MS,
   STATUS_SKEW_MS,
@@ -183,13 +183,15 @@ export function stepSync(state: SyncState, input: SyncInput): SyncStep {
  * The drift by the reports believed so far, while the song plays and the video belongs to it.
  * None while a nudge waits to be carried out: the video is still where the old offset put it,
  * so against the new one its drift is the nudge itself, and says nothing about the last seek.
+ * None either until the song's anchor has settled. Each report is judged by the anchor as it is
+ * now, so from then on those taken while it was settling count too.
  */
 function readDriftOf(s: SyncState, view: View): DriftReading | null {
-  if (s.nudge !== null) return null;
+  if (s.nudge !== null || view.now < s.settleUntil) return null;
   const clock = videoClockOf(view);
   if (clock === null || view.song?.anchor.playing !== true) return null;
   const usable = s.samples.filter(
-    (sample) => sample.at >= s.settleUntil && sample.at >= view.now - SAMPLE_MAX_AGE_MS,
+    (sample) => sample.at >= s.songEventAt && sample.at >= view.now - SAMPLE_MAX_AGE_MS,
   );
   return readDrift(usable, clock, view.now);
 }
@@ -213,6 +215,9 @@ function learn(s: SyncState, reading: DriftReading | null, now: number): SyncSta
       backoff:
         move.corrected === null ? s.backoff : afterCorrection(s.backoff, move.corrected, left),
     };
+  }
+  if (s.startUnjudged && reading !== null && Math.abs(reading.driftMs) <= DRIFT_TOLERANCE_MS) {
+    next = { ...next, startUnjudged: false };
   }
   const backoff = afterReading(next.backoff, reading, now);
   return backoff === next.backoff ? next : { ...next, backoff };
@@ -337,10 +342,10 @@ function whilePlaying(c: Context, reading: DriftReading | null): Plan {
   if (s.move?.kind === 'load' && s.move.effectAt === null) {
     return { phase: 'loading', order: null, driftMs: null, wakeAtMs };
   }
-  if (reading === null || now < s.settleUntil) {
+  if (reading === null) {
     return { phase: 'settling', order: null, driftMs: null, wakeAtMs };
   }
-  if (correctionDue(reading, s.backoff, now)) {
+  if (correctionDue(reading, s.backoff, now, s.startUnjudged)) {
     return seekTo('drift', { corrected: reading.driftMs });
   }
   return { phase: 'locked', order: null, driftMs: wholeMs(reading.driftMs / 1000), wakeAtMs };
@@ -442,7 +447,11 @@ function hold(c: Context, videoTime: number, held: Held): Plan {
 function resume(c: Context, videoTime: number): Plan {
   const { s, input, view } = c;
   const report = pausedReport(s, input.status, view.now);
-  const tolerance = view.now < s.settleUntil ? RESYNC_TOLERANCE_SETTLING_MS : RESYNC_TOLERANCE_MS;
+  const anchorLeadMs =
+    view.now < s.settleUntil
+      ? Math.min(Math.max(0, view.now - s.songEventAt), MAX_ANCHOR_LEAD_MS)
+      : 0;
+  const tolerance = RESYNC_TOLERANCE_MS + anchorLeadMs;
   const resync = report === null || Math.abs(report.videoTime - videoTime) * 1000 > tolerance;
   return act('settling', order({ type: 'play' }, resumeReason(s.told), { resync }));
 }
@@ -627,6 +636,7 @@ function record(s: SyncState, chosen: Order, view: View): SyncState {
         nudge: null,
         jumpPending: false,
         backoff: chosen.corrected === null ? s.backoff : { ...s.backoff, lastAt: now },
+        startUnjudged: s.startUnjudged && chosen.corrected === null,
       };
     case 'pause':
       // Where a paused video belongs is the paused song's business (one seek, whilePaused).

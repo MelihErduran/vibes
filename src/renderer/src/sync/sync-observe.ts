@@ -150,6 +150,8 @@ function noteSongEvent(s: SyncState, snapshot: NowPlayingSnapshot, view: View): 
   return {
     ...handled,
     settleUntil: Math.max(s.settleUntil, event.at + SONG_SETTLE_MS),
+    songEventAt: event.at,
+    startUnjudged: true,
     jumpPending: s.jumpPending || jumped,
   };
 }

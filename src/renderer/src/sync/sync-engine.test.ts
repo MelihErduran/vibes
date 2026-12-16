@@ -358,6 +358,40 @@ describe('the song paused', () => {
     expect(play.command).toMatchObject({ command: { type: 'play' }, reason: 'song-resumed' });
     expect(rig.at(6000 + FOLLOW_UP_MS).command).toBeNull();
   });
+
+  it('takes the video along at once when Spotify resumes past its paused position', () => {
+    const rig = new Rig().locked();
+    rig.at(3300, { nowPlaying: song(63, false, 3300, 'pause') });
+    for (let ms = 3550; ms < 6000; ms += 250) rig.report(ms, { state: 'paused', videoTime: 63 });
+    // The first reading after the play: 400 ms on, and 15 ms old (D-053).
+    const nowPlaying = song(63.4, true, 6000, 'play');
+    expect(rig.at(6015, { nowPlaying }).command?.command).toEqual({ type: 'play' });
+    expect(rig.at(6015 + FOLLOW_UP_MS).command?.command).toEqual({
+      type: 'seek',
+      seconds: 63.4 + (15 + FOLLOW_UP_MS + INITIAL_SEEK_LAG_MS) / 1000,
+    });
+  });
+
+  it('blames the anchor for as much as it can have run ahead since the play, and no more', () => {
+    // The video is let play `lateMs` after the event (the window was off screen until then).
+    const seeks = (lateMs: number, gapS: number): number => {
+      const rig = new Rig().locked();
+      rig.at(3300, { nowPlaying: song(63, false, 3300, 'pause') });
+      for (let ms = 3550; ms < 6000; ms += 250) rig.report(ms, { state: 'paused', videoTime: 63 });
+      rig.at(5900, { onScreen: false });
+      rig.at(6000, { nowPlaying: song(63, true, 6000, 'play') });
+      rig.report(6000 + lateMs - 5, { state: 'paused', videoTime: 63 + lateMs / 1000 - gapS });
+      const before = rig.commands('seek').length;
+      rig.at(6000 + lateMs, { onScreen: true });
+      rig.at(6000 + lateMs + FOLLOW_UP_MS);
+      return rig.commands('seek').length - before;
+    };
+    expect(seeks(300, 0.38)).toBe(0);
+    expect(seeks(300, 0.42)).toBe(1);
+    expect(seeks(600, 0.44)).toBe(0);
+    expect(seeks(600, 0.46)).toBe(1);
+    expect(seeks(SONG_SETTLE_MS + 50, 0.12)).toBe(1);
+  });
 });
 
 describe('song events', () => {
@@ -414,6 +448,22 @@ describe('the drift loop', () => {
     rig.plays(1750 + DRIFT_PATIENCE_MS - 250, 1750 + DRIFT_PATIENCE_MS + 500, 120);
     const [seek] = rig.commands('seek');
     expect(seek?.reason).toBe('drift');
+  });
+
+  it('corrects what a play left as soon as the anchor has settled, then is patient again', () => {
+    const rig = new Rig({ nowPlaying: song(60, true, 0, 'play') });
+    rig.locked(SONG_SETTLE_MS - 50, 190);
+    expect(rig.commands('seek')).toEqual([]);
+    // The reports from before the anchor settled count, now that it has.
+    rig.plays(SONG_SETTLE_MS, SONG_SETTLE_MS + 300, 190);
+    const [seek] = rig.commands('seek');
+    expect(seek).toMatchObject({ reason: 'drift' });
+    expect(seek?.atMs).toBeLessThanOrEqual(SONG_SETTLE_MS + 250);
+    // In step again: the next drift has to last before it is chased.
+    rig.report(1200, { state: 'buffering' });
+    rig.plays(1400, 6000);
+    rig.plays(6250, 6250 + DRIFT_PATIENCE_MS - 500, 120);
+    expect(rig.commands('seek')).toHaveLength(1);
   });
 
   it('corrects a drift of more than a second as soon as two reports agree', () => {

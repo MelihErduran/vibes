@@ -55,6 +55,26 @@ describe.each(SEEDS)('seed %i', (seed) => {
     expect(sentSince(w, atPause, 'seek'), w.log()).toBeLessThanOrEqual(1);
   });
 
+  it('is in step within 1.5 s of every play, however Spotify starts (D-053)', () => {
+    const w = world(seed).run(15);
+    for (let i = 0; i < 4; i++) {
+      // After a plain pause Spotify goes on a little past it, at once.
+      w.pauseSong().run(3);
+      const before = w.sent.length;
+      w.resumeSong().run(1.5);
+      expect(Math.abs(w.trueDriftMs() ?? Infinity), w.log()).toBeLessThan(100);
+      expect(sentSince(w, before, 'seek'), w.log()).toBeLessThanOrEqual(1);
+      // After a seek while paused its position stands still for a moment first.
+      w.run(5).pauseSong().run(3).seekSong(60).run(2);
+      const beforeLate = w.sent.length;
+      w.resumeSong().run(1.5);
+      expect(Math.abs(w.trueDriftMs() ?? Infinity), w.log()).toBeLessThan(150);
+      expect(sentSince(w, beforeLate, 'seek'), w.log()).toBeLessThanOrEqual(1);
+      w.run(5);
+    }
+    expectSafeAndLocked(w);
+  });
+
   it('follows seeks in the song, playing and paused, with a seek each', () => {
     const w = world(seed).run(15);
     const before = w.sent.length;

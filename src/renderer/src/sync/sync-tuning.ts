@@ -25,7 +25,9 @@ export const DRIFT_TOLERANCE_MS = 100;
 export const LARGE_DRIFT_MS = 1_000;
 
 /**
- * How long a drift just over the tolerance must last before it is corrected. The wait shrinks
+ * How long a drift just over the tolerance must last before it is corrected, once the video has
+ * been in step since the last song event (until then it is not waited for, D-053: the video
+ * started off by that much, and nothing but a seek will change it). The wait shrinks
  * in proportion as the drift grows, to nothing at LARGE_DRIFT_MS. A judgement: long enough that
  * a drift that comes and goes (a stall that the player makes up, a song anchor that is being
  * corrected) is never chased, short enough that 150 ms does not last more than a few seconds.
@@ -145,11 +147,15 @@ export const SONG_SETTLE_MS = 750;
 
 /**
  * When the video is resumed, it is put right at once if it is further off than this from where
- * it should be. Within SONG_SETTLE_MS of a song event, the anchor can be up to 350 ms ahead,
- * so there only a gap that the anchor cannot explain counts.
+ * it should be. Just after a song event that is more, by as much as the anchor can have run
+ * ahead: the time since the event, and never more than the longest the position stood still
+ * (D-027). It has to be that narrow: after a plain pause Spotify goes on about 255 ms past where
+ * it said it had paused, and moves at once, so its first reading is 395 to 855 ms past the
+ * paused frame, and right (D-053). A flat 500 ms here left most of those videos half a second
+ * behind until the drift loop came round.
  */
 export const RESYNC_TOLERANCE_MS = DRIFT_TOLERANCE_MS;
-export const RESYNC_TOLERANCE_SETTLING_MS = 500;
+export const MAX_ANCHOR_LEAD_MS = 350;
 
 /** A song event older than this when it is first seen is history, not news. */
 export const EVENT_FRESH_MS = 2_000;

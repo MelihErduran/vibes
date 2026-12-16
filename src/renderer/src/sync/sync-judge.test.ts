@@ -73,6 +73,8 @@ describe('backoff', () => {
   it('allows a correction once the drift has lasted and the gap has passed', () => {
     expect(correctionDue(reading, initialBackoff, 0)).toBe(true);
     expect(correctionDue({ driftMs: 400, beyondForMs: 100 }, initialBackoff, 0)).toBe(false);
+    expect(correctionDue({ driftMs: 120, beyondForMs: 0 }, initialBackoff, 0, true)).toBe(true);
+    expect(correctionDue({ driftMs: 90, beyondForMs: 0 }, initialBackoff, 0, true)).toBe(false);
     expect(correctionDue({ driftMs: 90, beyondForMs: 9000 }, initialBackoff, 0)).toBe(false);
     const justCorrected = { ...initialBackoff, lastAt: 1000 };
     expect(correctionDue(reading, justCorrected, 1000 + MIN_CORRECTION_GAP_MS - 1)).toBe(false);

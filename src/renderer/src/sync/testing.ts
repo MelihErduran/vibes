@@ -65,8 +65,10 @@ export const SIM_PLAYER = {
 export const SIM_SPOTIFY = {
   /** The real song plays at this rate against the wall clock (D-021: at worst 60 ppm). */
   rate: 1.00006,
-  /** After a play, seek or track change, the position stands still this long. */
+  /** After a seek, a track change or a play after a seek, the position stands still this long. */
   stuckMs: [75, 350],
+  /** After a plain pause it goes on at once, from this far past where it paused (D-053). */
+  resumeAheadS: 0.255,
   /** From the action to the clock event. */
   playNoticeMs: [40, 150],
   pauseNoticeMs: 285,
@@ -605,6 +607,8 @@ export class SimSpotify {
   private stuckUntil = 0;
   private generation = 0;
   private settling = false;
+  /** Sought since it was paused, or not played yet: it then starts late (D-053). */
+  private startsLate = true;
 
   constructor(
     private readonly scheduler: Scheduler,
@@ -654,12 +658,14 @@ export class SimSpotify {
   pause(now: number): void {
     this.truth = { time: this.position(now), at: now, rate: 0 };
     this.stuckUntil = 0;
+    this.startsLate = false;
     this.notice(now + SIM_SPOTIFY.pauseNoticeMs, 'pause', false);
   }
 
   resume(now: number): void {
-    this.truth = { time: this.position(now), at: now, rate: SIM_SPOTIFY.rate };
-    this.stick(now);
+    const time = this.position(now) + (this.startsLate ? 0 : SIM_SPOTIFY.resumeAheadS);
+    this.truth = { time, at: now, rate: SIM_SPOTIFY.rate };
+    if (this.startsLate) this.stick(now);
     this.notice(now + draw(this.random, SIM_SPOTIFY.playNoticeMs), 'play', true);
   }
 
@@ -668,6 +674,7 @@ export class SimSpotify {
     const jump = Math.abs(to - this.position(now));
     this.truth = { time: to, at: now, rate: this.truth.rate };
     if (playing) this.stick(now);
+    else this.startsLate = true;
     const notice = playing ? SIM_SPOTIFY.seekNoticeMs : SIM_SPOTIFY.pausedSeekNoticeMs;
     const event = jump > (playing ? 1 : 0.25) ? 'seek' : null;
     this.notice(now + draw(this.random, notice), event, playing);

@@ -116,10 +116,19 @@ export const initialBackoff: Backoff = {
   calmSince: null,
 };
 
-/** Whether the drift read is worth a seek now. */
-export function correctionDue(reading: DriftReading, backoff: Backoff, nowMs: number): boolean {
+/**
+ * Whether the drift read is worth a seek now. `starting` says that the video has not been in
+ * step since the song started, jumped or changed: what is off then is how it started, which
+ * does not go away, so there is nothing to wait for.
+ */
+export function correctionDue(
+  reading: DriftReading,
+  backoff: Backoff,
+  nowMs: number,
+  starting = false,
+): boolean {
   if (Math.abs(reading.driftMs) <= DRIFT_TOLERANCE_MS) return false;
-  if (reading.beyondForMs < patienceFor(reading.driftMs)) return false;
+  if (!starting && reading.beyondForMs < patienceFor(reading.driftMs)) return false;
   return nowMs - backoff.lastAt >= backoff.gapMs;
 }
 

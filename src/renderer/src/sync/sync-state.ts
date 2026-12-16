@@ -97,8 +97,15 @@ export interface SyncState {
   readonly mismatchSince: number | null;
   /** The song event last taken in. */
   readonly handledEvent: string | null;
-  /** Reports sampled before this mean nothing: the song's anchor was still settling. */
+  /** Until then the drift means nothing: the song's anchor is still settling. */
   readonly settleUntil: number;
+  /** The last play, seek or track change of the song. Reports from before it are about another. */
+  readonly songEventAt: number;
+  /**
+   * Since then the video has neither been seen in step nor been corrected: how it started is
+   * still to be judged, and what is off is put right without waiting to see whether it lasts.
+   */
+  readonly startUnjudged: boolean;
   /** Nothing moves the video before this: the Mac has just woken. */
   readonly quietUntil: number;
   readonly backoff: Backoff;
@@ -126,6 +133,8 @@ export const initialSyncState: SyncState = {
   mismatchSince: null,
   handledEvent: null,
   settleUntil: Number.NEGATIVE_INFINITY,
+  songEventAt: Number.NEGATIVE_INFINITY,
+  startUnjudged: false,
   quietUntil: Number.NEGATIVE_INFINITY,
   backoff: initialBackoff,
   lags: initialLags,
