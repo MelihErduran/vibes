@@ -2,36 +2,40 @@
 
 Read this first in a new session. It says where the project stands, what is waiting on Melih, and what to do next. Update it whenever work stops: at the end of a milestone, or midway if a session ends early.
 
-Last updated: 2026-12-15, after Melih approved M3.
+Last updated: 2026-12-15, with M4 built and waiting for Melih to look at it.
 
 ## Where things stand
 
-- **M0 to M3 are done and approved**, and on `main`. There are no other branches.
-- **Melih tried M3 with real songs on 2026-12-15:** "it works really good". Some songs are offset because their video has an intro; he wants that worked out later, and to move on.
-- **M4 (fallbacks) is next** and has not been started. Before designing it, ask him for his background videos idea (below).
-- **What M3 added.**
-  - The video plays where the song is. It pauses, resumes and jumps with Spotify, is put right when it drifts, and comes back in step when the window does.
-  - A second controls row: the offset, nudges of 0.1 s and 1 s, "Song starts now", "Sync is right" with an "unconfirmed sync" badge, "Reset", and the output latency for Bluetooth. Offsets are remembered per track and video.
-  - When the video ends before the song, the player leaves the stage and a message takes its place. M4's fallbacks go there.
-  - A new song's search goes out about 2.8 s sooner on the fixtures (D-041).
+- **M0 to M3 are done and approved**, and on `main`.
+- **M4 (fallbacks) is built**, on the branch `m4-fallbacks`, not merged and not pushed. It waits for Melih to try it.
+- **What M4 added.**
+  - When a song has no official video, the app searches once more for a live or studio clip of it. Such a clip plays freely instead of locked, round and round, and pauses with the song (D-049).
+  - Otherwise the album art, over a slowly drifting blurred copy of itself, which also fills the space beside a video (D-050).
+  - Lyrics from LRCLIB, with the current line from the song clock: beside the cover, beside the video where there is room, or with the "Lyrics" button (D-048, D-050).
+  - Full screen on a chosen display and a mini player, in the same window (D-051).
+- **Left out on purpose:** the slideshow of artist photos (D-047).
 - **What passed on 2026-12-15:**
-  - `npm run check`: 88 files, 2,805 tests.
-  - `npm run package`, then `npm run smoke -- packaged` three times: pass, now with the lock's steps (D-046).
-  - `npm run live -- --lock`, once, with Spotify put back as it was: steady drift 7 ms at the median, 9 ms at the 95th percentile. One step could not be judged, because the reopened Spotify window covered the app.
-- M3's decisions are D-040 to D-046 in `docs/DECISIONS.md`.
+  - `npm run check`: 97 files, 2,908 tests.
+  - `npm run package`, then `npm run smoke -- packaged`: pass, now with the mini player as a step.
+  - `npm run live -- --lock`, twice, **without a clean pass overall** (D-052). Every step that could be judged passed in at least one of the two runs. Steady drift: 10 ms at the median, 21 to 23 ms at the 95th percentile. Spotify was put back as it was both times.
+  - The real app driven through full screen, Esc, mini and back: the video was loaded once.
+- M4's decisions are D-047 to D-052 in `docs/DECISIONS.md`.
+- **The store moved to version 3** (lyrics). A build from `main` older than M4 finds the file too new and runs without its memory for that session; the file is left alone.
 
 ## Waiting on Melih
 
-1. **His background videos idea**, for M4 (see "To explore after M2").
-2. **The M3 wording and look** (D-044): everything in `src/renderer/src/sync/sync-text.ts`, and the row itself. Under about 800 px of width it scrolls sideways.
-3. **Choices in the M2 window** that were kept neutral and are his (D-037): the controls row and its labels, every message in `src/renderer/src/match/match-text.ts`, and the debug panel's new fields. The M1 choices (D-025) are still open too.
-4. **The M1 checks that need him at the screen** (below). Still open.
-5. **More fixture kinds, if he wants them.** The ten have no live version, no visualizer-only track and no English video with a long intro, which the brief lists. `npm run fixtures:capture` adds the track Spotify is playing; `npm run fixtures:record` then records it (two searches).
-6. **Policy:** the two risks in D-017 and the scoring question in D-031. None blocks a personal build; M6 and open-sourcing need them decided.
+1. **M4: try it with real songs, then say whether to merge.** Worth looking at: a song with no video, lyrics in step or not, the mini player, full screen, and on an external display the "▾" button and the side panels.
+2. **The M4 look and words:** the size and weight of the lyrics, how dark the backdrop is and how fast it drifts (`styles.css`), and the buttons' words "Lyrics", "Mini", "Full screen", "On top", "Back", "Exit" (`src/renderer/src/layout/ViewButtons.tsx`).
+3. **The list of channels trusted for live and studio clips** (`SESSION_CHANNELS` in `src/main/resolver/core/vocabulary.ts`): he may know more, Turkish ones above all.
+4. **The M3 wording and look** (D-044): everything in `src/renderer/src/sync/sync-text.ts`, and the row itself. Under about 800 px of width it scrolls sideways.
+5. **Choices in the M2 window** that were kept neutral and are his (D-037): the controls row and its labels, every message in `src/renderer/src/match/match-text.ts`, and the debug panel's new fields. The M1 choices (D-025) are still open too.
+6. **The M1 checks that need him at the screen** (below). Still open.
+7. **More fixture kinds, if he wants them.** The ten have no live version, no visualizer-only track, no English video with a long intro, and no song whose best clip is a live one. `npm run fixtures:capture` adds the track Spotify is playing; `npm run fixtures:record` then records it (two or three searches).
+8. **Policy:** the two risks in D-017 and the scoring question in D-031. None blocks a personal build; M6 and open-sourcing need them decided.
 
 ## The fixtures
 
-Ten tracks in `src/main/resolver/fixtures/tracks.json`, each with the answer Melih confirmed (`expect`). `npm run fixtures:report` replays them offline and prints every pick with its reasons; `--all` adds every candidate that was scored. The recordings behind it are on this machine only and expire on 2027-01-13 (YouTube's 30-day rule); `npm run fixtures:record` makes them again for at most 19 searches. Without recordings the replay tests are skipped, not failed.
+Ten tracks in `src/main/resolver/fixtures/tracks.json`, each with the answer Melih confirmed (`expect`). `npm run fixtures:report` replays them offline and prints every pick with its reasons; `--all` adds every candidate that was scored. The recordings behind it are on this machine only and expire on 2027-01-13 (YouTube's 30-day rule); `npm run fixtures:record` makes them again for at most 28 searches. Without recordings the replay tests are skipped, not failed.
 
 ## Checks that need Melih at the screen
 
@@ -56,11 +60,11 @@ Use the debug panel: "on screen" says whether the player may play, "spotify" say
 
 ## Starting a session
 
-For M4:
+If M4 is approved, merge it and delete the branch (D-039), then for M5:
 
 ```sh
 git switch main
-git switch -c m4-fallbacks      # D-002: one branch per milestone, deleted once merged (D-039)
+git switch -c m5-mac-polish     # D-002: one branch per milestone, deleted once merged (D-039)
 npm install      # only if node_modules is missing
 npm run check    # should pass before anything is changed
 ```
@@ -70,6 +74,15 @@ npm run check    # should pass before anything is changed
 - After touching the player, the CSP, window visibility or packaging: `npm run package`, then `npm run smoke -- packaged`. The smoke check does not build (D-038).
 - After touching the scorer: `npm run fixtures:report` shows what changed for the ten tracks, offline.
 - The schema changes only by adding a migration (D-038).
+
+## Left over from M4, none of it blocking
+
+- **The first seconds after play** missed the live check's 4 s limit once in two runs (D-052). The cure is the one listed under M3 below.
+- **No real song has shown a loose clip yet.** None of the ten fixtures has one; the behaviour is tested against the simulated player only (D-049).
+- **Full screen on a second display** is tested with a simulated window only: one display was connected.
+- **The mini player does not float over another app's full-screen window** (D-051).
+- **Lyrics can be a second or so off** where LRCLIB's versions disagree about the times (D-048). There is no way yet to pick another version or shift them.
+- **Full screen does not hide the mouse pointer.**
 
 ## Left over from M3, none of it blocking
 
@@ -99,12 +112,11 @@ Follow-ups from M2, none of them blocking:
 - **Clips of the artist as a background** (Melih, 2026-12-14 and 15): when a song has no video and no live or studio clip of its own, show something of the artist's (a studio session, a clip of another song) before falling back to the album art. For after M4 (D-047). The artist's uploads can be listed with `playlistItems.list`, which costs a unit and not a search; that needs the artist's channel id, which the free sources gave for two of seven fixture artists, and which a found video's facts also carry. An artist's "Official Audio" upload is not that fallback (D-039).
 - **The slideshow** of artist photos and other covers (the brief's M4) was left out on purpose (D-047).
 
-## Later milestones: what M0 to M3 already tell us
+## Later milestones: what M0 to M4 already tell us
 
 The plan for each is in `docs/BRIEF.md`. These are the findings that change how they should be built.
 
-- **M4 (fallbacks)**: two places wait for a fallback: a song with no video, and a song that goes on after its video has ended (`stageContent` in `src/renderer/src/player/stage-plan.ts`). The strip's layout is one row under the player. Side panels for ultrawide, lyrics and the slideshow need the layout work the brief describes; nothing may overlap the player.
-- **M5 (Mac polish)**: builds are ad-hoc signed, so macOS asks for the Spotify permission again after every rebuild (D-013). The "not allowed" state already exists in the strip; onboarding should explain the prompt before it appears. Sharing builds needs a Developer ID.
+- **M5 (Mac polish)**: builds are ad-hoc signed, so macOS asks for the Spotify permission again after every rebuild (D-013). The menu bar's mini and full-screen items go through `ViewController` (`src/main/view.ts`), which enters either only from the normal window. The "not allowed" state already exists in the strip; onboarding should explain the prompt before it appears. Sharing builds needs a Developer ID.
 - **M6 (Spotify login)**: blocked on the D-017 decision.
 - **M9 (other platforms)**: only macOS has a now-playing source. Elsewhere the UI stays at "Looking for Spotify…" (D-023).
 

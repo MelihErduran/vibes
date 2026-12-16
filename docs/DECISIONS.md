@@ -679,3 +679,40 @@ Measured with `spikes/lyrics/probe.mjs` on the ten fixture tracks.
 - **Except** a live track with a live video of the same length, which may be the same recording: that one is locked, with a first guess.
 - **"Song starts now"** on a loose clip gives it an offset of the user's, which locks it. "Reset" lets it loose again. Nudges are disabled while there is no offset to nudge.
 - **On the fixtures** nothing changed: the same ten picks. The one track with no video was searched for again and has no live or studio clip either, so no real track has shown a loose clip yet. The behaviour is tested against the simulated player only.
+
+## D-050 · 2026-12-15 · The album art screen, and where things go around the video
+
+- **Cover over backdrop.** With no video the stage shows Spotify's cover, still and sharp, never larger than its 640 px. Behind the whole window lies a blurred copy of it that drifts slowly. It is also what the empty space beside a video shows. It is blurred at a tenth of the size and scaled up, so a large display costs no more than a small window, and "reduce motion" stops it. It is the bottom layer, so it cannot cover the player.
+- **One pure function decides the panels** (`src/renderer/src/layout/layout.ts`), from the size of the space between the title bar and the strip:
+  - room for 280 px on both sides (an ultrawide): cover and track on the left, the video in the middle, lyrics on the right, which stays empty when there are none so that the video does not move;
+  - room on one side only: the lyrics there;
+  - no room: the video alone, and a "Lyrics" button that makes the video smaller for them (26% of the width, never below a 360 px player). The choice is remembered.
+  - no video: cover on the left half, lyrics on the right half, from 600 px of width.
+- **A 16:9 or 16:10 window has no room by itself**, so on Melih's built-in display lyrics beside a video always need the button.
+- **The current line** comes from the song clock less the output latency, like the video. One timer waits for the next line; nothing runs in between or while the song is paused.
+
+## D-051 · 2026-12-15 · Normal, full screen and mini are one window
+
+- **One window, one page.** A second window for the mini player would load the player again. `src/main/view.ts` owns the mode and moves the window; the page only shows fewer rows. Checked in the running app: normal, full screen, Esc, mini and back, with a single `load` sent to the player.
+- **The window has no title bar of its own** (`titleBarStyle: 'hidden'`), because a frame cannot be taken away later. The page keeps a 32 px row for dragging in the normal window, so no size changed.
+- **The video keeps 6 px from the mini window's edge.** macOS rounds the window's corners and would cut off the player's, and nothing may crop it. The mini player starts at 480x270, which YouTube recommends, and stops at 360 px of width. It is dragged by its text strip and remembers its place, size and whether it stays on top.
+- **Full screen is macOS's own**, so the green button gives the same layout. With several displays the button asks once which to use and remembers it; "▾" asks again. The window goes back to where it was afterwards. Esc leaves; the main process listens for it, because the keyboard may be in the player's frame.
+- **Not possible yet:** the mini player above another app's full-screen window. It needs a window setting that also changes how the app shows in the Dock; left for M5.
+- **Checked by:** unit tests with a simulated window, a new step in the smoke check (mini and back: the player whole, large enough, playing, not loaded again), and a run of the real app through full screen on one display. Full screen on a second display has only been tested with the simulated window: this Mac had one connected.
+
+## D-052 · 2026-12-15 · M4's live checks: no clean pass overall, and why that is accepted for now
+
+`npm run live -- --lock`, twice, with the same code. The limits were not changed.
+
+|                                        | First run                              | Second run                                                 |
+| -------------------------------------- | -------------------------------------- | ---------------------------------------------------------- |
+| Verdict                                | fail (one step)                        | inconclusive, nothing failed                               |
+| First play                             | **in step after 4.09 s, limit 4.00 s** | in step after 1.42 s                                       |
+| App frozen for 25 s                    | pass                                   | not judged: Spotify was paused during it, not by the check |
+| Spotify opened again                   | not judged: its window covered the app | the same                                                   |
+| Steady drift, median / 95th percentile | 10 / 23 ms                             | 10 / 21 ms                                                 |
+| Every other step                       | pass                                   | pass                                                       |
+
+- **The failed step.** Spotify said "playing" about 0.2 s before its clock moved (D-027), so the video was 196 ms ahead. The lock corrected it after 2.85 s and read 11 ms at 3.6 s. The check goes by the player's reports, about one a second, and the next came at 4.09 s.
+- **Not from M4, as far as the code shows:** what M4 added to the sync engine runs only for loose clips. It is slower than anything M3 recorded after a play (1.4 to 2.9 s, D-046), though, so M3's range was too narrow.
+- **What would cure it** is what D-046 left open: correct sooner after a play, or start the video a little late on purpose. Not done here; it changes the lock's numbers and needs its own measurements.
