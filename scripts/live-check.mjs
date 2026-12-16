@@ -7,8 +7,17 @@
 //
 //   npm run live                                 the whole check, about five minutes
 //   npm run live -- --out <dir>                  the same, writing into <dir> (outside the repo)
+//   npm run live -- --lock                       the same steps with a video, and judges the
+//                                                sync lock too (scripts/live-lock.mjs)
 //   npm run live -- --restore --out <dir>        puts Spotify back as a run that died left it
-//   npm run live -- --analyse --out <dir>        analyses a finished run again (no Spotify)
+//   npm run live -- --analyse --out <dir>        analyses a finished run again (no Spotify);
+//                                                a --lock run is judged as one, or add --lock
+//
+// With --lock the app runs with VIBES_RESOLVER=fixed instead of off: every track gets one known
+// public video (src/main/resolver/fixed.ts), so that the sync lock can be measured against the
+// real Spotify, and still nothing about the track is asked of anyone. What is done to Spotify is
+// exactly the same. The video plays only while the app's window can be seen, so the window must
+// stay in view for the whole run; play it could not be seen is not judged (n/a).
 //
 // What it does to Spotify. It is the owner's own Spotify, so:
 // - It starts only from a paused Spotify with a track. It records the volume, position and
@@ -24,8 +33,9 @@
 //   If the script itself dies, `--restore` does the same from restore.json, except that it
 //   cannot check the track: the track's id is never written anywhere.
 //
-// Privacy: what the owner listens to is private. The app runs with VIBES_RESOLVER=off, so no
-// video is looked for and no outside service hears what is playing. Nothing here prints, logs
+// Privacy: what the owner listens to is private. The app runs with VIBES_RESOLVER=off (or fixed,
+// with --lock), so no video is looked for and no outside service hears what is playing; with a
+// fixed video, YouTube is asked for that one video, nothing else. Nothing here prints, logs
 // or writes a track's name, artist, album, artwork or URI. The app's trace numbers tracks per run; the controller
 // (live-check.control.jxa.js) keeps the original track's id in memory and answers only whether
 // the current track is that one. The app's console lines, which are not trace lines, are
@@ -60,6 +70,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { analyseLock, lockStepLines, lockSummaryLines } from './live-lock.mjs';
 
 const EXIT_CODE = { pass: 0, fail: 2, inconclusive: 3 };
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -131,7 +142,7 @@ class Abort extends Error {}
 // ---- Arguments and files -----------------------------------------------------------------------
 
 function parseArguments(argv) {
-  const options = { out: null, restore: false, analyse: false };
+  const options = { out: null, restore: false, analyse: false, lock: false };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--out' && argv[i + 1] !== undefined) {
       options.out = resolve(argv[i + 1]);
@@ -140,9 +151,12 @@ function parseArguments(argv) {
       options.restore = true;
     } else if (argv[i] === '--analyse') {
       options.analyse = true;
+    } else if (argv[i] === '--lock') {
+      options.lock = true;
     } else {
       console.error(
-        'usage: live-check.mjs [--out <dir>] | --restore --out <dir> | --analyse --out <dir>',
+        'usage: live-check.mjs [--lock] [--out <dir>] | --restore --out <dir> | ' +
+          '--analyse [--lock] --out <dir>',
       );
       process.exit(64);
     }
@@ -356,15 +370,19 @@ function onLines(stream, listener) {
   });
 }
 
-/** Starts `npm run dev` with VIBES_TRACE=2 in its own process group, and collects the trace. */
-function startApp(traceFile) {
+/**
+ * Starts `npm run dev` with VIBES_TRACE=2 in its own process group, and collects the trace.
+ * `resolver` is VIBES_RESOLVER: `off`, or `fixed` with --lock.
+ */
+function startApp(traceFile, resolver) {
   const out = createWriteStream(traceFile);
   const child = spawn('npm', ['run', 'dev'], {
     cwd: root,
     detached: true,
-    // The resolver is off: this run plays whatever is in the owner's Spotify, and that must not
-    // go into requests to YouTube or the free sources (docs/DECISIONS.md, D-029).
-    env: { ...process.env, VIBES_TRACE: '2', VIBES_RESOLVER: 'off' },
+    // No resolver: this run plays whatever is in the owner's Spotify, and that must not go into
+    // requests to YouTube or the free sources (docs/DECISIONS.md, D-029). `off` looks for no
+    // video; `fixed` gives every track the one known video, and asks nobody about the track.
+    env: { ...process.env, VIBES_TRACE: '2', VIBES_RESOLVER: resolver },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const trace = [];
@@ -579,7 +597,7 @@ async function prepare(ctx) {
 
 async function startTheApp(ctx) {
   beginStep('A', 'Start the app');
-  ctx.app = startApp(join(ctx.outDir, 'trace.log'));
+  ctx.app = startApp(join(ctx.outDir, 'trace.log'), ctx.lock ? 'fixed' : 'off');
   ctx.saved.app = { processGroup: ctx.app.processGroup };
   writeJson(ctx.restoreFile, ctx.saved);
   const isLine =
@@ -1756,6 +1774,10 @@ function printSummary(result) {
     if (step.latencies !== null) console.log(`      latencies: ${JSON.stringify(step.latencies)}`);
     for (const failure of step.failures) console.log(`      ! ${failure}`);
     if (step.inconclusive !== null) console.log(`      ? ${step.inconclusive}`);
+    const lockStep = result.analysis.lock?.steps.find((s) => s.id === step.id);
+    for (const line of lockStep === undefined ? [] : lockStepLines(lockStep)) {
+      console.log(`      ${line}`);
+    }
   }
   const { analysis } = result;
   console.log(
@@ -1773,6 +1795,10 @@ function printSummary(result) {
   );
   console.log(`Spotify restored: ${JSON.stringify(result.restore)}`);
   console.log(`App stopped: ${JSON.stringify(result.leftovers)}`);
+  if (analysis.lock !== undefined) {
+    console.log('');
+    for (const line of lockSummaryLines(analysis.lock)) console.log(line);
+  }
 }
 
 // ---- Main -----------------------------------------------------------------------------------------
@@ -1835,8 +1861,20 @@ async function main() {
   console.log(
     `If this run dies, restore Spotify with: npm run live -- --restore --out "${outDir}"`,
   );
+  if (options.lock) {
+    console.log(
+      '--lock: every track gets one known public video (VIBES_RESOLVER=fixed), and nothing ' +
+        'about the tracks is asked of anyone.\n' +
+        '  With one video for all tracks, a track change is a seek within it, not a load.\n' +
+        "  Keep the app's window in view for the whole run: not covered, not minimized, on this " +
+        'Space.\n' +
+        '  The video plays only while the window can be seen; play it could not be seen is not ' +
+        'judged (n/a).',
+    );
+  }
 
   const ctx = {
+    lock: options.lock,
     outDir,
     restoreFile: join(outDir, 'restore.json'),
     controller: startController(),
@@ -1895,18 +1933,28 @@ async function main() {
     restore: ctx.restore,
     leftovers: ctx.leftovers,
     abortReason: ctx.abortReason,
+    // Only a --lock run says so, so that run.json stays as it was for the others.
+    ...(ctx.lock ? { lock: true } : {}),
     steps,
   };
   writeJson(join(outDir, 'run.json'), run);
   process.exit(report(run, ctx.app?.trace ?? []));
 }
 
-/** Analyses a run, writes result.json, prints the summary, and returns the exit code. */
-function report(run, trace) {
+/**
+ * Analyses a run, writes result.json, prints the summary, and returns the exit code. The sync
+ * lock is judged too for a --lock run (`run.lock`), or when `judgeLock` asks for it.
+ */
+function report(run, trace, judgeLock = false) {
   const analysis = analyse({ app: { trace }, original: run.original, restore: run.restore });
-  const failed = analysis.steps.some((s) => !s.pass) || run.restore?.ok === false;
-  // A step that could not be judged (Spotify changed by itself) leaves the run unfinished.
-  const unjudged = analysis.steps.some((s) => s.inconclusive !== null);
+  const lock = run.lock === true || judgeLock ? analyseLock({ steps, trace }) : null;
+  if (lock !== null) analysis.lock = lock;
+  const failed =
+    analysis.steps.some((s) => !s.pass) || run.restore?.ok === false || lock?.outcome === 'fail';
+  // A step that could not be judged (Spotify changed by itself, or the window could not be seen
+  // while the lock was judged) leaves the run unfinished.
+  const unjudged =
+    analysis.steps.some((s) => s.inconclusive !== null) || lock?.outcome === 'inconclusive';
   const result = {
     when: new Date().toISOString(),
     outDir: run.outDir,
@@ -1924,10 +1972,13 @@ function report(run, trace) {
   return EXIT_CODE[result.outcome];
 }
 
-/** `--analyse --out <dir>`: analyses a finished run again from its files. Spotify is not touched. */
+/**
+ * `--analyse --out <dir>`: analyses a finished run again from its files. Spotify is not touched.
+ * A --lock run is judged as one; `--lock` judges the lock of any run.
+ */
 function analyseOnly(options) {
   if (options.out === null) {
-    console.error('usage: live-check.mjs --analyse --out <dir of a finished run>');
+    console.error('usage: live-check.mjs --analyse [--lock] --out <dir of a finished run>');
     process.exit(64);
   }
   const run = JSON.parse(readFileSync(join(options.out, 'run.json'), 'utf8'));
@@ -1941,7 +1992,7 @@ function analyseOnly(options) {
     }
   }
   steps.push(...run.steps);
-  process.exit(report({ ...run, outDir: options.out }, trace));
+  process.exit(report({ ...run, outDir: options.out }, trace, options.lock));
 }
 
 await main();
