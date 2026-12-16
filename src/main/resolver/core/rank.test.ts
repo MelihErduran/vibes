@@ -4,6 +4,7 @@ import type { Candidate, ScoredCandidate } from '../types';
 import {
   candidatesToKeep,
   chooseVideo,
+  isAcceptable,
   KEPT_CANDIDATES,
   mergeCandidates,
   rankCandidates,
@@ -228,5 +229,51 @@ describe('candidatesToKeep', () => {
     const kept = candidatesToKeep([...many, scoredAs('below', 10), scoredAs('cover', 99, 'cover')]);
     expect(ids(kept)).toEqual(['v0', 'v1', 'v2', 'v3', 'v4']);
     expect(kept).toHaveLength(KEPT_CANDIDATES);
+  });
+});
+
+describe('live and studio clips, for a song with no official video', () => {
+  const ranked = (...videos: Parameters<typeof facts>[]) =>
+    rankCandidates(
+      SOKAK,
+      videos.map((args, rank) => found(facts(...args), rank + 3)),
+      NO_CONTEXT,
+    );
+  const shown = (...videos: Parameters<typeof facts>[]) =>
+    ids(ranked(...videos).filter(isAcceptable));
+
+  it("shows the artist's own, even if its title does not name the artist", () => {
+    expect(shown(['own', 'Sokak Lambası (Canlı)', 'Gölge', 251])).toEqual(['own']);
+    expect(shown(['own', 'Sokak Lambası (Akustik Performans)', 'Gölge', 251])).toEqual(['own']);
+  });
+
+  it('shows one from a channel known for filming artists', () => {
+    expect(
+      shown(
+        ['kexp', 'Gölge - Sokak Lambası (Live on KEXP)', 'KEXP', 251],
+        ['colors', 'Gölge - Sokak Lambası | A COLORS SHOW', 'COLORS', 205],
+      ).sort(),
+    ).toEqual(['colors', 'kexp']);
+  });
+
+  it("never shows a fan's recording, another song, or behind the scenes this way", () => {
+    expect(
+      shown(
+        ['fan', 'Gölge - Sokak Lambası (Canlı, Harbiye)', 'Somebody', 251],
+        ['other', 'Gece Yarısı (Canlı)', 'Gölge', 251],
+        ['bts', 'Sokak Lambası (Kamera Arkası)', 'Gölge', 251],
+      ),
+    ).toEqual([]);
+  });
+
+  it('never puts one before the official video', () => {
+    expect(
+      ids(
+        ranked(
+          ['live', 'Gölge - Sokak Lambası (Canlı)', 'Gölge', 214],
+          ['mv', 'Sokak Lambası (Official Video)', 'Gölge', 261],
+        ),
+      ),
+    ).toEqual(['mv', 'live']);
   });
 });

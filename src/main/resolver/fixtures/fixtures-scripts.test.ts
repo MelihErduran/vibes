@@ -188,7 +188,7 @@ describe('fixtures-record.mjs', () => {
         'Would delete 1 recording 30 days old or more',
         '  record  golge-sokak-lambasi: no recording yet',
         '  record  golge-gece-yarisi: the recording cannot be used: it is older than 30 days',
-        "At most 4 searches of today's 100 (budget 4), and a few units each; region TR.",
+        "At most 6 searches of today's 100 (budget 6), and a few units each; region TR.",
         'Dry run: nothing was asked and nothing was written.',
       ]) {
         expect(result.stdout).toContain(expected);
@@ -206,7 +206,7 @@ describe('fixtures-record.mjs', () => {
       expect(one.stdout).toContain(
         '  keep    golge-sokak-lambasi (recorded less than an hour ago)',
       );
-      expect(one.stdout).toContain("At most 2 searches of today's 100 (budget 4)");
+      expect(one.stdout).toContain("At most 3 searches of today's 100 (budget 6)");
       const none = await run(RECORD, [
         ...common(),
         '--only',
@@ -231,7 +231,7 @@ describe('fixtures-record.mjs', () => {
       const result = await run(RECORD, [...common(), '--budget', '3']);
       expect(result.code).toBe(1);
       expect(result.stderr).toContain(
-        'This could take 4 searches, more than the budget of 3. Record fewer (--only) or raise --budget.',
+        'This could take 6 searches, more than the budget of 3. Record fewer (--only) or raise --budget.',
       );
       expect(existsSync(recordings)).toBe(false);
     },

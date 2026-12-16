@@ -134,6 +134,8 @@ describe('scoreCandidate: whose channel', () => {
     ['Gölge Official', NO_CONTEXT, 'artist-channel'],
     ['GolgeMusic', NO_CONTEXT, 'artist-channel'],
     ['Gölge TV', NO_CONTEXT, 'artist-channel'],
+    ['KEXP', NO_CONTEXT, 'session-channel'],
+    ['Akustikhane', NO_CONTEXT, 'session-channel'],
     ['DokuzSekiz Müzik', NO_CONTEXT, 'label-channel'],
     ['UniversalMusicTurkeyVEVO', NO_CONTEXT, 'label-channel'],
     ['Rap Sözleri', NO_CONTEXT, 'fan-channel'],

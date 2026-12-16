@@ -8,6 +8,7 @@ import type { Candidate, RejectCode, ScoredCandidate } from '../types';
 import { isAcceptable, rankCandidates } from './rank';
 import {
   ACCEPT_SCORE,
+  CLIP_ACCEPT_SCORE,
   REASON_CODES,
   REASONS,
   REJECT_ORDER,
@@ -103,7 +104,10 @@ describe('properties', () => {
       if (candidate?.facts === null) {
         expect(scored.confidence).toBeLessThanOrEqual(UNVERIFIED_CONFIDENCE_CAP);
       }
-      if (isAcceptable(scored)) expect(scored.score).toBeGreaterThanOrEqual(ACCEPT_SCORE);
+      if (isAcceptable(scored)) {
+        const clip = scored.kind === 'live' || scored.kind === 'session';
+        expect(scored.score).toBeGreaterThanOrEqual(clip ? CLIP_ACCEPT_SCORE : ACCEPT_SCORE);
+      }
     },
   );
 

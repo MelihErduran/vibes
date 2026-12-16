@@ -18,6 +18,10 @@
  *   whose length is not known (a pasted link with no API key). The UI marks the sync as
  *   unconfirmed until the user says.
  *
+ * - `loose`: a live or studio clip, or behind the scenes. It is another performance, at its own
+ *   tempo, so no offset would fit (the brief: these "play loosely"). Except when the track is
+ *   that version too and as long as the video: then it may well be the same recording.
+ *
  * "As long as the song" is what the scorer calls the same length (duration.ts, `fitDuration`):
  * from 5 s shorter to 17 s longer. Twelve of those 17 s are for Spotify's crossfade: with it on,
  * the duration Spotify reports can be short by the crossfade time, up to 12 s in its settings
@@ -34,7 +38,7 @@
 import type { VideoKind } from '@shared/match';
 import type { VideoOffset } from '@shared/sync';
 import { fitDuration } from './duration';
-import { SONG_LENGTH_KINDS } from './score';
+import { LOOSE_KINDS, SONG_LENGTH_KINDS } from './score';
 
 export interface OffsetGuessInput {
   kind: VideoKind;
@@ -42,6 +46,8 @@ export interface OffsetGuessInput {
   videoDurationSeconds: number | null;
   /** Spotify's length of the track, which crossfade can shorten (D-011). */
   trackDurationSeconds: number;
+  /** The scorer found the video to be the track's own special version (`same-version`). */
+  sameVersion: boolean;
 }
 
 /** Where the song starts in a video nobody has said anything about. */
@@ -56,6 +62,9 @@ export function guessOffset(input: OffsetGuessInput): VideoOffset {
     Number.isFinite(song) &&
     song > 0 &&
     fitDuration(video, song) === 'same';
+  if (LOOSE_KINDS.has(kind) && !(input.sameVersion && sameLength)) {
+    return { seconds: FIRST_GUESS_SECONDS, origin: 'loose' };
+  }
   return {
     seconds: FIRST_GUESS_SECONDS,
     origin: SONG_LENGTH_KINDS.has(kind) && sameLength ? 'expected' : 'guess',

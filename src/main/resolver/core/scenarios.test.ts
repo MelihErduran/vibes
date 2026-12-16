@@ -16,7 +16,7 @@ import type {
   ScoredCandidate,
   TrackQuery,
 } from '../types';
-import { chooseVideo, rankCandidates } from './rank';
+import { chooseVideo, isAcceptable, rankCandidates } from './rank';
 import { channelIdOf, facts, linked, NO_CONTEXT, searchResults, track } from './testing';
 
 const TOPIC_DESCRIPTION =
@@ -621,8 +621,13 @@ describe('realistic result sets: why', () => {
   });
 
   it('prefers the live video for a live track, and keeps the studio video as a weak second', () => {
-    const ranking = rank(liveVersion).filter((c) => c.rejected === null && c.score >= 60);
-    expect(ranking.map((c) => c.videoId)).toEqual(['neon-brixton', 'neon-mv']);
+    const ranking = rank(liveVersion).filter(isAcceptable);
+    // Another night's recording, on the artist's own channel, comes between the two or after.
+    expect(ranking.map((c) => c.videoId).filter((id) => id !== 'neon-glasto')).toEqual([
+      'neon-brixton',
+      'neon-mv',
+    ]);
+    expect(ranking[0]?.videoId).toBe('neon-brixton');
     expect(codes(scored(liveVersion, 'neon-brixton').reasons)).toContain('same-version');
     expect(codes(scored(liveVersion, 'neon-mv').reasons)).toContain('studio-for-version');
   });

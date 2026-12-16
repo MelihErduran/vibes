@@ -4,17 +4,27 @@
  *
  * The strongest evidence is a channel id that a free source (MusicBrainz, Wikidata, TheAudioDB)
  * says is the artist's: the caller looks those up and passes them in. Without one, the channel's
- * name is weaker evidence: `GölgeVEVO`, `Gölge`, `Gölge Official`, or a known label. A name
- * can be copied, an id cannot.
+ * name is weaker evidence: `GölgeVEVO`, `Gölge`, `Gölge Official`, a station or studio known for
+ * filming artists (KEXP, Akustikhane), or a known label. A name can be copied, an id cannot.
  */
 import type { ScoreContext, VideoFacts } from '../types';
 import { compilePhrases, firstPhrase } from './phrases';
 import { compactForm, findPhrase, tokensOf } from './text';
 import type { ParsedTrack } from './track';
-import { ARTIST_CHANNEL_SUFFIXES, FAN_CHANNEL_WORDS, LABEL_CHANNELS } from './vocabulary';
+import {
+  ARTIST_CHANNEL_SUFFIXES,
+  FAN_CHANNEL_WORDS,
+  LABEL_CHANNELS,
+  SESSION_CHANNELS,
+} from './vocabulary';
 
 export type ChannelCode =
-  'official-channel' | 'vevo-channel' | 'artist-channel' | 'label-channel' | 'fan-channel';
+  | 'official-channel'
+  | 'vevo-channel'
+  | 'artist-channel'
+  | 'session-channel'
+  | 'label-channel'
+  | 'fan-channel';
 
 export interface ChannelVerdict {
   /** The best thing the channel says about the video, or null if it says nothing. */
@@ -26,6 +36,7 @@ export interface ChannelVerdict {
 
 const ARTIST_SUFFIXES = ARTIST_CHANNEL_SUFFIXES.map(compactForm);
 const LABELS = new Set(LABEL_CHANNELS.map(compactForm));
+const SESSIONS = new Set(SESSION_CHANNELS.map(compactForm));
 const FAN_WORDS = compilePhrases(FAN_CHANNEL_WORDS);
 const VEVO = 'vevo';
 /** Names shorter than this are not looked for inside a channel name written as one word. */
@@ -84,6 +95,7 @@ export function judgeChannel(
       return verdict('artist-channel', `${facts.channelTitle} is ${name}`);
     }
   }
+  if (SESSIONS.has(channel)) return verdict('session-channel', facts.channelTitle);
   if (LABELS.has(channel) || (channel.endsWith(VEVO) && channel.length > VEVO.length)) {
     return verdict('label-channel', facts.channelTitle);
   }

@@ -27,14 +27,19 @@
  * | "Official Video" on a channel nothing places                  | 65 to 80      |
  * | A curated link with no facts at all (no API key)              | 65            |
  * | ACCEPT_SCORE                                                  | 60            |
+ * | A live or studio clip on the artist's or a session channel    | 45 to 80      |
+ * | CLIP_ACCEPT_SCORE, for live and studio clips on such a channel | 45            |
  * | A live recording on a channel nothing places                  | 15 to 55      |
  * | A lyric video on a channel nothing places                     | 0 to 50       |
  * | The song re-uploaded as is, no cue, unknown channel           | 10 to 35      |
  * | Another artist's song with the same title                     | 20 to 35      |
  *
  * So a lyric video needs a channel or a curated source behind it, a music video needs at least
- * to say it is official, and a curated link is enough on its own. Rejected candidates are never
- * shown, whatever they score.
+ * to say it is official, and a curated link is enough on its own. Live and studio clips have a
+ * lower line, but only from a channel that could have filmed them: they are what a song without
+ * an official video falls back to (D-049), and the points they lose for being another version
+ * keep them behind a music video, not out of sight. Rejected candidates are never shown,
+ * whatever they score.
  */
 import type { RejectCode } from '../types';
 
@@ -147,6 +152,10 @@ export const REASONS = {
     points: 25,
     why: 'The channel is named after a credited artist ("Gölge", "Gölge Official"): usually theirs, though anyone can take a name.',
   },
+  'session-channel': {
+    points: 20,
+    why: 'A station, studio or venue that films artists playing their own songs (KEXP, Akustikhane): official for a live or studio clip.',
+  },
   'label-channel': {
     points: 15,
     why: "A known label or distributor, or someone else's VEVO channel: official, but less tied to this artist.",
@@ -258,6 +267,14 @@ export const REASON_CODES = Object.keys(REASONS) as ReasonCode[];
 
 /** Below this score a candidate is not shown (see the table above). */
 export const ACCEPT_SCORE = 60;
+
+/**
+ * The line for a live or studio clip on a channel that could have filmed it (rank.ts,
+ * `isAcceptable`): the song's full title (25), the artist's own channel (25) and the kind (8),
+ * less the 15 for being another version than the track, is 43 before anything YouTube adds. A
+ * title with only most of the song's words stays under it.
+ */
+export const CLIP_ACCEPT_SCORE = 45;
 
 /**
  * Confidence is a logistic curve of the score, centred on ACCEPT_SCORE, so a candidate at the

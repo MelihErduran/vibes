@@ -500,7 +500,38 @@ describe('the search', () => {
     h.service.setTrack(SOKAK);
     expect(h.match()).toMatchObject({ status: 'no-match', reason: 'nothing-found' });
     await h.clock.advance(HOUR);
+    expect(h.youtube.requests.searches).toBe(3);
+  });
+
+  it('looks for a live or studio clip when the song has no video', async () => {
+    const h = harness();
+    h.youtube.catalog.set(IDS.live, {
+      ...known(IDS.live),
+      // The artist's own upload need not name the artist.
+      title: 'Sokak Lambası (Akustik Performans)',
+    });
+    h.youtube.searchAnswers.push([IDS.lyricsFan], [IDS.cover], [IDS.reupload, IDS.live]);
+    h.service.setTrack(SOKAK);
+    await h.clock.advance(START_WAIT_MS);
+    expect(h.youtube.searches.map((s) => s.q).at(-1)).toBe('Gölge Sokak Lambası live session');
+    expect(h.shown()).toBe(IDS.live);
+  });
+
+  it('does not let a live clip end the search for the video itself', async () => {
+    const h = harness();
+    h.youtube.searchAnswers.push([IDS.live], [IDS.official]);
+    h.service.setTrack(SOKAK);
+    await h.clock.advance(START_WAIT_MS);
     expect(h.youtube.requests.searches).toBe(2);
+    expect(h.shown()).toBe(IDS.official);
+
+    // With no video to be found, the live clip is shown, and no third search is spent on another.
+    const only = harness();
+    only.youtube.searchAnswers.push([IDS.live], [IDS.lyricsFan]);
+    only.service.setTrack(SOKAK);
+    await only.clock.advance(START_WAIT_MS);
+    expect(only.youtube.requests.searches).toBe(2);
+    expect(only.shown()).toBe(IDS.live);
   });
 
   it('forgets a video YouTube no longer has', async () => {

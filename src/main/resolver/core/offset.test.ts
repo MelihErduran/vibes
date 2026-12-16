@@ -5,8 +5,12 @@ import { guessOffset } from './offset';
 
 const SONG = 214;
 
-const guess = (kind: VideoKind, videoDurationSeconds: number | null, trackDurationSeconds = SONG) =>
-  guessOffset({ kind, videoDurationSeconds, trackDurationSeconds });
+const guess = (
+  kind: VideoKind,
+  videoDurationSeconds: number | null,
+  trackDurationSeconds = SONG,
+  sameVersion = false,
+) => guessOffset({ kind, videoDurationSeconds, trackDurationSeconds, sameVersion });
 
 describe('guessOffset', () => {
   it('expects a lyric video or a visualizer as long as the song to start with it', () => {
@@ -33,6 +37,17 @@ describe('guessOffset', () => {
     });
   });
 
+  it('lets another performance of the song play loosely', () => {
+    for (const kind of ['live', 'session', 'behind-the-scenes'] as const) {
+      expect(guess(kind, SONG)).toEqual({ seconds: 0, origin: 'loose' });
+      expect(guess(kind, null)).toEqual({ seconds: 0, origin: 'loose' });
+    }
+    // A live track and a live video as long: it may be the same recording, so it is locked. With
+    // another length it is another night.
+    expect(guess('live', SONG + 2, SONG, true)).toEqual({ seconds: 0, origin: 'guess' });
+    expect(guess('live', SONG + 60, SONG, true)).toEqual({ seconds: 0, origin: 'loose' });
+  });
+
   it('only guesses for a lyric video with something the song does not have', () => {
     // A 40 s intro or outro: somewhere in there the song starts, and nobody knows where.
     expect(guess('lyric-video', SONG + 40)).toEqual({ seconds: 0, origin: 'guess' });
@@ -40,14 +55,7 @@ describe('guessOffset', () => {
   });
 
   it('only guesses for every other kind, whatever its length', () => {
-    const kinds = [
-      'music-video',
-      'live',
-      'session',
-      'behind-the-scenes',
-      'art-track',
-      'other',
-    ] as const;
+    const kinds = ['music-video', 'art-track', 'other'] as const;
     for (const kind of kinds) {
       expect(guess(kind, SONG)).toEqual({ seconds: 0, origin: 'guess' });
       expect(guess(kind, SONG + 35)).toEqual({ seconds: 0, origin: 'guess' });

@@ -35,7 +35,7 @@ export {
   type ChoiceOptions,
 } from './rank';
 export { ACCEPT_SCORE, REASONS, REASON_CODES, type ReasonCode } from './reasons';
-export { scoreCandidate } from './score';
+export { LOOSE_KINDS, scoreCandidate } from './score';
 export { comparisonForm } from './text';
 export { parseTrack, type ParsedTrack } from './track';
 export { channelRefFromUrl, videoIdFromUrl, type ChannelRef } from './youtube-url';

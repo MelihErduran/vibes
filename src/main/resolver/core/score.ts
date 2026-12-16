@@ -35,8 +35,15 @@ export const CURATED_SOURCES: readonly CandidateSource[] = ['musicbrainz', 'thea
 /** YouTube's category id for Music. */
 const MUSIC_CATEGORY = '10';
 
-/** Kinds that play loosely (docs/BRIEF.md, "Sync engine"): their length need not match. */
-const LOOSE_KINDS: ReadonlySet<VideoKind> = new Set(['live', 'session', 'behind-the-scenes']);
+/**
+ * Kinds that play loosely (docs/BRIEF.md, "Sync engine"): another performance of the song, so
+ * their length need not match, and there is nothing to keep in step with (offset.ts).
+ */
+export const LOOSE_KINDS: ReadonlySet<VideoKind> = new Set([
+  'live',
+  'session',
+  'behind-the-scenes',
+]);
 
 /**
  * Kinds that should be the song itself, to within a few seconds. The first guess at a sync

@@ -60,8 +60,8 @@ describe('the quota count', () => {
 
     const sent = h.youtube.requests;
     // SOKAK 1; OTHER 3 (refused region, again without it, then the second query, busy);
-    // THIRD 3 (offline; after the probe, both queries).
-    expect(sent.searches).toBe(7);
+    // THIRD 4 (offline; after the probe, all three queries).
+    expect(sent.searches).toBe(8);
     expect(h.youtube.videoCalls.map((call) => call.videoIds.length)).toContain(1);
     expect(h.store.getQuota(TODAY)).toEqual(sent);
     expect(h.service.current().quota).toMatchObject({
@@ -444,7 +444,7 @@ describe('the queue for tomorrow', () => {
     h.youtube.searchAnswers.push([IDS.otherSong], [IDS.lyricsFan], []);
     await h.clock.advance(QUEUE_START_DELAY_MS + 5 * MINUTE);
 
-    expect(h.youtube.requests.searches).toBe(3);
+    expect(h.youtube.requests.searches).toBe(4);
     expect(h.service.current().queued).toBe(0);
     expect(h.store.getTrack(OTHER.uri)?.chosenVideoId).toBe(IDS.otherSong);
     expect(h.store.getTrack(THIRD.uri)?.noMatch?.reason).toBe('nothing-found');

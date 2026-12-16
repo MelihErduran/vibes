@@ -5,8 +5,9 @@
  * 2. What they linked is checked with `videos.list`. If the best of it is clearly the right
  *    video (decisions.ts, `isClearlyRight`), it is taken and no search is spent: that is the
  *    point of "free sources before quota".
- * 3. Otherwise YouTube is searched with the first of `searchQueries`, and with the second only if
- *    nothing acceptable has turned up. One `videos.list` call checks what each search found.
+ * 3. Otherwise YouTube is searched with the first of `searchQueries`, with the second only if no
+ *    video of the song has turned up, and with the third, for a live or studio clip, only if
+ *    nothing has (`isWorthSending`). One `videos.list` call checks what each search found.
  * 4. Everything is ranked by the scorer with the official channels known so far; the best few
  *    are saved, with their facts, in one transaction. The pick is the core's `chooseVideo`.
  *
@@ -23,7 +24,15 @@ import type { NoMatchReason, ResolveStage } from '@shared/match';
 import type { Store, StoredTrack } from '../store/store';
 import { findingsSignature, mergeFindings } from './answers';
 import { candidatesFromStored, isStillValid, storedCandidates } from './candidates';
-import { candidatesToKeep, chooseVideo, rankCandidates, searchQueries, type Choice } from './core';
+import {
+  candidatesToKeep,
+  chooseVideo,
+  LOOSE_KINDS,
+  rankCandidates,
+  searchQueries,
+  type Choice,
+  type SearchQuery,
+} from './core';
 import {
   FACTS_REFRESH_AGE_MS,
   FREE_MAX_WAIT_MS,
@@ -166,7 +175,7 @@ export async function resolveTrack(
   for (let index = Math.max(options.firstQuery, work.queriesRun); ; index += 1) {
     const query = queries[index];
     if (query === undefined) break;
-    if (index > 0 && choose(work, env, rank(work)).choice.status === 'chosen') break;
+    if (index > 0 && !isWorthSending(query, choose(work, env, rank(work)).choice)) continue;
     env.stage('search');
     const result = await env.gate.search({ q: query.q, signal: work.signal, trackUri: uri });
     throwIfAborted(work.signal);
@@ -185,6 +194,15 @@ export async function resolveTrack(
     if (failure !== null) return afterFailure(work, env, failure);
   }
   return finish(work, env, null);
+}
+
+/**
+ * Whether a query after the first may still improve on `choice`. A live or studio clip is worth
+ * showing, but it must not end the search for the song's own video; only a video does that.
+ */
+function isWorthSending(query: SearchQuery, choice: Choice): boolean {
+  if (choice.status !== 'chosen') return true;
+  return query.wants === 'video' && LOOSE_KINDS.has(choice.candidate.kind);
 }
 
 /**

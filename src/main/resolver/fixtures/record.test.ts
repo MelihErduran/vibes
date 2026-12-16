@@ -219,8 +219,12 @@ describe('recordFixtures', () => {
     if (sokak === undefined || gece === undefined) throw new Error('two recordings expected');
 
     // The free link was clearly right, so the live run searched nothing for Sokak Lambası: both
-    // queries were sent afterwards, for the replay's sake, and every id they found was looked up.
-    expect(sokak.searches.map((s) => s.q)).toEqual(searchQueries(SOKAK).map((q) => q.q));
+    // queries for its video were sent afterwards, for the replay's sake, and every id they found was looked up.
+    expect(sokak.searches.map((s) => s.q)).toEqual(
+      searchQueries(SOKAK)
+        .filter((q) => q.wants === 'video')
+        .map((q) => q.q),
+    );
     expect(sokak.searches.every((s) => s.regionCode === 'TR')).toBe(true);
     expect(Object.keys(sokak.videos.items).sort()).toEqual(
       [V.label, V.mbLinked, V.official, V.reupload].sort(),
@@ -240,7 +244,7 @@ describe('recordFixtures', () => {
     // Each track's store is its own: the second song by the artist asked for the artist again.
     expect(gece.free.map((f) => f.url)).toContain(new URL(mbArtistUrl(ARTIST_MBID)).href);
 
-    // Never more than two searches a track; the run counted what it sent.
+    // The search for a clip was never needed, so two searches a track; the run counted what it sent.
     expect(searchesSent(world)).toHaveLength(4);
     expect(summary.spent.searches).toBe(4);
     expect(sokak.spent.searches + gece.spent.searches).toBe(4);
@@ -474,7 +478,7 @@ describe('planRecording', () => {
     expect(searchesFor([SOKAK, GECE])).toBe(
       searchQueries(SOKAK).length + searchQueries(GECE).length,
     );
-    expect(searchesFor([SOKAK])).toBe(2);
+    expect(searchesFor([SOKAK])).toBe(3);
   });
 });
 

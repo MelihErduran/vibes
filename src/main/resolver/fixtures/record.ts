@@ -202,9 +202,11 @@ export async function recordFixtures(options: RecorderOptions): Promise<Recorder
     const run = await runner.run(track);
     let problems = recorder.problems();
     if (run.settled && problems.length === 0) {
-      // What a tuned scorer might ask for that this run did not need.
-      for (const { q } of searchQueries(track)) {
-        if (book.hasSearch(q, region)) continue;
+      // What a tuned scorer might ask for that this run did not need. Not the search for a live or
+      // studio clip: only a track with no video needs that one, and it would cost every other
+      // track a search.
+      for (const { q, wants } of searchQueries(track)) {
+        if (wants === 'clip' || book.hasSearch(q, region)) continue;
         await runner.sources.youtube.search({ key, q, regionCode: region });
       }
       const freeIds = (run.findings?.candidates ?? []).map((c) => c.videoId);

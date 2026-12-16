@@ -40,6 +40,7 @@ export function firstGuess(track: TrackQuery, video: MatchedVideo): VideoOffset 
     kind: video.kind,
     videoDurationSeconds: video.durationSeconds,
     trackDurationSeconds: track.durationSeconds,
+    sameVersion: video.reasons.some((reason) => reason.code === 'same-version'),
   });
 }
 

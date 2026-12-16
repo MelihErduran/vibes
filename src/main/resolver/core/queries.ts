@@ -4,11 +4,12 @@
  *
  * Searches are scarce: 100 a day in their own bucket (`quota.ts`). So the first query is the
  * one most likely to find the official video on its own, and the second is only for when the
- * first found nothing acceptable. Each query keeps Spotify's spelling, Turkish letters and all:
+ * first found no video of the song. The third looks for something else: a live or studio clip,
+ * for a song that turned out to have no official video (D-049). Each query keeps Spotify's spelling, Turkish letters and all:
  * YouTube's search folds them itself, and the original spelling ranks the artist's own upload
  * higher than a fan's ASCII copy.
  *
- * Neither query adds words to exclude fan uploads ("-cover"): the scorer rules those out
+ * No query adds words to exclude fan uploads ("-cover"): the scorer rules those out
  * anyway, and a minus would also exclude a song with that word in its title.
  */
 import type { TrackQuery } from '../types';
@@ -20,6 +21,12 @@ export interface SearchQuery {
   readonly q: string;
   /** What this query is for, for the trace and the debug panel. */
   readonly purpose: string;
+  /**
+   * What it looks for, which decides when it is worth sending (pipeline.ts): the song's own
+   * `video`, as long as the best so far is at most a live or studio clip; or such a `clip`, only
+   * when there is nothing to show at all.
+   */
+  readonly wants: 'video' | 'clip';
 }
 
 /**
@@ -32,7 +39,12 @@ export const QUERY_ARTISTS = 2;
 const OFFICIAL_HINT = 'official video';
 
 /**
- * At most two queries. Featured artists are left out: the main artist's upload may not credit
+ * Added to the third query: the two words the cues for such clips share (vocabulary.ts).
+ */
+const CLIP_HINT = 'live session';
+
+/**
+ * At most three queries. Featured artists are left out: the main artist's upload may not credit
  * them, and their names would pull in their own songs. Version words (`Live at Brixton`,
  * `Kuzey Remix`) stay in both, since they are what tells the right video from the studio one.
  */
@@ -56,6 +68,7 @@ export function searchQueries(track: TrackQuery): SearchQuery[] {
         primary === ''
           ? 'the title alone: nobody is credited'
           : 'the artists and the title as Spotify spells them, without decorations',
+      wants: 'video',
     },
   ];
   if (comparisonForm(second) !== comparisonForm(first)) {
@@ -64,6 +77,16 @@ export function searchQueries(track: TrackQuery): SearchQuery[] {
       purpose:
         'only if the first finds nothing acceptable: the primary artist and the short title, ' +
         (version.length > 0 ? 'with the version words' : `with "${OFFICIAL_HINT}"`),
+      wants: 'video',
+    });
+  }
+  // Not for a remix, a live or a sped-up track: a clip of the plain song is not that track, and
+  // the queries above already asked for the version.
+  if (version.length === 0 && primary !== '') {
+    queries.push({
+      q: query([primary, parsed.shortTitle, CLIP_HINT]),
+      purpose: `only if there is no video of the song: the same, with "${CLIP_HINT}"`,
+      wants: 'clip',
     });
   }
   return queries;

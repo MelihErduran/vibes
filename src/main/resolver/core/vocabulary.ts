@@ -159,6 +159,9 @@ export const KIND_CUES: Readonly<Record<KindCue, readonly string[]>> = {
     'audiotree',
     'audiotree live',
     'one take',
+    'on the radar',
+    'from the block',
+    'akustikhane',
     'tek çekim',
     'dance practice',
     'choreography',
@@ -546,6 +549,34 @@ export const LABEL_CHANNELS: readonly string[] = [
   'Def Jam Recordings',
   'Columbia Records',
   'Interscope Records',
+];
+
+/**
+ * Stations, studios and venues that film artists playing their own songs. What they upload is as
+ * official as a live or studio clip gets. Matched on the whole channel name, like the labels;
+ * extend it with the ones in the library.
+ */
+export const SESSION_CHANNELS: readonly string[] = [
+  'Akustikhane',
+  'JoyTurk',
+  'Kral Pop',
+  'PowerTürk TV',
+  'Zorlu PSM',
+  'COLORS',
+  'KEXP',
+  'NPR Music',
+  'Audiotree',
+  'Sofar Sounds',
+  'La Blogothèque',
+  'BBC Radio 1',
+  'BBC Radio 1Xtra',
+  'BBC Music',
+  'triple j',
+  'Genius',
+  'On The Radar Radio',
+  'From The Block',
+  'ARTE Concert',
+  'Boiler Room',
 ];
 
 /** Words in a channel's name that mark a fan or re-upload channel. */

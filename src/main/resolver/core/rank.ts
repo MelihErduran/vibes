@@ -9,13 +9,13 @@
  * candidates that are otherwise equal: YouTube's Developer Policies (III.E.4.h) frown on scores
  * that factor in views, while sorting by them is explicitly allowed.
  *
- * Nothing below ACCEPT_SCORE is ever chosen, and nothing rejected, except that a pinned video
+ * Nothing below its line (`isAcceptable`) is ever chosen, and nothing rejected, except that a pinned video
  * is shown whatever it scores as long as it can play. A track with nothing acceptable ends with
  * no pick, and the app shows its own fallback visuals.
  */
 import type { CandidateSource, NoMatchReason, VideoKind } from '@shared/match';
 import type { Candidate, ScoreContext, ScoredCandidate, TrackQuery, VideoFacts } from '../types';
-import { ACCEPT_SCORE, PLAYBACK_REJECTS } from './reasons';
+import { ACCEPT_SCORE, CLIP_ACCEPT_SCORE, PLAYBACK_REJECTS } from './reasons';
 import { scoreParsed } from './score';
 import { parseTrack } from './track';
 
@@ -42,9 +42,26 @@ export const SOURCE_ORDER: readonly CandidateSource[] = [
   'youtube-search',
 ];
 
-/** Not rejected, and scored at least ACCEPT_SCORE. */
+/** Channels that could have filmed a live or studio clip: the artist's, or one known for it. */
+const CLIP_CHANNEL_CODES: ReadonlySet<string> = new Set([
+  'official-channel',
+  'vevo-channel',
+  'artist-channel',
+  'session-channel',
+]);
+
+/**
+ * Not rejected, and scored at least ACCEPT_SCORE; or CLIP_ACCEPT_SCORE for a live or studio clip
+ * on a channel that could have filmed it, which is what a song with no official video shows.
+ */
 export function isAcceptable(candidate: ScoredCandidate): boolean {
-  return candidate.rejected === null && candidate.score >= ACCEPT_SCORE;
+  if (candidate.rejected !== null) return false;
+  if (candidate.score >= ACCEPT_SCORE) return true;
+  return (
+    candidate.score >= CLIP_ACCEPT_SCORE &&
+    (candidate.kind === 'live' || candidate.kind === 'session') &&
+    candidate.reasons.some((reason) => CLIP_CHANNEL_CODES.has(reason.code))
+  );
 }
 
 /** Whether YouTube says the video can play here at all. */

@@ -55,7 +55,7 @@ describe('"wrong video"', () => {
     expect(h.shown()).toBe(IDS.label);
   });
 
-  it('looks further with the second query when every candidate is turned down', async () => {
+  it('looks further with the other queries when every candidate is turned down', async () => {
     const h = await resolved();
     h.youtube.searchAnswers.push([IDS.reupload]);
     for (const id of [IDS.official, IDS.label, IDS.live]) h.service.wrongVideo(SOKAK.uri, id);
@@ -65,6 +65,7 @@ describe('"wrong video"', () => {
     expect(h.youtube.searches.map((s) => s.q)).toEqual([
       'Gölge Sokak Lambası',
       'Gölge Sokak Lambası official video',
+      'Gölge Sokak Lambası live session',
     ]);
     expect(h.match()).toEqual({
       status: 'no-match',
@@ -108,16 +109,16 @@ describe('"wrong video"', () => {
     for (const id of [IDS.official, IDS.label, IDS.live]) h.service.wrongVideo(SOKAK.uri, id);
     await h.clock.advance(10_000);
     expect(h.match()).toMatchObject({ status: 'no-match', reason: 'none-left' });
-    expect(h.store.getTrack(SOKAK.uri)?.queriesRun).toBe(2);
+    expect(h.store.getTrack(SOKAK.uri)?.queriesRun).toBe(3);
 
-    // Another play, a pin turned down: nothing is left, and both queries were sent already.
+    // Another play, a pin turned down: nothing is left, and every query was sent already.
     h.service.setTrack(OTHER);
     h.service.setTrack(SOKAK);
     await h.service.pinVideo(SOKAK.uri, IDS.pasted);
     h.service.wrongVideo(SOKAK.uri, IDS.pasted);
     await h.clock.advance(10_000);
     expect(h.match()).toMatchObject({ status: 'no-match', reason: 'none-left' });
-    expect(h.youtube.requests.searches).toBe(2);
+    expect(h.youtube.requests.searches).toBe(3);
   });
 
   it("looks further from the store's count on a later play", async () => {
@@ -129,11 +130,14 @@ describe('"wrong video"', () => {
     h.service.setTrack(SOKAK);
     h.service.wrongVideo(SOKAK.uri, IDS.official);
     await h.clock.advance(10_000);
-    expect(h.youtube.searches.map((s) => s.q)).toEqual(['Gölge Sokak Lambası official video']);
+    expect(h.youtube.searches.map((s) => s.q)).toEqual([
+      'Gölge Sokak Lambası official video',
+      'Gölge Sokak Lambası live session',
+    ]);
 
     const done = harness({
       prepare: (store) => {
-        seedResolved(store, SOKAK, [IDS.official], T0 - HOUR, { queriesRun: 2 });
+        seedResolved(store, SOKAK, [IDS.official], T0 - HOUR, { queriesRun: 3 });
       },
     });
     done.service.setTrack(SOKAK);
@@ -322,7 +326,7 @@ describe('unpinning', () => {
 describe('retry', () => {
   it('looks again at once for a track with no video', async () => {
     const h = harness();
-    h.youtube.searchAnswers.push([IDS.lyricsFan], [], [IDS.official]);
+    h.youtube.searchAnswers.push([IDS.lyricsFan], [], [], [IDS.official]);
     h.service.setTrack(SOKAK);
     await h.clock.advance(START_WAIT_MS);
     expect(h.match()).toMatchObject({ status: 'no-match', reason: 'nothing-found' });
@@ -333,7 +337,7 @@ describe('retry', () => {
     await h.clock.advance(1_000);
     expect(h.stages().slice(stagesBefore)).not.toContain('waiting');
     expect(h.shown()).toBe(IDS.official);
-    expect(h.youtube.requests.searches).toBe(3);
+    expect(h.youtube.requests.searches).toBe(4);
   });
 
   it('is ignored for a track that has a video, or is no longer playing', async () => {

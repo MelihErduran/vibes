@@ -8,7 +8,7 @@
 //   npm run fixtures:record -- --force             record every fixture again
 //   npm run fixtures:record -- --max-age <days>    keep recordings younger than this (default 7)
 //   npm run fixtures:record -- --budget <n>        spend at most n searches (default: enough for
-//                                                  every fixture, two each at most)
+//                                                  every fixture, three each at most)
 //   npm run fixtures:record -- --region <XX>       the country the resolver is told (default none)
 //   npm run fixtures:record -- --dry-run           say what would be recorded and what it could
 //                                                  cost; ask nothing, read no key, change nothing
@@ -26,7 +26,7 @@
 // fixture id and counts, nothing the services said. At the end it replays each new recording
 // offline to check that it answers every request.
 //
-// What it spends. At most two searches a track, from the day's 100 (D-030), and a few units of
+// What it spends. Two searches a track, three for one with no video, from the day's 100 (D-030), and a few units of
 // the 10,000. It refuses to start if the worst case is over --budget, and stops before a request
 // would go over it. Its use is not known to the app's own quota count: it uses a throwaway store.
 // Run it when the app has not spent the day's searches, and expect the app to see fewer left
@@ -56,7 +56,7 @@ const USAGE = `Usage: npm run fixtures:record -- [options]
   --only <id,...>      record just these fixtures, whatever the age of their recordings
   --force              record every fixture again
   --max-age <days>     keep recordings younger than this (default 7)
-  --budget <n>         spend at most n YouTube searches (default: two for each fixture)
+  --budget <n>         spend at most n YouTube searches (default: three for each fixture)
   --region <XX>        the country code the resolver is told (default: none)
   --dry-run            say what would be recorded and what it could cost; ask nothing
   --fixtures <file>    the fixture file (default: src/main/resolver/fixtures/tracks.json)

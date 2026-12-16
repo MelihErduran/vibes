@@ -666,3 +666,13 @@ Measured with `spikes/lyrics/probe.mjs` on the ten fixture tracks.
 - **The entries need judging.** The same text comes several times, with lengths from 244 s short to 167 s long. Where the length fits, times can still differ between entries by a second or two, so the version most entries agree on is the one to take.
 - **The User-Agent** is the app's name and version, without the contact of D-029: LRCLIB asks for a descriptive one, not for a contact, and that decision named the services it was for.
 - The probe prints coverage only, never a line of lyrics, and asks only about the committed fixture tracks.
+
+## D-049 · 2026-12-15 · No official video: look for a live or studio clip, and let it play freely
+
+- **A third search**, "artist title live session", only for a song with nothing to show after the first two, and never for a remix, a live or a sped-up track. A song with no video now costs three of the day's 100 searches instead of two.
+- **A live clip no longer ends the search.** Before, one found by the first query was taken and the search for the video itself never sent. Now only a video of the song does that.
+- **A lower line for such clips** (`CLIP_ACCEPT_SCORE`, 45 instead of 60), but only on a channel that could have filmed them: the artist's, or one on a new list of stations and studios known for it (`SESSION_CHANNELS`: KEXP, COLORS, Akustikhane and so on; Melih can add to it). At 60 the artist's own "Song (Canlı)" was turned down unless its title also named the artist. A fan's concert recording still is.
+- **They play loosely.** Another performance has its own tempo, so no offset fits. The clip starts at its beginning, goes round again 1 s before its end (so YouTube's end screen never shows), pauses with the song and ignores seeks. This is a fourth origin of the offset, `loose`, which travels with the video like the others.
+- **Except** a live track with a live video of the same length, which may be the same recording: that one is locked, with a first guess.
+- **"Song starts now"** on a loose clip gives it an offset of the user's, which locks it. "Reset" lets it loose again. Nudges are disabled while there is no offset to nudge.
+- **On the fixtures** nothing changed: the same ten picks. The one track with no video was searched for again and has no live or studio clip either, so no real track has shown a loose clip yet. The behaviour is tested against the simulated player only.
