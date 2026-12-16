@@ -95,10 +95,10 @@ export const MAX_LOAD_LAG_MS = 800;
 
 /**
  * The first load of a run is slower: the player's script has to be fetched and the player
- * built first. In M0 the player was ready 0.4 s after the page started and playing at 0.85 s
- * (D-012). Not learnt: it happens once a run.
+ * built first. In 11 packaged smoke runs it ended up 664 to 795 ms behind, with a median of
+ * 694 (D-046). Not learnt: it happens once a run.
  */
-export const COLD_LOAD_LAG_MS = 850;
+export const COLD_LOAD_LAG_MS = 690;
 
 /**
  * A play after a pause ends up -14 [-23, -1] ms behind (M3): on time, so it is not aimed. One
