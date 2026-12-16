@@ -14,7 +14,10 @@ export interface ViewState {
   mode: ViewMode;
   /** The mini player stays above other windows. */
   miniOnTop: boolean;
-  /** Show the lyrics beside a video even where that makes the video smaller. */
+  /**
+   * Show the lyrics beside a video even where that makes the video smaller, for every song without
+   * a choice of its own (showing.ts).
+   */
   lyricsBeside: boolean;
   /**
    * In full screen the strip with the song's name stays, rather than showing for a moment when the

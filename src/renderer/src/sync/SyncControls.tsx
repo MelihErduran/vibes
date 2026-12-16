@@ -10,12 +10,13 @@
  * are in sync-text.ts. A new offset comes back as a new match snapshot, a new latency as new sync
  * settings, and the lock follows either (useSyncLock).
  */
+import type { ReactNode } from 'react';
 import type { Match } from '@shared/match';
 import type { NowPlayingSnapshot } from '@shared/now-playing';
 import type { HostStatus } from '@shared/player-protocol';
-import type { SyncPhase } from '@shared/sync';
+import { isOffsetSeconds, type SyncPhase } from '@shared/sync';
 import { NUDGES, songStartsNowOffset, syncActions } from './sync-actions';
-import { OffsetField } from './OffsetField';
+import { SecondsField } from './SecondsField';
 import { SYNC_TEXT, nudgeLabel, nudgeTitle } from './sync-text';
 import type { SyncSettingsState } from './useSyncSettings';
 
@@ -27,9 +28,18 @@ export interface SyncControlsProps {
   status: HostStatus | null;
   nowPlaying: NowPlayingSnapshot;
   settings: SyncSettingsState;
+  /** The times of the lyrics, at the end of the row (LyricsTimes.tsx). */
+  children: ReactNode;
 }
 
-export function SyncControls({ match, phase, status, nowPlaying, settings }: SyncControlsProps) {
+export function SyncControls({
+  match,
+  phase,
+  status,
+  nowPlaying,
+  settings,
+  children,
+}: SyncControlsProps) {
   const actions = syncActions(match, phase);
   const { video, confirm, reset } = actions;
   const { playback } = nowPlaying;
@@ -40,8 +50,12 @@ export function SyncControls({ match, phase, status, nowPlaying, settings }: Syn
       {actions.shown && (
         <>
           {/* Keyed, so that what is being typed for one video is never kept for the next. */}
-          <OffsetField
+          <SecondsField
             key={video === null ? 'none' : `${video.trackUri} ${video.videoId}`}
+            label={SYNC_TEXT.offset.label}
+            title={SYNC_TEXT.offset.title}
+            invalidTitle={SYNC_TEXT.offset.invalid}
+            isAllowed={isOffsetSeconds}
             seconds={video === null || actions.loose ? null : video.offset.seconds}
             disabled={video === null}
             onSet={(seconds) => {
@@ -122,6 +136,7 @@ export function SyncControls({ match, phase, status, nowPlaying, settings }: Syn
           )}
         </>
       )}
+      {children}
     </section>
   );
 }

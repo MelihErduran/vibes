@@ -829,3 +829,21 @@ It shows for 6 s when the song changes and 2.5 s after the mouse moves or a key 
 **A page is not told about a mouse over another origin's frame**, and cannot hide the pointer there. So while the strip is away, and for 0.6 s before it goes, the player's frame has `pointer-events: none`. The first move ends that, so by the time anyone clicks the player answers as always. Chromium also sends a move when the page changes under a mouse that is still; one at the same place is ignored.
 
 `npm run smoke -- preview --full` adds full screen to the smoke check. It is not part of the plain run, because it takes the display for about 20 s.
+
+## D-061 · 2026-12-16 · Cover or video, lyrics or not: chosen per song
+
+**"Cover" and "Lyrics" in the strip act on the song that is playing, and are kept with it** (`src/main/showing.ts`, `src/shared/showing.ts`). What songs without a choice of their own do is in the settings, under "Every song". A choice that is what every song does anyway is not kept, so that the song goes on following the setting. "Lyrics" was one switch for all songs until now; its stored value became the setting.
+
+**"Lyrics" can now also hide them**, on an ultrawide and beside the cover too, so the button shows whenever there are lyrics and room for them.
+
+**The lyrics' times can be moved**, per song, by ±0.5 s or a typed number up to 60 s, at the end of the sync row. Plus shows them later. This is for LRCLIB's versions that disagree (D-048).
+
+**The player is stopped while the cover shows**, not paused, as for a song with no video: nobody can see it. Back on the video, it is loaded where the song is. "Wrong video", the pin field and the offset are not offered meanwhile, and their hotkeys do nothing, because they are about a video that is not on screen.
+
+**A song that shows its cover is not looked up on YouTube** (`src/main/track-gate.ts`), only its lyrics, which saves the day's 100 searches. It is looked up the moment the video is wanted. A video found before stays found.
+
+**The order of the news matters.** For a new song the window hears what to show first, then the match, then the song. `useShowing` keeps the last decision for the old match until the new one is there; otherwise every change of song would stop the player for a moment before loading the next video.
+
+**Stored** in a table of its own (migration 4), as the user's data: kept through every expiry and copied out of a damaged file.
+
+**New hotkey:** ⌃⌥⌘C for cover or video, also in the menu bar and the View menu. The letter is Claude's choice; it can be changed in the settings like the others.

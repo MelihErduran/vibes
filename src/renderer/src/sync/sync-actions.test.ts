@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { Match } from '@shared/match';
 import type { HostStatus, PlayerState } from '@shared/player-protocol';
-import { MAX_OFFSET_SECONDS, type SyncPhase, type VideoOffset } from '@shared/sync';
+import {
+  isOffsetSeconds,
+  MAX_OFFSET_SECONDS,
+  type SyncPhase,
+  type VideoOffset,
+} from '@shared/sync';
 import {
   MAX_LATENCY_MS,
   NUDGES,
   frameOnScreen,
   latencyEntry,
   latencyText,
-  offsetEntry,
+  secondsEntry,
   songStartsNowOffset,
   syncActions,
   type FrameInput,
@@ -229,7 +234,10 @@ describe('songStartsNowOffset', () => {
   });
 });
 
-describe('offsetEntry', () => {
+describe('secondsEntry', () => {
+  const offsetEntry = (text: string, current: number | null) =>
+    secondsEntry(text, current, isOffsetSeconds);
+
   it.each([
     ['12.5', 12.5],
     ['+12.5', 12.5],

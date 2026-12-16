@@ -7,6 +7,7 @@ import {
   type PinResult,
 } from '@shared/match';
 import { INITIAL_LYRICS } from '@shared/lyrics';
+import { INITIAL_SHOWING, MAX_LYRICS_SHIFT_SECONDS } from '@shared/showing';
 import { INITIAL_VIEW } from '@shared/view';
 import { INITIAL_SNAPSHOT, type NowPlayingSnapshot } from '@shared/now-playing';
 import {
@@ -16,6 +17,7 @@ import {
   type SyncSettings,
 } from '@shared/sync';
 import type { MatchController } from './resolver/controller';
+import type { ShowingOwner } from './showing';
 import type { SyncSettingsOwner } from './sync-settings';
 import type { ViewController } from './view';
 
@@ -257,6 +259,16 @@ describe('registerIpc', () => {
     setStripStays: vi.fn(),
     displaysChanged: vi.fn(),
   } satisfies ViewController;
+  const showing = {
+    setTrack: vi.fn(),
+    current: vi.fn(() => INITIAL_SHOWING),
+    cover: vi.fn(() => false),
+    setCover: vi.fn(),
+    setLyricsShown: vi.fn(),
+    setLyricsShift: vi.fn(),
+    setCoverAlways: vi.fn(),
+    toggleCover: vi.fn(),
+  } satisfies ShowingOwner;
   const settings = {
     current: vi.fn(),
     setOpenAtLogin: vi.fn(),
@@ -275,6 +287,7 @@ describe('registerIpc', () => {
     getLyrics: () => INITIAL_LYRICS,
     match,
     sync,
+    showing,
     view,
     settings,
     openSettings,
@@ -308,6 +321,7 @@ describe('registerIpc', () => {
     match.resetOffset,
     sync.current,
     sync.setOutputLatency,
+    ...Object.values(showing),
     view.current,
     view.setMode,
     view.chooseFullScreenDisplay,
@@ -414,6 +428,10 @@ describe('registerIpc', () => {
       [IPC.setMiniOnTop, true],
       [IPC.setLyricsBeside, true],
       [IPC.setStripStays, true],
+      [IPC.setCover, TRACK, true],
+      [IPC.setLyricsShown, TRACK, false],
+      [IPC.setLyricsShift, TRACK, 0.5],
+      [IPC.setCoverAlways, true],
     ];
     for (const [channel, ...args] of messages) {
       call(channel, fromPlayerHost, ...args);
@@ -615,6 +633,35 @@ describe('registerIpc', () => {
     call(IPC.setOutputLatency, fromUi, 0);
     call(IPC.setOutputLatency, fromUi, MAX_OUTPUT_LATENCY_SECONDS);
     expect(sync.setOutputLatency.mock.calls).toEqual([[0], [MAX_OUTPUT_LATENCY_SECONDS]]);
+  });
+
+  it('passes on what to show with a song, checked', () => {
+    expect(call(IPC.getShowing, fromUi)).toBe(INITIAL_SHOWING);
+    expect(() => call(IPC.getShowing, fromPlayerHost)).toThrow('untrusted sender');
+    vi.clearAllMocks();
+    for (const value of [undefined, 1, 'true']) {
+      call(IPC.setCover, fromUi, TRACK, value);
+      call(IPC.setLyricsShown, fromUi, TRACK, value);
+      call(IPC.setCoverAlways, fromUi, value);
+    }
+    call(IPC.setCoverAlways, fromUi, null);
+    for (const seconds of [undefined, '1', Number.NaN, MAX_LYRICS_SHIFT_SECONDS + 1])
+      call(IPC.setLyricsShift, fromUi, TRACK, seconds);
+    for (const uri of [undefined, '', 'spotify:ad:1']) {
+      call(IPC.setCover, fromUi, uri, true);
+      call(IPC.setLyricsShown, fromUi, uri, true);
+      call(IPC.setLyricsShift, fromUi, uri, 1);
+    }
+    expectNoAction();
+
+    call(IPC.setCover, fromUi, TRACK, true);
+    call(IPC.setLyricsShown, fromUi, TRACK, null);
+    call(IPC.setLyricsShift, fromUi, TRACK, -1.5);
+    call(IPC.setCoverAlways, fromUi, false);
+    expect(showing.setCover).toHaveBeenCalledExactlyOnceWith(TRACK, true);
+    expect(showing.setLyricsShown).toHaveBeenCalledExactlyOnceWith(TRACK, null);
+    expect(showing.setLyricsShift).toHaveBeenCalledExactlyOnceWith(TRACK, -1.5);
+    expect(showing.setCoverAlways).toHaveBeenCalledExactlyOnceWith(false);
   });
 
   it('passes on changes of the view, and only whole ones', () => {

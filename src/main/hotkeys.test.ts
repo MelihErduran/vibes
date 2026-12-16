@@ -90,7 +90,7 @@ describe('the hotkeys', () => {
     expect(registered.size).toBe(0);
     owner.pause(false);
     expect(registered.has(NEW)).toBe(true);
-    expect(registered.size).toBe(6);
+    expect(registered.size).toBe(Object.keys(DEFAULT_HOTKEYS).length);
     owner.stop();
     expect(registered.size).toBe(0);
   });

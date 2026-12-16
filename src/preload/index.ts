@@ -25,6 +25,7 @@ import {
   type SetApiKeyResult,
 } from '@shared/match';
 import { parseNowPlayingSnapshot, type NowPlayingSnapshot } from '@shared/now-playing';
+import { parseShowing, type Showing } from '@shared/showing';
 import { parseSyncSettings, type SyncSettings } from '@shared/sync';
 import { parseViewState, type ViewState } from '@shared/view';
 
@@ -127,6 +128,21 @@ const bridge: VibesBridge = {
 
   getLyrics: (): Promise<LyricsSnapshot> => request(parseLyricsSnapshot, 'lyrics', IPC.getLyrics),
   onLyrics: (listener) => subscribe(IPC.lyrics, parseLyricsSnapshot, listener, 'lyrics'),
+
+  getShowing: (): Promise<Showing> => request(parseShowing, 'showing', IPC.getShowing),
+  onShowing: (listener) => subscribe(IPC.showing, parseShowing, listener, 'showing'),
+  setCover: (trackUri, cover) => {
+    ipcRenderer.send(IPC.setCover, trackUri, cover);
+  },
+  setLyricsShown: (trackUri, shown) => {
+    ipcRenderer.send(IPC.setLyricsShown, trackUri, shown);
+  },
+  setLyricsShift: (trackUri, seconds) => {
+    ipcRenderer.send(IPC.setLyricsShift, trackUri, seconds);
+  },
+  setCoverAlways: (always) => {
+    ipcRenderer.send(IPC.setCoverAlways, always);
+  },
 
   getView: (): Promise<ViewState> => request(parseViewState, 'view', IPC.getView),
   onView: (listener) => subscribe(IPC.view, parseViewState, listener, 'view'),

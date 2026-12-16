@@ -10,6 +10,7 @@ import type { LyricsSnapshot } from './lyrics';
 import type { MatchSnapshot, PinResult, SetApiKeyResult } from './match';
 import type { NowPlayingSnapshot } from './now-playing';
 import type { HostStatus } from './player-protocol';
+import type { Showing } from './showing';
 import type { SyncReport, SyncSettings } from './sync';
 import type { ViewMode, ViewState } from './view';
 
@@ -62,6 +63,18 @@ export const IPC = {
   getLyrics: 'lyrics:get',
   /** main -> UI: a new `LyricsSnapshot`, sent whenever it changes. */
   lyrics: 'lyrics:state',
+  /** UI -> main, request/response: the current `Showing`. */
+  getShowing: 'showing:get',
+  /** main -> UI: a new `Showing`, sent whenever it changes. */
+  showing: 'showing:state',
+  /** UI -> main, one way: `(trackUri, cover | null)`. */
+  setCover: 'showing:set-cover',
+  /** UI -> main, one way: `(trackUri, shown | null)`. */
+  setLyricsShown: 'showing:set-lyrics-shown',
+  /** UI -> main, one way: `(trackUri, seconds)`. */
+  setLyricsShift: 'showing:set-lyrics-shift',
+  /** UI -> main, one way: `(always)`. */
+  setCoverAlways: 'showing:set-cover-always',
   /** UI -> main, request/response: the current `ViewState`. */
   getView: 'view:get',
   /** main -> UI: a new `ViewState`, sent whenever it changes. */
@@ -222,6 +235,24 @@ export interface VibesBridge {
   getLyrics(): Promise<LyricsSnapshot>;
   /** As `onNowPlaying`, for the lyrics. */
   onLyrics(listener: (snapshot: LyricsSnapshot) => void): () => void;
+
+  /**
+   * What shows with the song that is playing (src/shared/showing.ts). Rejects if the main process
+   * answers with something that is not valid.
+   */
+  getShowing(): Promise<Showing>;
+  /** As `onNowPlaying`, for what shows. */
+  onShowing(listener: (showing: Showing) => void): () => void;
+  /**
+   * The cover in place of the video for this song, or its video, or null to do as every other
+   * song does. Like the match's actions, these name the song the user was looking at.
+   */
+  setCover(trackUri: string, cover: boolean | null): void;
+  setLyricsShown(trackUri: string, shown: boolean | null): void;
+  /** Above 0 the lyrics come later. Up to MAX_LYRICS_SHIFT_SECONDS either way. */
+  setLyricsShift(trackUri: string, seconds: number): void;
+  /** For every song without a choice of its own. */
+  setCoverAlways(always: boolean): void;
 
   /**
    * How the window is shown (src/shared/view.ts). Rejects if the main process answers with

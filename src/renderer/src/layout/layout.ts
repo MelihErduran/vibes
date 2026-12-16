@@ -8,9 +8,10 @@
  * - room on both sides (an ultrawide): the video in the middle, cover and track on the left,
  *   lyrics on the right;
  * - room on one side: the lyrics there;
- * - no room: only the video, and a button that makes room for the lyrics.
+ * - no room: only the video, until the lyrics are asked for.
  *
- * With no video the cover takes its place, and shares the space with the lyrics.
+ * With no video the cover takes its place, and shares the space with the lyrics. Lyrics the user
+ * does not want are nowhere.
  */
 import type { ViewMode } from '@shared/view';
 
@@ -32,8 +33,11 @@ export interface LayoutInput {
   /** The player is showing, not the cover. */
   video: boolean;
   lyrics: boolean;
-  /** The user wants lyrics beside the video although it gets smaller. */
-  lyricsBeside: boolean;
+  /**
+   * The user's word on the lyrics: shown although the video gets smaller, or not at all. Null:
+   * where there is room for them.
+   */
+  lyricsWanted: boolean | null;
 }
 
 export interface Layout {
@@ -41,33 +45,55 @@ export interface Layout {
   left: number;
   /** Width of the panel with the lyrics; 0 for none. On an ultrawide it may be empty. */
   right: number;
-  /** The button that makes room for lyrics would change something. */
+  /** The lyrics are in the right panel. */
+  lyricsShown: boolean;
+  /** There are lyrics, and room to be made for them: asking for them, or not, changes something. */
   lyricsButton: boolean;
 }
 
-const NO_PANELS: Layout = { left: 0, right: 0, lyricsButton: false };
+const NO_PANELS: Layout = { left: 0, right: 0, lyricsShown: false, lyricsButton: false };
 
 export function layoutFor(input: LayoutInput): Layout {
-  const { width, height, mode, video, lyrics, lyricsBeside } = input;
+  const { width, height, mode, video, lyrics, lyricsWanted } = input;
   if (mode === 'mini' || width <= 0 || height <= 0) return NO_PANELS;
 
+  /** Lyrics in a panel of this width, if they are to show. */
+  const beside = (panel: number, show: boolean): Layout => ({
+    left: 0,
+    right: show ? panel : 0,
+    lyricsShown: show,
+    lyricsButton: true,
+  });
+
   if (!video) {
-    return lyrics && width >= SPLIT_MIN_WIDTH
-      ? { ...NO_PANELS, right: Math.floor(width / 2) }
-      : NO_PANELS;
+    if (!lyrics || width < SPLIT_MIN_WIDTH) return NO_PANELS;
+    return beside(Math.floor(width / 2), lyricsWanted !== false);
   }
 
   const spare = width - (height * 16) / 9;
   if (spare >= 2 * PANEL_MIN_WIDTH) {
     const side = Math.floor(spare / 2);
-    return { left: side, right: side, lyricsButton: false };
+    const lyricsShown = lyrics && lyricsWanted !== false;
+    return { left: side, right: side, lyricsShown, lyricsButton: lyrics };
   }
   if (!lyrics) return NO_PANELS;
-  if (spare >= PANEL_MIN_WIDTH) return { ...NO_PANELS, right: Math.floor(spare) };
+  if (spare >= PANEL_MIN_WIDTH) return beside(Math.floor(spare), lyricsWanted !== false);
 
   const wanted = Math.round(width * FORCED_SHARE);
   const forced = Math.min(FORCED_MAX_WIDTH, Math.max(FORCED_MIN_WIDTH, wanted));
   const right = Math.max(forced, Math.floor(spare));
   if (width - right < PLAYER_MIN_WIDTH) return NO_PANELS;
-  return { left: 0, right: lyricsBeside ? right : 0, lyricsButton: true };
+  return beside(right, lyricsWanted === true);
+}
+
+/**
+ * The song's choice after "Lyrics" is pressed: the other of shown and not shown, here. If that is
+ * what a song without a choice would do (`lyricsWanted` for every song), it is no choice.
+ */
+export function lyricsChoiceAfterPress(
+  input: LayoutInput,
+  everySong: boolean | null,
+): boolean | null {
+  const next = !layoutFor(input).lyricsShown;
+  return next === layoutFor({ ...input, lyricsWanted: everySong }).lyricsShown ? null : next;
 }

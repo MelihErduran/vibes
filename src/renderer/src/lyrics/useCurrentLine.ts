@@ -20,19 +20,19 @@ export function msToNextLine(
 }
 
 /**
- * The index of the current line, -1 before the first. The sound reaches the ear
- * `latencySeconds` after Spotify's clock, so the lines wait as long, like the video.
+ * The index of the current line, -1 before the first. Every line waits `delaySeconds`: the sound
+ * reaches the ear that much after Spotify's clock, and the user may have moved the lyrics' times.
  */
 export function useCurrentLine(
   lines: readonly TimedLine[],
   anchor: ClockAnchor,
-  latencySeconds: number,
+  delaySeconds: number,
 ): number {
   const [index, setIndex] = useState(-1);
 
   useEffect(() => {
     const look = (): void => {
-      const position = positionAt(anchor, Date.now()) - latencySeconds;
+      const position = positionAt(anchor, Date.now()) - delaySeconds;
       const current = lineAt(lines, position);
       setIndex(current);
       const wait = anchor.playing ? msToNextLine(lines, current, position) : null;
@@ -42,7 +42,7 @@ export function useCurrentLine(
     return () => {
       clearTimeout(timer);
     };
-  }, [lines, anchor, latencySeconds]);
+  }, [lines, anchor, delaySeconds]);
 
   return index;
 }

@@ -5,6 +5,7 @@ export const HOTKEY_LABELS: Readonly<Record<HotkeyCommand, string>> = {
   'toggle-window': 'Show or hide vibes',
   mini: 'Mini player',
   'full-screen': 'Full screen',
+  cover: 'Cover or video',
   'wrong-video': 'Wrong video',
   'nudge-back': 'Video 0.1 s earlier',
   'nudge-ahead': 'Video 0.1 s later',

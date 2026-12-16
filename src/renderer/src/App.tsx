@@ -9,13 +9,16 @@
  *
  * The video is the one the resolver in the main process matched to the song (useMatch), and the
  * sync lock (useSyncLock) keeps it with the song: it alone tells the player what to do. With no
- * video, or once the song has gone past the end of its video, the stage shows the album art.
+ * video, once the song has gone past the end of its video, or because the user chose so
+ * (useShowing), the stage shows the album art, and the player has been stopped.
  */
 import { useEffect, useRef, useState } from 'react';
 import type { AppInfo } from '@shared/ipc';
+import { NO_LYRICS } from '@shared/lyrics';
+import type { Match } from '@shared/match';
 import { Backdrop } from './art/Backdrop';
 import { DebugPanel } from './DebugPanel';
-import { layoutFor } from './layout/layout';
+import { layoutFor, lyricsChoiceAfterPress, type LayoutInput } from './layout/layout';
 import { stripPlace } from './layout/strip-place';
 import { TrackPanel } from './layout/TrackPanel';
 import { useSize } from './layout/useSize';
@@ -23,6 +26,7 @@ import { useStripPresence } from './layout/useStripPresence';
 import { useView } from './layout/useView';
 import { ViewButtons } from './layout/ViewButtons';
 import { LyricsPanel } from './lyrics/LyricsPanel';
+import { LyricsTimes } from './lyrics/LyricsTimes';
 import { useLyrics } from './lyrics/useLyrics';
 import { MatchControls } from './match/MatchControls';
 import { describeMatch } from './match/match-text';
@@ -34,10 +38,14 @@ import { createUnplayableReporter, stageContent, videoToShow } from './player/st
 import { createStatusForwarder } from './player/status-reports';
 import { usePlayerHost } from './player/usePlayerHost';
 import { usePlayerVisibility } from './player/usePlayerVisibility';
+import { useShowing } from './showing/useShowing';
 import { SyncControls } from './sync/SyncControls';
 import { VIDEO_OVER } from './sync/sync-text';
 import { useSyncLock } from './sync/useSyncLock';
 import { useSyncSettings } from './sync/useSyncSettings';
+
+/** What the match comes to while the cover shows: nothing for the player, nor for the rows. */
+const NO_MATCH: Match = { status: 'none' };
 
 export function App() {
   const host = usePlayerHost();
@@ -45,15 +53,20 @@ export function App() {
   const visibility = usePlayerVisibility();
   const nowPlaying = useNowPlaying();
   const match = useMatch();
+  const { playback } = nowPlaying;
+  const song = playback.status === 'track' ? playback : null;
+  const songUri = song?.track.uri ?? null;
+  const showing = useShowing(songUri, match.match.status === 'none' ? null : match.match.trackUri);
+  const shownMatch = showing.coverForMatch ? NO_MATCH : match.match;
   const syncSettings = useSyncSettings();
   const sync = useSyncLock({
     host,
     onScreen: visibility.onScreen,
-    match: match.match,
+    match: shownMatch,
     nowPlaying,
     settings: syncSettings,
   });
-  const videoId = videoToShow(match.match);
+  const videoId = videoToShow(shownMatch);
   const stage = stageContent(videoId, sync);
   const [info, setInfo] = useState<AppInfo | null>(null);
   // Tells the resolver once about a matched video that cannot play here, so it can move on.
@@ -93,22 +106,24 @@ export function App() {
     reportUnplayable(error, match.match);
   }, [reportUnplayable, error, match.match]);
 
-  const { playback } = nowPlaying;
-  const song = playback.status === 'track' ? playback : null;
   const artworkUrl = song?.track.artworkUrl;
   const { outputLatencySeconds } = syncSettings.settings;
 
   const view = useView();
-  const lyrics = useLyrics(song?.track.uri ?? null);
+  const lyrics = useLyrics(songUri);
   const middle = useRef<HTMLDivElement>(null);
   const size = useSize(middle);
-  const layout = layoutFor({
+  // A song without a choice of its own does as every song does.
+  const everySongsLyrics = view.lyricsBeside ? true : null;
+  const layoutInput: LayoutInput = {
     ...size,
     mode: view.mode,
     video: stage === 'player',
     lyrics: lyrics.status !== 'none',
-    lyricsBeside: view.lyricsBeside,
-  });
+    lyricsWanted: showing.song.lyrics ?? everySongsLyrics,
+  };
+  const layout = layoutFor(layoutInput);
+  const cover = showing.song.cover ?? showing.coverAlways;
   // In full screen the strip comes and goes, and the pointer with it. Without a song it says why
   // there is none, so it stays.
   const full = view.mode === 'full';
@@ -117,12 +132,13 @@ export function App() {
   const presence = useStripPresence({
     active: full,
     strip,
-    song: place.panelWidth === null ? (song?.track.uri ?? null) : null,
+    song: place.panelWidth === null ? songUri : null,
   });
   const stripShown = !full || view.stripStays || song === null || presence !== 'hidden';
 
   // Away from the normal window there is nothing to click, so only what needs the user is said.
-  const message = stage === 'video-over' ? VIDEO_OVER : describeMatch(match);
+  const message =
+    stage === 'video-over' ? VIDEO_OVER : describeMatch({ ...match, match: shownMatch });
   const shownMessage = view.mode === 'normal' || message?.needsAction === true ? message : null;
 
   return (
@@ -147,9 +163,9 @@ export function App() {
         {layout.right > 0 && song !== null && (
           <LyricsPanel
             key={song.track.uri}
-            lyrics={lyrics}
+            lyrics={layout.lyricsShown ? lyrics : NO_LYRICS}
             anchor={song.anchor}
-            latencySeconds={outputLatencySeconds}
+            delaySeconds={outputLatencySeconds + showing.song.lyricsShiftSeconds}
           />
         )}
       </div>
@@ -162,19 +178,52 @@ export function App() {
         style={full && place.panelWidth !== null ? { width: place.panelWidth } : undefined}
       >
         <NowPlaying playback={playback} devBuild={info?.packaged === false}>
-          <ViewButtons view={view} lyricsButton={layout.lyricsButton} />
+          <ViewButtons
+            view={view}
+            cover={
+              songUri === null
+                ? null
+                : {
+                    on: cover,
+                    press: () => {
+                      window.vibes.setCover(songUri, !cover);
+                    },
+                  }
+            }
+            lyrics={
+              songUri === null || !layout.lyricsButton
+                ? null
+                : {
+                    on: layout.lyricsShown,
+                    press: () => {
+                      const choice = lyricsChoiceAfterPress(layoutInput, everySongsLyrics);
+                      window.vibes.setLyricsShown(songUri, choice);
+                    },
+                  }
+            }
+          />
         </NowPlaying>
       </div>
       {view.mode === 'normal' && (
         <>
-          <MatchControls snapshot={match} />
+          <MatchControls snapshot={{ ...match, match: shownMatch }} />
           <SyncControls
-            match={match.match}
+            match={shownMatch}
             phase={sync.phase}
             status={status}
             nowPlaying={nowPlaying}
             settings={syncSettings}
-          />
+          >
+            {songUri !== null && layout.lyricsShown && lyrics.status === 'synced' && (
+              <LyricsTimes
+                key={songUri}
+                seconds={showing.song.lyricsShiftSeconds}
+                onSet={(seconds) => {
+                  window.vibes.setLyricsShift(songUri, seconds);
+                }}
+              />
+            )}
+          </SyncControls>
           <DebugPanel
             info={info}
             hostReady={host.ready}

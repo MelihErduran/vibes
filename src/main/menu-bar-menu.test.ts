@@ -53,6 +53,8 @@ function menu(patch: Partial<MenuBarState> = {}) {
     away: false,
     held: false,
     hasVideo: true,
+    hasSong: true,
+    cover: false,
     ready: true,
     hotkeys,
     ...patch,
@@ -83,6 +85,7 @@ describe('what the menu says', () => {
     const quota = matching({ status: 'no-match', trackUri: TRACK, reason: 'quota', detail: null });
     expect(head({ match: quota })[2]).toBe('Today’s YouTube searches are used up');
     expect(head({ match: none, held: true })[2]).toBe('Video: looked up when vibes is shown');
+    expect(head({ match: none, cover: true })[2]).toBe('Showing the cover');
     expect(head({ ready: false })).toEqual(['vibes is not set up yet']);
   });
 
@@ -107,6 +110,16 @@ describe('what the menu offers', () => {
     expect(find(menu({ mode: 'mini', away: true }), 'Mini Player')).toMatchObject({
       checked: false,
       enabled: true,
+    });
+  });
+
+  it('ticks the cover while it shows with a song', () => {
+    const label = 'Cover Instead of Video';
+    expect(find(menu(), label)).toMatchObject({ enabled: true, checked: false });
+    expect(find(menu({ cover: true }), label)).toMatchObject({ enabled: true, checked: true });
+    expect(find(menu({ cover: true, hasSong: false }), label)).toMatchObject({
+      enabled: false,
+      checked: false,
     });
   });
 

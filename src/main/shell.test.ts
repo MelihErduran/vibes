@@ -1,6 +1,7 @@
 /** The app around the window: the window's keeper, the commands, the track gate and the setup. */
 import { describe, expect, it, vi } from 'vitest';
 import { INITIAL_MATCH_SNAPSHOT, type MatchSnapshot } from '@shared/match';
+import { INITIAL_SHOWING } from '@shared/showing';
 import { INITIAL_VIEW, type ViewMode } from '@shared/view';
 import { createCommands } from './commands';
 import { createMainWindowKeeper, type HideableWindow } from './main-window';
@@ -135,7 +136,15 @@ describe('the commands', () => {
     match: { status: 'matched', trackUri: TRACK, video: { videoId: 'AAAAAAAAAA1' } },
   } as unknown as MatchSnapshot;
 
-  function rig(options: { away?: boolean; ready?: boolean; match?: MatchSnapshot } = {}) {
+  interface RigOptions {
+    away?: boolean;
+    ready?: boolean;
+    match?: MatchSnapshot;
+    cover?: boolean;
+    song?: string | null;
+  }
+
+  function rig(options: RigOptions = {}) {
     let mode: ViewMode = 'normal';
     let away = options.away ?? false;
     const calls: string[] = [];
@@ -162,6 +171,14 @@ describe('the commands', () => {
         wrongVideo: (trackUri, videoId) => calls.push(`wrong ${trackUri} ${videoId}`),
         nudgeOffset: (_trackUri, videoId, seconds) =>
           calls.push(`nudge ${videoId} ${String(seconds)}`),
+      },
+      showing: {
+        current: () => ({
+          ...INITIAL_SHOWING,
+          trackUri: options.song === undefined ? TRACK : options.song,
+        }),
+        cover: () => options.cover ?? false,
+        toggleCover: () => calls.push('cover'),
       },
       ready: () => options.ready ?? true,
     });
@@ -201,12 +218,30 @@ describe('the commands', () => {
   });
 
   it('leave a video alone that nobody can see, or that is not there', () => {
-    for (const options of [{ away: true }, { match: INITIAL_MATCH_SNAPSHOT }, { ready: false }]) {
+    for (const options of [
+      { away: true },
+      { match: INITIAL_MATCH_SNAPSHOT },
+      { ready: false },
+      { cover: true },
+    ]) {
       const { commands, calls } = rig(options);
       expect(commands.hasVideo()).toBe(false);
       commands.run('wrong-video');
       commands.run('nudge-ahead');
       expect(calls).toEqual([]);
+    }
+  });
+
+  it('switch between the cover and the video of a song that can be seen', () => {
+    const { commands, calls } = rig({ match: INITIAL_MATCH_SNAPSHOT });
+    expect(commands.hasSong()).toBe(true);
+    commands.run('cover');
+    expect(calls).toEqual(['cover']);
+    for (const options of [{ away: true }, { ready: false }, { song: null }]) {
+      const none = rig(options);
+      expect(none.commands.hasSong()).toBe(false);
+      none.commands.run('cover');
+      expect(none.calls).toEqual([]);
     }
   });
 
@@ -220,39 +255,85 @@ describe('the commands', () => {
 });
 
 describe('the track gate', () => {
+  function rig() {
+    const state = { away: false, cover: false };
+    const video: (string | null)[] = [];
+    const lyrics: (string | null)[] = [];
+    const gate = createTrackGate<string>({
+      away: () => state.away,
+      cover: () => state.cover,
+      findVideo: (track) => video.push(track),
+      findLyrics: (track) => lyrics.push(track),
+    });
+    return { state, video, lyrics, gate };
+  }
+
   it('holds a new song while the window is away, and passes the latest when it is back', () => {
-    let away = false;
-    const passed: (string | null)[] = [];
-    const gate = createTrackGate<string>(
-      () => away,
-      (track) => passed.push(track),
-    );
+    const { state, video, lyrics, gate } = rig();
     gate.onTrack('a');
-    away = true;
+    state.away = true;
     // The window is back before the song changed: its video is still there.
     gate.onBack();
-    expect(passed).toEqual(['a']);
+    expect(video).toEqual(['a']);
     gate.onTrack('b');
     gate.onTrack('c');
     expect(gate.holding()).toBe(true);
-    expect(passed).toEqual(['a', null, null]);
-    away = false;
+    expect(video).toEqual(['a', null, null]);
+    state.away = false;
     gate.onBack();
     gate.onBack();
-    expect(passed).toEqual(['a', null, null, 'c']);
+    expect(video).toEqual(['a', null, null, 'c']);
+    expect(lyrics).toEqual(video);
     expect(gate.holding()).toBe(false);
   });
 
   it('holds nothing when there is no song', () => {
-    const passed: (string | null)[] = [];
-    const gate = createTrackGate<string>(
-      () => true,
-      (track) => passed.push(track),
-    );
+    const { state, video, gate } = rig();
+    state.away = true;
     gate.onTrack('a');
     gate.onTrack(null);
     gate.onBack();
-    expect(passed).toEqual([null, null]);
+    expect(video).toEqual([null, null]);
+  });
+
+  it('looks for lyrics only while the cover shows, and for the video once it is wanted', () => {
+    const { state, video, lyrics, gate } = rig();
+    state.cover = true;
+    gate.onTrack('a');
+    expect(video).toEqual([null]);
+    expect(lyrics).toEqual(['a']);
+    gate.onShowing(); // another choice, such as the lyrics' times
+    expect(video).toEqual([null]);
+    state.cover = false;
+    gate.onShowing();
+    gate.onShowing();
+    expect(video).toEqual([null, 'a']);
+    expect(lyrics).toEqual(['a']);
+  });
+
+  it('keeps a video that was found before the cover was chosen', () => {
+    const { state, video, gate } = rig();
+    gate.onTrack('a');
+    state.cover = true;
+    gate.onShowing();
+    state.cover = false;
+    gate.onShowing();
+    expect(video).toEqual(['a']);
+  });
+
+  it('looks for no video of a held song whose cover shows', () => {
+    const { state, video, lyrics, gate } = rig();
+    state.away = true;
+    state.cover = true;
+    gate.onTrack('a');
+    state.away = false;
+    gate.onBack();
+    expect(video).toEqual([null, null]);
+    expect(lyrics).toEqual([null, 'a']);
+    // Chosen while the window was away: nothing was held back for it then.
+    state.cover = false;
+    gate.onShowing();
+    expect(video).toEqual([null, null, 'a']);
   });
 });
 

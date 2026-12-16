@@ -48,6 +48,7 @@ import { uiCsp } from './security/csp';
 import { installYoutubeReferer } from './security/youtube-referer';
 import { createSettingsWindow } from './settings-window';
 import { createSetup, setupModeFrom } from './setup';
+import { createShowing } from './showing';
 import { createSmoke, smokeOutputPath } from './smoke';
 import { describeOpening, openAppStore, type AppStore } from './store/app-store';
 import { probeStore } from './store/probe';
@@ -364,13 +365,26 @@ if (!app.requestSingleInstanceLock()) {
     /** Finds a video for a song. The smoke check's stand-in has its one whatever the song is. */
     let findVideo: ResolverService['setTrack'] = () => undefined;
     /** Looks a song up only if the window can show a video for it (src/main/track-gate.ts). */
-    const gate = createTrackGate<TrackQuery>(
-      () => mainWindow?.away() ?? false,
-      (track) => {
+    const gate = createTrackGate<TrackQuery>({
+      away: () => mainWindow?.away() ?? false,
+      cover: () => showing.cover(),
+      findVideo: (track) => {
         findVideo(track);
+      },
+      findLyrics: (track) => {
         lyrics?.setTrack(track);
       },
-    );
+    });
+    const showing = createShowing({
+      store: appStore.store,
+      now: Date.now,
+      onChange: (state) => {
+        sendToAllWindows(IPC.showing, state);
+      },
+      onChoice: () => {
+        gate.onShowing();
+      },
+    });
     let matchOwner: MatchController;
     if (smoke === undefined) {
       const resolver = chooseResolver(appStore.store);
@@ -382,7 +396,10 @@ if (!app.requestSingleInstanceLock()) {
       startSpotify = () => {
         nowPlaying = startNowPlaying(tracer, {
           onTrack: (track) => {
-            gate.onTrack(track === null ? null : trackQueryOf(track));
+            const query = track === null ? null : trackQueryOf(track);
+            // First, so that the window never has the song's video without knowing it wants none.
+            showing.setTrack(query);
+            gate.onTrack(query);
           },
         });
       };
@@ -409,6 +426,8 @@ if (!app.requestSingleInstanceLock()) {
       });
       smoke.onSong(song);
       nowPlaying = song;
+      const { playback } = song.current();
+      if (playback.status === 'track') showing.setTrack(trackQueryOf(playback.track));
     }
 
     match = matchOwner;
@@ -450,6 +469,7 @@ if (!app.requestSingleInstanceLock()) {
       window: keeper,
       view: viewOwner,
       match: matchOwner,
+      showing,
       ready: () => setup.current() === 'done',
     });
     const hotkeysOwner = createHotkeys({
@@ -493,6 +513,8 @@ if (!app.requestSingleInstanceLock()) {
           away: keeper.away(),
           held: gate.holding(),
           hasVideo: commands.hasVideo(),
+          hasSong: commands.hasSong(),
+          cover: showing.cover(),
           ready: setup.current() === 'done',
           hotkeys: hotkeysOwner.current(),
         }),
@@ -518,6 +540,7 @@ if (!app.requestSingleInstanceLock()) {
       getLyrics: () => lyrics?.current() ?? INITIAL_LYRICS,
       match: matchOwner,
       sync,
+      showing,
       view: viewOwner,
       settings,
       openSettings: settingsWindow.open,

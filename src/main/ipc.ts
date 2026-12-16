@@ -30,11 +30,13 @@ import type { LyricsSnapshot } from '@shared/lyrics';
 import { isTrackUri, type PinResult, type SetApiKeyResult } from '@shared/match';
 import type { NowPlayingSnapshot } from '@shared/now-playing';
 import { isVideoId, isVideoUnplayable, parseHostStatus } from '@shared/player-protocol';
+import { isLyricsShiftSeconds } from '@shared/showing';
 import { isOffsetSeconds, isOutputLatencySeconds, parseSyncReport } from '@shared/sync';
 import { isViewMode } from '@shared/view';
 import type { AppSettingsOwner } from './app-settings';
 import type { MatchController } from './resolver/controller';
 import type { SetupOwner } from './setup';
+import type { ShowingOwner } from './showing';
 import type { SyncSettingsOwner } from './sync-settings';
 import type { ViewController } from './view';
 
@@ -103,6 +105,8 @@ export interface IpcOptions {
   getLyrics: () => LyricsSnapshot;
   /** The output latency. Changes are pushed on `IPC.syncSettings` by its owner. */
   sync: SyncSettingsOwner;
+  /** What shows with the song. Changes are pushed on `IPC.showing` by its owner. */
+  showing: ShowingOwner;
   /** How the window is shown. Changes are pushed on `IPC.view` by its owner. */
   view: ViewController;
   /** Open at login and the hotkeys. Changes are pushed on `IPC.appSettings` by their owner. */
@@ -156,6 +160,7 @@ export function registerIpc({
   getLyrics,
   match,
   sync,
+  showing,
   view,
   settings,
   openSettings,
@@ -287,6 +292,38 @@ export function registerIpc({
   ipcMain.on(IPC.setOutputLatency, (event, seconds: unknown) => {
     if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
     if (isOutputLatencySeconds(seconds)) sync.setOutputLatency(seconds);
+  });
+
+  // ---- What shows with the song ----
+
+  const isChoice = (value: unknown): value is boolean | null =>
+    value === null || typeof value === 'boolean';
+
+  ipcMain.handle(IPC.getShowing, (event) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) throw new Error('untrusted sender');
+    return showing.current();
+  });
+
+  ipcMain.on(IPC.setCover, (event, trackUri: unknown, cover: unknown) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    if (isTrackUri(trackUri) && isChoice(cover)) showing.setCover(trackUri, cover);
+  });
+
+  ipcMain.on(IPC.setLyricsShown, (event, trackUri: unknown, shown: unknown) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    if (isTrackUri(trackUri) && isChoice(shown)) showing.setLyricsShown(trackUri, shown);
+  });
+
+  ipcMain.on(IPC.setLyricsShift, (event, trackUri: unknown, seconds: unknown) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    if (isTrackUri(trackUri) && isLyricsShiftSeconds(seconds)) {
+      showing.setLyricsShift(trackUri, seconds);
+    }
+  });
+
+  ipcMain.on(IPC.setCoverAlways, (event, always: unknown) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    if (typeof always === 'boolean') showing.setCoverAlways(always);
   });
 
   // ---- The view: normal, full screen or mini, and lyrics beside the video ----

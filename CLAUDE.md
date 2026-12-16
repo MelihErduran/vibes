@@ -56,9 +56,10 @@ Spikes (M0 measurements, kept runnable) live in `spikes/`; see the header commen
 - The resolver's and the lyrics' requests are made by the main process, not by a page, and only to the hosts listed in `src/main/resolver/sources/http.ts`. Adding one means editing that list and saying why in `docs/DECISIONS.md`. Every YouTube request goes through the quota gate (`src/main/resolver/youtube-gate.ts`).
 - Lyrics: `src/main/lyrics/`. `lrc.ts` and `pick.ts` are pure; the service asks LRCLIB once per new song and caches the answer (D-048).
 - The menu bar, the app menu and the hotkeys run the same commands (`src/main/commands.ts`). Closing the main window hides it (`main-window.ts`), and a new song is not looked up while it is hidden or minimized (`track-gate.ts`). The settings window is a second window with the same page and no player (D-056).
+- What shows with a song (cover or video, lyrics, the lyrics' times) is chosen per song and kept by `src/main/showing.ts`. While the cover shows, the player is stopped and no video is looked up (D-061).
 - Nothing is sent to Spotify before the first Continue of the first-run setup (`src/main/setup.ts`).
 - Normal window, full screen and mini player are one window and one page (D-051). `src/main/view.ts` is the only code that moves or sizes it. The player's iframe must keep its place in the React tree, or YouTube's player loads again. Where the panels go is decided in `src/renderer/src/layout/layout.ts`, which is pure (D-050).
-- The store's schema changes only by adding a migration (`src/main/store/schema.ts`). A read never throws because of what is stored. Pins, rejections, sync offsets and settings are the user's; everything else is a cache.
+- The store's schema changes only by adding a migration (`src/main/store/schema.ts`). A read never throws because of what is stored. Pins, rejections, sync offsets, song options and settings are the user's; everything else is a cache.
 - No backend server. Bring-your-own API keys, stored with Electron `safeStorage`, never written to the repo, logs, or the renderer.
 - Ask before adding heavy dependencies or changing this architecture.
 

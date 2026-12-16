@@ -6,6 +6,7 @@ import type { AppSettings } from '@shared/app-settings';
 import { useView } from '../layout/useView';
 import { useMatch } from '../match/useMatch';
 import { describeApiKeyStatus } from '../match/match-text';
+import { useShowing } from '../showing/useShowing';
 import { SYNC_TEXT } from '../sync/sync-text';
 import { useSyncSettings } from '../sync/useSyncSettings';
 import { useBridgeState } from '../useBridgeState';
@@ -23,6 +24,7 @@ export function Settings() {
   const { apiKey } = useMatch();
   const sync = useSyncSettings();
   const view = useView();
+  const showing = useShowing(null, null);
   if (settings === null) return null;
   const { openAtLogin, hotkeys } = settings;
 
@@ -57,6 +59,33 @@ export function Settings() {
         <p className="field-help">
           Otherwise its name shows for a moment when the song changes or the mouse moves, and the
           video has the whole height.
+        </p>
+      </section>
+      <section>
+        <h2>Every song</h2>
+        <label className="field-row">
+          <input
+            type="checkbox"
+            checked={showing.coverAlways}
+            onChange={(event) => {
+              window.vibes.setCoverAlways(event.target.checked);
+            }}
+          />
+          Show the cover instead of the video
+        </label>
+        <label className="field-row">
+          <input
+            type="checkbox"
+            checked={view.lyricsBeside}
+            onChange={(event) => {
+              window.vibes.setLyricsBeside(event.target.checked);
+            }}
+          />
+          Make the video smaller for lyrics where it has to be
+        </label>
+        <p className="field-help">
+          What you choose for a song with “Cover” or “Lyrics” is kept for that song and comes first.
+          No video is looked up for a song that shows its cover.
         </p>
       </section>
       <section>

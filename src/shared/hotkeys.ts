@@ -10,6 +10,7 @@ export const HOTKEY_COMMANDS = [
   'toggle-window',
   'mini',
   'full-screen',
+  'cover',
   'wrong-video',
   'nudge-back',
   'nudge-ahead',
@@ -18,11 +19,12 @@ export type HotkeyCommand = (typeof HOTKEY_COMMANDS)[number];
 
 export type HotkeyChoices = Readonly<Record<HotkeyCommand, string | null>>;
 
-/** Melih's choice (D-054). */
+/** Melih's choice (D-054), but for the cover's, which came later (D-061). */
 export const DEFAULT_HOTKEYS: HotkeyChoices = {
   'toggle-window': 'Control+Alt+Command+V',
   mini: 'Control+Alt+Command+M',
   'full-screen': 'Control+Alt+Command+F',
+  cover: 'Control+Alt+Command+C',
   'wrong-video': 'Control+Alt+Command+X',
   'nudge-back': 'Control+Alt+Command+J',
   'nudge-ahead': 'Control+Alt+Command+K',

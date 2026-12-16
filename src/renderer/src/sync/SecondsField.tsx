@@ -1,29 +1,44 @@
 import { useId, useState } from 'react';
-import { offsetEntry } from './sync-actions';
+import { secondsEntry } from './sync-actions';
 import { SYNC_TEXT, formatOffset } from './sync-text';
 
-interface OffsetFieldProps {
-  /** The offset in force; null for a video that has none, or no video. */
+interface SecondsFieldProps {
+  label: string;
+  title: string;
+  /** In place of the title when what was typed is refused. */
+  invalidTitle: string;
+  /** The value in force; null where there is none. */
   seconds: number | null;
-  disabled: boolean;
+  /** What may be set. */
+  isAllowed: (seconds: number) => boolean;
+  disabled?: boolean;
   onSet: (seconds: number) => void;
 }
 
 /**
- * The offset in force, and a place to type another. Carried out on Return or on leaving the
- * field; something that is not an offset is refused and marked, and Escape puts back the one in
- * force. While nothing is being typed the field follows the offset, so nudges show in it.
+ * Signed seconds in a controls row: the value in force, and a place to type another. Carried out
+ * on Return or on leaving the field; something that is not allowed is refused and marked, and
+ * Escape puts back the one in force. While nothing is being typed the field follows the value, so
+ * the nudges beside it show in it.
  */
-export function OffsetField({ seconds, disabled, onSet }: OffsetFieldProps) {
+export function SecondsField({
+  label,
+  title,
+  invalidTitle,
+  seconds,
+  isAllowed,
+  disabled = false,
+  onSet,
+}: SecondsFieldProps) {
   const id = useId();
-  /** What is being typed; null while the field only shows the offset. */
+  /** What is being typed; null while the field only shows the value. */
   const [draft, setDraft] = useState<string | null>(null);
   const [invalid, setInvalid] = useState(false);
-  const title = invalid ? SYNC_TEXT.offset.invalid : SYNC_TEXT.offset.title;
+  const shownTitle = invalid ? invalidTitle : title;
 
   const commit = (): void => {
     if (draft === null) return;
-    const entry = offsetEntry(draft, seconds);
+    const entry = secondsEntry(draft, seconds, isAllowed);
     if (entry.kind === 'invalid') {
       setInvalid(true);
       return;
@@ -34,20 +49,20 @@ export function OffsetField({ seconds, disabled, onSet }: OffsetFieldProps) {
 
   return (
     <>
-      <label className="controls-label" htmlFor={id} title={title}>
-        {SYNC_TEXT.offset.label}
+      <label className="controls-label" htmlFor={id} title={shownTitle}>
+        {label}
       </label>
       <input
         id={id}
         type="text"
-        className="controls-offset"
+        className="controls-seconds"
         inputMode="decimal"
         autoComplete="off"
         placeholder={SYNC_TEXT.offset.none}
         value={draft ?? (seconds === null ? '' : formatOffset(seconds))}
         disabled={disabled}
         aria-invalid={invalid}
-        title={title}
+        title={shownTitle}
         onFocus={(event) => {
           event.target.select();
         }}

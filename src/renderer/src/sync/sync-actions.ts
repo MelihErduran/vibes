@@ -161,15 +161,19 @@ export function songStartsNowOffset(input: FrameInput): number | null {
 }
 
 /**
- * What the offset field would do with what was typed: refuse it (not a number of seconds, or
- * further from 0 than an offset may be), leave the offset as it is, or set it. It takes what the
- * field itself shows, so a sign (either minus), and the unit; and a decimal comma.
- * `currentSeconds` is null for a clip that has no offset: leaving the field empty is no change.
+ * What a field of signed seconds would do with what was typed: refuse it (not a number, or not
+ * one that `isAllowed`), leave the value as it is, or set it. It takes what the field itself
+ * shows, so a sign (either minus), and the unit; and a decimal comma. `currentSeconds` is null
+ * where there is no value, as for a clip without an offset: leaving the field empty is no change.
  */
-export type OffsetEntry =
+export type SecondsEntry =
   { kind: 'invalid' } | { kind: 'unchanged' } | { kind: 'set'; seconds: number };
 
-export function offsetEntry(text: string, currentSeconds: number | null): OffsetEntry {
+export function secondsEntry(
+  text: string,
+  currentSeconds: number | null,
+  isAllowed: (seconds: number) => boolean,
+): SecondsEntry {
   const trimmed = text.trim();
   if (trimmed === '' && currentSeconds === null) return { kind: 'unchanged' };
   const match = /^([+\-−]?)\s*(\d+(?:[.,]\d*)?|[.,]\d+)\s*s?$/i.exec(trimmed);
@@ -177,7 +181,7 @@ export function offsetEntry(text: string, currentSeconds: number | null): Offset
   const [, sign, digits = ''] = match;
   const size = Number(digits.replace(',', '.'));
   const seconds = roundToMs(sign === '-' || sign === '−' ? -size : size);
-  if (!isOffsetSeconds(seconds)) return { kind: 'invalid' };
+  if (!isAllowed(seconds)) return { kind: 'invalid' };
   if (currentSeconds !== null && seconds === roundToMs(currentSeconds)) {
     return { kind: 'unchanged' };
   }

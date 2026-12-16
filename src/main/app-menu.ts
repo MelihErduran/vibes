@@ -44,6 +44,7 @@ export function installAppMenu({ development, run, show, openSettings }: AppMenu
         submenu: [
           command('Mini Player', 'mini'),
           command('Full Screen', 'full-screen'),
+          command('Switch Between Cover and Video', 'cover'),
           ...(development
             ? [separator, { role: 'reload' as const }, { role: 'toggleDevTools' as const }]
             : []),

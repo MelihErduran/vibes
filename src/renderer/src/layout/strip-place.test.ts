@@ -10,7 +10,7 @@ function place(width: number, height: number, more: { video?: boolean; beside?: 
     mode: 'full',
     video,
     lyrics: true,
-    lyricsBeside: beside,
+    lyricsWanted: beside ? true : null,
   });
   return { layout, place: stripPlace({ width, height, layout, video }) };
 }

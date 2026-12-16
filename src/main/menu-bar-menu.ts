@@ -18,6 +18,10 @@ export interface MenuBarState {
   held: boolean;
   /** The commands about the video would do something. */
   hasVideo: boolean;
+  /** There is a song to show the cover or the video of. */
+  hasSong: boolean;
+  /** Its cover shows. */
+  cover: boolean;
   /** The first-run setup is over. */
   ready: boolean;
   hotkeys: Hotkeys;
@@ -101,8 +105,9 @@ function songLines({ playback }: NowPlayingSnapshot): string[] {
   }
 }
 
-function videoLine({ match, held }: MenuBarState): string | null {
+function videoLine({ match, held, hasSong, cover }: MenuBarState): string | null {
   if (held) return 'Video: looked up when vibes is shown';
+  if (hasSong && cover) return 'Showing the cover';
   switch (match.match.status) {
     case 'none':
       return null;
@@ -118,7 +123,7 @@ function videoLine({ match, held }: MenuBarState): string | null {
 }
 
 export function menuBarMenu(state: MenuBarState): MenuBarItem[] {
-  const { hotkeys, mode, away, hasVideo, ready } = state;
+  const { hotkeys, mode, away, hasVideo, hasSong, cover, ready } = state;
   const shortcut = (id: HotkeyCommand): { accelerator?: string } => {
     const { accelerator, status } = hotkeys[id];
     return accelerator !== null && status === 'on' ? { accelerator } : {};
@@ -149,6 +154,7 @@ export function menuBarMenu(state: MenuBarState): MenuBarItem[] {
     command('mini', 'Mini Player', ready, !away && mode === 'mini'),
     command('full-screen', 'Full Screen', ready, !away && mode === 'full'),
     { type: 'separator' },
+    command('cover', 'Cover Instead of Video', hasSong, hasSong && cover),
     command('wrong-video', 'Wrong Video', hasVideo),
     command('nudge-back', 'Nudge Video 0.1 s Earlier', hasVideo),
     command('nudge-ahead', 'Nudge Video 0.1 s Later', hasVideo),

@@ -11,13 +11,14 @@ import { useCurrentLine } from './useCurrentLine';
 export interface LyricsPanelProps {
   lyrics: Lyrics;
   anchor: ClockAnchor;
-  latencySeconds: number;
+  /** How much later than its time a line shows: the output latency and the user's shift. */
+  delaySeconds: number;
 }
 
-export function LyricsPanel({ lyrics, anchor, latencySeconds }: LyricsPanelProps) {
+export function LyricsPanel({ lyrics, anchor, delaySeconds }: LyricsPanelProps) {
   switch (lyrics.status) {
     case 'synced':
-      return <SyncedLyrics lines={lyrics.lines} anchor={anchor} latencySeconds={latencySeconds} />;
+      return <SyncedLyrics lines={lyrics.lines} anchor={anchor} delaySeconds={delaySeconds} />;
     case 'plain':
       return (
         <section className="lyrics" data-synced="false" aria-label="Lyrics">
@@ -37,11 +38,11 @@ export function LyricsPanel({ lyrics, anchor, latencySeconds }: LyricsPanelProps
 interface SyncedLyricsProps {
   lines: readonly TimedLine[];
   anchor: ClockAnchor;
-  latencySeconds: number;
+  delaySeconds: number;
 }
 
-function SyncedLyrics({ lines, anchor, latencySeconds }: SyncedLyricsProps) {
-  const current = useCurrentLine(lines, anchor, latencySeconds);
+function SyncedLyrics({ lines, anchor, delaySeconds }: SyncedLyricsProps) {
+  const current = useCurrentLine(lines, anchor, delaySeconds);
   const panel = useRef<HTMLElement>(null);
 
   useEffect(() => {
