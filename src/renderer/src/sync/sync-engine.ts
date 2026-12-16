@@ -326,7 +326,7 @@ function whilePlaying(c: Context, reading: DriftReading | null): Plan {
   if (s.jumpPending) return seekTo('song-seeked');
   if (s.nudge !== null && loaded.switched && isNudgeDue(s, now)) return seekTo('offset-changed');
 
-  const overAt = end === null ? null : now + (end - END_MARGIN_S - videoTime) * 1000;
+  const overAt = end === null ? null : stillToCome(now, end - END_MARGIN_S - videoTime);
   const wakeAtMs = earliest(overAt, nudgeDueAt(s), s.settleUntil > now ? s.settleUntil : null);
   if (s.move?.kind === 'load' && s.move.effectAt === null) {
     return { phase: 'loading', order: null, driftMs: null, wakeAtMs };
@@ -384,7 +384,7 @@ function isBeforeStart(
 function hold(c: Context, videoTime: number, held: Held): Plan {
   const { s, input, view, target, subject, loaded } = c;
   const now = view.now;
-  const startAt = now + (held.frame - held.leadS - videoTime) * 1000;
+  const startAt = stillToCome(now, held.frame - held.leadS - videoTime);
   const waiting: Plan = { phase: 'before-start', order: null, driftMs: null, wakeAtMs: startAt };
   if (loaded === null) return { ...waiting, order: order(load(target.videoId, 0), 'before-start') };
   if (!loaded.seenPlaying) {
@@ -504,6 +504,16 @@ function videoTimeNow(view: View): number {
 /** Seconds as whole milliseconds, never -0. */
 function wholeMs(seconds: number): number {
   return Math.round(seconds * 1000) || 0;
+}
+
+/**
+ * When something `seconds` away is due, and at least a millisecond from now. What is still to
+ * come can be less than the clock can tell apart (1e-13 s, by rounding), which would make it due
+ * now: too late for a timer and too early for the rule that waits for it, so that only the
+ * player's next report, up to 250 ms later, would bring it about.
+ */
+function stillToCome(now: number, seconds: number): number {
+  return Math.max(now + 1, now + seconds * 1000);
 }
 
 function earliest(...times: (number | null)[]): number | null {

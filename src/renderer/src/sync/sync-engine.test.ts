@@ -534,6 +534,25 @@ describe('nudges', () => {
 describe('before the video starts', () => {
   const late = { ...TARGET, offsetSeconds: -5 };
 
+  it('always says when to start it, however the times round', () => {
+    for (let ms = 0; ms < 2000; ms++) {
+      const target = { ...TARGET, offsetSeconds: -(3 + ms / 1000) };
+      const rig = new Rig({ target, nowPlaying: song(ms / 7000) });
+      rig.at(0);
+      rig.report(50, { state: 'buffering', videoTime: 0 });
+      rig.report(900, { videoTime: 0.02 });
+      const held = rig.report(1150, { state: 'paused', videoTime: 0.05 });
+      expect(held).toMatchObject({ command: null, phase: 'before-start' });
+      // Woken when it asked to be, and again if that was a hair too early.
+      let step = held;
+      for (let woken = 0; step.command === null && woken < 3; woken++) {
+        expect(step.wakeAtMs, `offset ${target.offsetSeconds}`).not.toBeNull();
+        step = rig.step({ nowMs: step.wakeAtMs ?? 0 });
+      }
+      expect(step.command?.command).toEqual({ type: 'play' });
+    }
+  });
+
   it('loads the first frame, lets it play once, holds it, and starts it on time', () => {
     const rig = new Rig({ target: late, nowPlaying: song(0) });
     expect(rig.at(0)).toMatchObject({
@@ -569,6 +588,20 @@ describe('before the video starts', () => {
 });
 
 describe('the end of the video', () => {
+  it('is never slept through, however the times round', () => {
+    // From a traced run (D-046): at this moment the song is a rounding error short
+    // of the end, and the time left rounds to nothing.
+    const nowMs = 1_797_388_253_808;
+    const playing = song(45.156);
+    if (playing.playback.status === 'track') playing.playback.anchor.at = 1_797_388_237_807;
+    const target = { ...TARGET, offsetSeconds: 1281.504, durationSeconds: 1343.661 };
+    const rig = new Rig({ target, nowPlaying: playing });
+    rig.step({ nowMs: nowMs - 5000 });
+    const step = rig.step({ nowMs });
+    expect(step.wakeAtMs).toBe(nowMs + 1);
+    expect(rig.step({ nowMs: nowMs + 1 })).toMatchObject({ phase: 'over' });
+  });
+
   const short: SyncTarget = { ...TARGET, durationSeconds: 70 };
 
   it('stops END_MARGIN_S before the end, woken for it, and reports over', () => {
