@@ -2,22 +2,21 @@
 
 Read this first in a new session. It says where the project stands, what is waiting on Melih, and what to do next. Update it whenever work stops: at the end of a milestone, or midway if a session ends early.
 
-Last updated: 2026-12-15, with M5 built and waiting for Melih's icons and checks.
+Last updated: 2026-12-15, with M5 built and waiting for Melih's checks at the screen.
 
 ## Where things stand
 
 - **M0 to M4 are done and approved**, and on `main`.
-- **M5 (Mac polish) is built** on the branch `m5-mac-polish`, not merged. Its decisions are D-053 to D-056. Left to do:
-  1. Melih picks the icons from `build/icons/options/index.html` (not in git). Copy the choices to `build/icons/app.svg` and `build/icons/menu-bar.svg`, set `icon: build/icon.png` under `mac` in `electron-builder.yml`, run `npm run icons` and `npm run package:dmg`, and delete `build/icons/options/`.
-  2. `npm run live` with Spotify paused. It has not run since the app's start changed (D-056): Melih was listening.
-  3. His checks at the screen, below.
+- **M5 (Mac polish) is built** on the branch `m5-mac-polish`, not merged. Its decisions are D-053 to D-057. What is left is Melih's: the checks at the screen below (the first one above all), and his go-ahead to merge.
 - **What M5 added:**
   - The video is in step about half a second after a play (D-053).
   - Builds are signed with this Mac's own certificate (D-055).
   - A menu bar icon and menu, global hotkeys, a settings window, a first-run setup, and a disk image (D-056). Closing the window hides it.
+  - Icons, chosen by Melih for now; D-057 says how to change them.
 - **What passed on 2026-12-15:**
   - `npm run check`: 104 files, 2,966 tests.
   - `npm run package:dmg`, then `npm run smoke -- packaged`, signed with the certificate: pass.
+  - `npm run live`, on the finished version: every step passed.
   - `npm run live -- --plays`: 21 of 21 in step, at most 0.54 s after the play.
   - `npm run live -- --lock`, after the sync change and before the rest of M5: every step passed but Spotify's reopening, which cannot be judged while his Spotify is in full screen (D-053).
 - M4's decisions are D-047 to D-052 in `docs/DECISIONS.md`.

@@ -790,4 +790,12 @@ D-052 left the first play to be cured: the video 0.2 s ahead, in step only after
 
 **A disk image** with `npm run package:dmg`. It is for this Mac: the app is not notarized, so another Mac would refuse it (D-054). No update feed goes into the app, because it does not update itself.
 
-Checked: closing, the Dock, a second start, closing from full screen and quitting, in the running app with the page's state kept; setup from start to player; recording and resetting a shortcut; all six registered with macOS; the smoke check on the app signed with this Mac's certificate. Not checked: a press of the real hotkeys, the menu bar's menu on screen, and the live check, which needs Spotify paused and Melih was listening (`docs/NEXT.md`).
+Checked: closing, the Dock, a second start, closing from full screen and quitting, in the running app with the page's state kept; setup from start to player; recording and resetting a shortcut; all six registered with macOS; the smoke check on the app signed with this Mac's certificate. `npm run live` on the finished version: every step passed, at the third try. The first found Spotify playing and the second could not mute it, a moment after it had been paused; both stopped before playing anything. Not checked: a press of the real hotkeys, and the menu bar's menu on screen (`docs/NEXT.md`).
+
+## D-057 · 2026-12-15 · The icons: "Levels", for now
+
+Melih chose option B, sound levels in the shape of a play button, for the app and the menu bar, and wants to be able to change it later. So the drawings are the source, and everything else is made from them:
+
+- `build/icons/app.svg` and `build/icons/menu-bar.svg` are the ones in use. To change one, replace the file, run `npm run icons`, then package again.
+- The three options stay in `build/icons/options/`, with a page that shows them side by side (`index.html`).
+- The menu bar's drawing has to be black on nothing: macOS colours it.
