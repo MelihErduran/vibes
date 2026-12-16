@@ -1,13 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import { INITIAL_MATCH_SNAPSHOT, parseMatchSnapshot } from '@shared/match';
+import { INITIAL_MATCH_SNAPSHOT, parseMatchSnapshot, type MatchSnapshot } from '@shared/match';
 import { MAX_OFFSET_SECONDS } from '@shared/sync';
 import {
   createFixedMatchController,
+  createFixedResolver,
   createIdleResolver,
   FIXED_TRACK_URI,
+  isResolverFixed,
   isResolverOff,
   SMOKE_VIDEO_ID,
 } from './fixed';
+import type { TrackQuery } from './types';
+
+function track(id: string): TrackQuery {
+  return {
+    uri: `spotify:track:${id}`,
+    kind: 'track',
+    name: `Song ${id}`,
+    artist: 'Artist',
+    album: 'Album',
+    albumArtist: 'Artist',
+    durationSeconds: 200,
+  };
+}
+
+const A = track('A');
+const B = track('B');
 
 describe('createFixedMatchController', () => {
   it('always shows the one video, in a snapshot the UI accepts', async () => {
@@ -103,18 +121,116 @@ describe('createFixedMatchController', () => {
   });
 });
 
+describe('createFixedMatchController for a track of its own', () => {
+  it('names that track, and takes offset actions for it only', () => {
+    const controller = createFixedMatchController(SMOKE_VIDEO_ID, undefined, A.uri);
+    expect(controller.current().match).toMatchObject({ status: 'matched', trackUri: A.uri });
+    controller.setOffset(FIXED_TRACK_URI, SMOKE_VIDEO_ID, 3);
+    controller.setOffset(A.uri, SMOKE_VIDEO_ID, 2);
+    expect(controller.current().match).toMatchObject({ offset: { seconds: 2, origin: 'user' } });
+    controller.setHasVideo(false);
+    expect(controller.current().match).toMatchObject({ status: 'no-match', trackUri: A.uri });
+  });
+});
+
+describe('createFixedResolver', () => {
+  /** A fixed resolver, with every snapshot it pushed (each checked as the preload would). */
+  function setup() {
+    const pushed: MatchSnapshot[] = [];
+    const resolver = createFixedResolver(SMOKE_VIDEO_ID, (snapshot) => {
+      expect(parseMatchSnapshot(snapshot)).toEqual(snapshot);
+      pushed.push(snapshot);
+    });
+    const offset = () => {
+      const { match } = resolver.current();
+      return match.status === 'matched' ? match.offset : null;
+    };
+    return { resolver, pushed, offset };
+  }
+
+  it('gives every track the one video, under its own URI, and nothing without a track', () => {
+    const { resolver, pushed } = setup();
+    expect(resolver.current()).toBe(INITIAL_MATCH_SNAPSHOT);
+
+    resolver.setTrack(A);
+    expect(resolver.current().match).toMatchObject({
+      status: 'matched',
+      trackUri: A.uri,
+      video: { videoId: SMOKE_VIDEO_ID },
+      offset: { seconds: 0, origin: 'guess' },
+    });
+    resolver.setTrack(A); // the same track again is not a change
+    resolver.setTrack({ ...B, kind: 'local', uri: 'spotify:local:Artist:Album:Song+B:200' });
+    expect(resolver.current().match).toMatchObject({
+      status: 'matched',
+      trackUri: 'spotify:local:Artist:Album:Song+B:200',
+    });
+    resolver.setTrack(null);
+    expect(resolver.current()).toBe(INITIAL_MATCH_SNAPSHOT);
+    resolver.setTrack(null);
+
+    expect(pushed.map((snapshot) => snapshot.match.status)).toEqual(['matched', 'matched', 'none']);
+  });
+
+  it("keeps each track's offset in memory, and changes it as the service does", () => {
+    const { resolver, pushed, offset } = setup();
+    resolver.setTrack(A);
+    for (let i = 0; i < 10; i += 1) resolver.nudgeOffset(A.uri, SMOKE_VIDEO_ID, 0.1);
+    expect(offset()).toEqual({ seconds: 1, origin: 'user' });
+
+    resolver.setTrack(B);
+    expect(offset()).toEqual({ seconds: 0, origin: 'guess' });
+    resolver.confirmOffset(B.uri, SMOKE_VIDEO_ID);
+    expect(offset()).toEqual({ seconds: 0, origin: 'user' });
+    resolver.setOffset(B.uri, SMOKE_VIDEO_ID, 4.5);
+    expect(offset()).toEqual({ seconds: 4.5, origin: 'user' });
+
+    resolver.setTrack(A);
+    expect(offset()).toEqual({ seconds: 1, origin: 'user' });
+    resolver.resetOffset(A.uri, SMOKE_VIDEO_ID);
+    expect(offset()).toEqual({ seconds: 0, origin: 'guess' });
+
+    resolver.setTrack(B);
+    expect(offset()).toEqual({ seconds: 4.5, origin: 'user' });
+    expect(pushed.at(-1)).toBe(resolver.current());
+  });
+
+  it('ignores actions for a track that is not playing, another video, or no track', async () => {
+    const { resolver, pushed } = setup();
+    resolver.nudgeOffset(A.uri, SMOKE_VIDEO_ID, 1);
+    resolver.setTrack(A);
+    const before = resolver.current();
+    resolver.nudgeOffset(B.uri, SMOKE_VIDEO_ID, 1);
+    resolver.setOffset(A.uri, 'dQw4w9WgXcQ', 1);
+    resolver.nudgeOffset(A.uri, SMOKE_VIDEO_ID, Number.NaN);
+    resolver.wrongVideo(A.uri, SMOKE_VIDEO_ID);
+    resolver.playerFailed(SMOKE_VIDEO_ID, 150);
+    resolver.unpinVideo(A.uri);
+    resolver.retry(A.uri);
+    resolver.clearApiKey();
+    expect(await resolver.pinVideo(A.uri, 'dQw4w9WgXcQ')).toEqual({
+      ok: false,
+      reason: 'track-changed',
+    });
+    expect(resolver.setApiKey('made-up-key')).toEqual({ ok: false, reason: 'write-failed' });
+    expect(resolver.current()).toBe(before);
+    expect(pushed).toHaveLength(1);
+  });
+
+  it('sends nothing once stopped', () => {
+    const { resolver, pushed } = setup();
+    resolver.setTrack(A);
+    resolver.stop();
+    resolver.setOffset(A.uri, SMOKE_VIDEO_ID, 2);
+    resolver.setTrack(B);
+    expect(pushed).toHaveLength(1);
+  });
+});
+
 describe('createIdleResolver', () => {
   it('hears about tracks and never has a video', () => {
     const resolver = createIdleResolver();
-    resolver.setTrack({
-      uri: 'spotify:track:A',
-      kind: 'track',
-      name: 'Song A',
-      artist: 'Artist',
-      album: 'Album',
-      albumArtist: 'Artist',
-      durationSeconds: 200,
-    });
+    resolver.setTrack(A);
     resolver.retry('spotify:track:A');
     resolver.nudgeOffset('spotify:track:A', 'dQw4w9WgXcQ', 1);
     resolver.setOffset('spotify:track:A', 'dQw4w9WgXcQ', 1);
@@ -124,11 +240,20 @@ describe('createIdleResolver', () => {
   });
 });
 
-describe('isResolverOff', () => {
+describe('isResolverOff and isResolverFixed', () => {
   it('is off only for VIBES_RESOLVER=off', () => {
     expect(isResolverOff({ VIBES_RESOLVER: 'off' })).toBe(true);
+    expect(isResolverOff({ VIBES_RESOLVER: 'fixed' })).toBe(false);
     expect(isResolverOff({ VIBES_RESOLVER: 'OFF' })).toBe(false);
     expect(isResolverOff({ VIBES_RESOLVER: '' })).toBe(false);
     expect(isResolverOff({})).toBe(false);
+  });
+
+  it('is fixed only for VIBES_RESOLVER=fixed', () => {
+    expect(isResolverFixed({ VIBES_RESOLVER: 'fixed' })).toBe(true);
+    expect(isResolverFixed({ VIBES_RESOLVER: 'off' })).toBe(false);
+    expect(isResolverFixed({ VIBES_RESOLVER: 'FIXED' })).toBe(false);
+    expect(isResolverFixed({ VIBES_RESOLVER: '' })).toBe(false);
+    expect(isResolverFixed({})).toBe(false);
   });
 });
