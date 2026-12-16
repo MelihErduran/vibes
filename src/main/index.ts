@@ -227,6 +227,8 @@ if (!app.requestSingleInstanceLock()) {
         sendToAllWindows(IPC.syncSettings, settings);
       },
     });
+    // The smoke check allows for the latency when it works out where the video should be.
+    smoke?.onSyncSettings(sync);
 
     // The smoke check is about the player, not Spotify, and it runs an ad-hoc signed build that
     // macOS would ask the "control Spotify" question for after every rebuild (D-013). So a

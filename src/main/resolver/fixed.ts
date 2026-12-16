@@ -8,7 +8,8 @@
  *   (src/main/now-playing/simulated.ts), FIXED_TRACK_URI. The check can take the video away and
  *   give it back (`setHasVideo`), to see what the window does for a song that has none. Its sync
  *   offset really changes (nudge, "song starts now", confirm, reset, as the service does it), in
- *   memory only, so the check can see the player follow it.
+ *   memory only, so the check can see the player follow it, and sets it itself (`setOffset`) to
+ *   put the video's end just ahead of the song.
  * - `createIdleResolver` never has a video. For runs with `VIBES_RESOLVER=off`, such as the live
  *   check (scripts/live-check.mjs): it plays whatever is in the owner's Spotify, and what he
  *   listens to goes into no request made during development (docs/DECISIONS.md, D-029).

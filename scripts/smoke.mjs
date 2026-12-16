@@ -3,19 +3,23 @@
 // player played, muted, under our Content-Security-Policy, and paused while the window was
 // off screen (hidden, minimized, or covered by another window) and resumed when it was back.
 // It also reports whether the app's SQLite store opened its file and read back a row written
-// to it, which proves the native module loads in that build (`store` in the summary).
+// to it, which proves the native module loads in that build (`store` in the summary), and
+// whether the sync lock kept the video with the made-up song the run plays: through pauses,
+// seeks, a nudge pressed in the window, and the video's end. A table of the lock's numbers for
+// each step follows the summary.
 //
 //   node scripts/smoke.mjs dev        # electron-vite dev server (UI on http://localhost)
 //   node scripts/smoke.mjs preview    # built bundles, unpackaged (UI on vibes://app); run `npm run build` first
 //   node scripts/smoke.mjs packaged   # release/mac-arm64/vibes.app; run `npm run package` first
 //
 // Needs a network connection and a desktop you can see: a small window appears in the
-// top-right corner for about 20 seconds, and is hidden, minimized, and covered by a black
+// top-right corner for about 75 seconds, and is hidden, minimized, and covered by a black
 // window for a few seconds each along the way. If
 // the window cannot actually be seen (you are in a full-screen app or on another Space, or
 // the screen is locked) the run is inconclusive and is tried again, up to three times.
 //
-// Exit code 0: every check passed. 2: a check failed. 3: still inconclusive.
+// Exit code 0: every check passed. 2: a check failed. 3: still inconclusive (the window was
+// not on screen, or the network was too slow to judge the lock by).
 
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
@@ -101,11 +105,62 @@ function summarize(result, outFile) {
     store: result.store,
     offScreen: result.offScreen,
     noVideo: result.noVideo,
+    youtubeEndedReported: result.everEnded,
     last: status
       ? { state: status.state, videoTime: Number(status.videoTime.toFixed(2)) }
       : result.lastReport,
     screenshot: outFile.replace(/\.json$/, '.png'),
   };
+}
+
+/** A number of ms for the table, or a dash. */
+const ms = (value) => (value === null || value === undefined ? '-' : String(value));
+
+/** Drifts as "median / worst (count)", or a dash. */
+const drift = (spread) => (spread ? `${spread.median} / ${spread.worst} (${spread.count})` : '-');
+
+/**
+ * The lock's numbers, a line for each step (src/main/smoke-sync.ts): its verdict, ms from what
+ * started the step to the first report in step and to the lock's `locked`, the true drift once
+ * it was there and the lock's own (median / worst, ms), and the commands it sent.
+ */
+function lockTable(lock) {
+  if (!lock) return [];
+  const rows = [['step', 'verdict', 'in step', 'locked', 'drift', "lock's drift", 'commands']];
+  for (const [name, step] of Object.entries(lock.steps ?? {})) {
+    const commands = step.commands.map(([, type, reason]) => `${type} (${reason})`).join(', ');
+    rows.push([
+      name,
+      step.verdict,
+      ms(step.msToInStep),
+      ms(step.msToLocked),
+      drift(step.drift),
+      drift(step.lockDrift),
+      commands === '' ? '-' : commands,
+    ]);
+  }
+  const widths = rows[0].map((_, column) => Math.max(...rows.map((row) => row[column].length)));
+  const lines = rows.map((row) =>
+    row.map((cell, column) => cell.padEnd(widths[column])).join('  '),
+  );
+  const paused = lock.songPaused;
+  if (paused) {
+    lines.push(
+      `song paused: video paused after ${ms(paused.msToPaused)} ms, its frame ` +
+        `${ms(paused.frameDriftMs)} ms from the song's, played meanwhile: ${paused.playedMeanwhile}`,
+    );
+  }
+  const over = lock.videoOver;
+  if (over) {
+    lines.push(
+      `video over: \`over\` after ${ms(over.msToOver)} ms (the end was ${over.leadSeconds} s ` +
+        `ahead), ${ms(over.msBeforeEnd)} ms before the end the player gave, stopped ` +
+        `${ms(over.msToStopped)} ms later, played meanwhile: ` +
+        `${over.playedMeanwhile}, stage read ${over.stageReads.reads} times, player and ` +
+        `message together ${over.stageReads.together} times`,
+    );
+  }
+  return [`lock (ms; latency ${ms(lock.latencyMs)} ms):`, ...lines];
 }
 
 let outcome = 'inconclusive';
@@ -116,6 +171,7 @@ for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
 
   outcome = result.outcome;
   console.log(JSON.stringify(summarize(result, outFile), null, 1));
+  for (const line of lockTable(result.lock)) console.log(line);
   if (outcome === 'pass') break;
 
   // Anything but a pass: show what happened when.

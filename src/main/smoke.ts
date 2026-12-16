@@ -4,14 +4,23 @@
  *
  *   1. the embed plays (no error 153), muted, with time advancing
  *   2. both pages run under a Content-Security-Policy
- *   3. playback pauses while the window is hidden, minimized, or covered by another window,
- *      and resumes when it is back. Covered is the case the app knows only from macOS's
- *      `show`/`hide` events (docs/DECISIONS.md, D-015): nothing happens to the window itself,
- *      so this step is what proves that a `show` arrives when it can be seen again.
- *   4. a song with no video: the player stops and leaves the stage, a message takes its place,
- *      and the video plays again when there is one. The run's match controller
+ *   3. the sync lock (src/renderer/src/sync/) holds the video to the song: after the first play
+ *      it reaches `locked`, and the drift stays under the brief's 150 ms
+ *   4. playback pauses while the window is hidden, minimized, or covered by another window,
+ *      and resumes, in step with the song again, when it is back. Covered is the case the app
+ *      knows only from macOS's `show`/`hide` events (docs/DECISIONS.md, D-015): nothing happens
+ *      to the window itself, so this step is what proves that a `show` arrives when it can be
+ *      seen again.
+ *   5. a song with no video: the player stops and leaves the stage, a message takes its place,
+ *      and the video plays again, in step, when there is one. The run's match controller
  *      (src/main/resolver/fixed.ts) is switched to "no video" and back for this.
- *   5. the store works in this build: better-sqlite3's native module loads (in a packaged app,
+ *   6. the lock follows the song: a pause (the video pauses on the song's frame, and plays on
+ *      with it), a seek far forward and one back, a nudge of +1 s and "Reset" pressed in the
+ *      window as a person would, and a video that ends before the song (it is stopped before
+ *      YouTube's end, the message takes its place, and a seek back brings it again). The end is
+ *      reached by setting the match's offset so that the 22-minute video ends a few seconds
+ *      ahead of the four-minute song; the offset is put back afterwards.
+ *   7. the store works in this build: better-sqlite3's native module loads (in a packaged app,
  *      from outside the asar, D-016) and a row written to the database file reads back
  *      (`src/main/store/probe.ts`). The app opens the store as it starts and hands the probe's
  *      result over with `onStore`; a probe that never arrives fails too.
@@ -20,34 +29,43 @@
  * Spotify" permission after every rebuild (docs/DECISIONS.md, D-013). The app plays a made-up
  * song instead (src/main/now-playing/simulated.ts), the track the run's fixed match names, and
  * hands the check its controls with `onSong`, to play, pause and seek it as Spotify would be.
+ * Because the check plays the song, it knows where the song really is, and it works out where
+ * the video is against it without taking the lock's word (smoke-sync.ts). The lock's steps are
+ * run from smoke-lock.ts, and what the check reads from the pages is in smoke-probes.ts.
  *
  *   VIBES_SMOKE_OUT=/tmp/vibes-smoke.json  <the app>
  *
- * The sync lock's reports (src/shared/sync.ts) are kept in the result as `sync`, and each command
- * and change of phase is noted in the timeline; no check depends on them yet.
- *
- * The result is written as JSON with a screenshot next to it. Exit code 0: every check
- * passed. 2: a check failed. 3: inconclusive, because the window was not really on screen
- * (another Space, a full-screen app in front, a locked screen), which this check needs.
+ * The result is written as JSON with a screenshot next to it. The lock's numbers for each step
+ * (time to in step and to `locked`, the true drift and the lock's own, its commands) are in
+ * `lock`, and every report it sent is counted in `sync`. Exit code 0: every check passed. 2: a
+ * check failed. 3: inconclusive, because the window was not really on screen (another Space, a
+ * full-screen app in front, a locked screen), which this check needs, or because the network
+ * was too slow to tell the lock's doing from its own (smoke-sync.ts says how that is decided).
  * `scripts/smoke.mjs` runs it against the dev server, the built bundles, and the packaged .app.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import {
-  app,
-  BaseWindow,
-  screen,
-  type BrowserWindow,
-  type Rectangle,
-  type WebFrameMain,
-} from 'electron';
+import { app, BaseWindow, screen, type BrowserWindow, type Rectangle } from 'electron';
 import { PLAYER_HOST_ORIGIN } from '@shared/app-identity';
 import type { PlayerEventReport, PlayerReport } from '@shared/ipc';
 import type { HostStatus } from '@shared/player-protocol';
 import type { SyncPhase, SyncReport } from '@shared/sync';
 import { getAppInfo } from './ipc';
 import type { SongControl } from './now-playing/simulated';
+import { createLockCheck, type SmokeMatch } from './smoke-lock';
+import {
+  contains,
+  coverBounds,
+  pageVisibility,
+  probeCsp,
+  stageNow,
+  windowState,
+  type StageNow,
+} from './smoke-probes';
 import type { StoreProbe } from './store/probe';
+import type { SyncSettingsOwner } from './sync-settings';
+
+export type { SmokeMatch } from './smoke-lock';
 
 /** Seconds of video that must go by while playing before playback counts as working. */
 const REQUIRED_PROGRESS_SECONDS = 3;
@@ -58,8 +76,11 @@ const STAY_PAUSED_MS = 2_500;
 const RESUME_TIMEOUT_MS = 6_000;
 /** A video loaded again from nothing takes longer than one resumed. */
 const RELOAD_TIMEOUT_MS = 15_000;
-/** Safety net in case a step never settles. */
-const HARD_TIMEOUT_MS = 120_000;
+/**
+ * Safety net in case a step never settles. A run that passes takes about 75 s; this leaves room
+ * for one whose waits run out on a slow network, which still ends by its own verdicts.
+ */
+const HARD_TIMEOUT_MS = 150_000;
 /**
  * The smoke window: small, but with room for a player larger than YouTube's recommended 480x270.
  * Of 480 px, 32 go to the title bar and 171 to the rows under the stage (src/renderer/src/
@@ -67,52 +88,10 @@ const HARD_TIMEOUT_MS = 120_000;
  */
 const WINDOW_SIZE = { width: 640, height: 480 };
 const SCREEN_MARGIN = 16;
-/**
- * How far the cover reaches past the smoke window on every side (as far as the screen allows),
- * so that neither window's rounded corners can leave a gap.
- */
-const COVER_MARGIN = 24;
 
 const EXIT_CODE = { pass: 0, fail: 2, inconclusive: 3 } as const;
 
 type Wait = 'met' | 'timeout' | 'player-error';
-
-/**
- * Runs inside a page: tries to load an image from a host no policy of ours allows and reports
- * which CSP directive stopped it. `null` means nothing stopped it, i.e. the page has no policy.
- * (A blocked load never reaches the network.)
- */
-const CSP_PROBE = `new Promise((resolve) => {
-  document.addEventListener('securitypolicyviolation', (e) => resolve(e.violatedDirective), { once: true });
-  new Image().src = 'https://csp-probe.invalid/x.png';
-  setTimeout(() => resolve(null), 1500);
-})`;
-
-async function probeCsp(frame: WebFrameMain | undefined): Promise<string | null> {
-  if (!frame) return null;
-  try {
-    const directive: unknown = await frame.executeJavaScript(CSP_PROBE);
-    return typeof directive === 'string' ? directive : null;
-  } catch {
-    return null;
-  }
-}
-
-async function pageVisibility(window: BrowserWindow): Promise<string> {
-  try {
-    const state: unknown = await window.webContents.mainFrame.executeJavaScript(
-      'document.visibilityState',
-    );
-    return typeof state === 'string' ? state : 'unknown';
-  } catch {
-    return 'unknown';
-  }
-}
-
-function windowState(window: BrowserWindow): string {
-  if (window.isMinimized()) return 'minimized';
-  return window.isVisible() ? 'shown' : 'hidden';
-}
 
 /** A condition that is met once `seconds` of video time have gone by while playing. */
 function playedFor(seconds: number): (status: HostStatus) => boolean {
@@ -122,25 +101,6 @@ function playedFor(seconds: number): (status: HostStatus) => boolean {
     from ??= status.videoTime;
     return status.videoTime - from >= seconds;
   };
-}
-
-function contains(outer: Rectangle, inner: Rectangle): boolean {
-  return (
-    outer.x <= inner.x &&
-    outer.y <= inner.y &&
-    outer.x + outer.width >= inner.x + inner.width &&
-    outer.y + outer.height >= inner.y + inner.height
-  );
-}
-
-/** `target` grown by COVER_MARGIN on every side, but kept on its display. */
-function coverBounds(target: Rectangle): Rectangle {
-  const display = screen.getDisplayMatching(target).bounds;
-  const x = Math.max(display.x, target.x - COVER_MARGIN);
-  const y = Math.max(display.y, target.y - COVER_MARGIN);
-  const right = Math.min(display.x + display.width, target.x + target.width + COVER_MARGIN);
-  const bottom = Math.min(display.y + display.height, target.y + target.height + COVER_MARGIN);
-  return { x, y, width: right - x, height: bottom - y };
 }
 
 type ShowHide = 'show' | 'hide' | undefined;
@@ -160,26 +120,6 @@ interface OffScreenStep {
   windowEvents: { leave: [number, string][]; comeBack: [number, string][] };
 }
 
-/** What the UI page shows in the stage: the player, the message that stands in for it, or both. */
-interface StageNow {
-  /** Is the player's box out of the layout (`display: none`)? Null if the page has none. */
-  playerHidden: boolean | null;
-  message: boolean;
-}
-
-/** Runs inside the UI page (src/renderer/src/player/PlayerStage.tsx names the classes). */
-const STAGE_PROBE = `(() => {
-  const player = document.querySelector('.stage .player');
-  return {
-    playerHidden: player === null ? null : getComputedStyle(player).display === 'none',
-    message: document.querySelector('.stage .stage-message') !== null,
-  };
-})()`;
-
-async function stageNow(window: BrowserWindow): Promise<StageNow> {
-  return (await window.webContents.executeJavaScript(STAGE_PROBE)) as StageNow;
-}
-
 /** What happened when the song's video was taken away and given back. */
 interface NoVideoStep {
   stopped: Wait;
@@ -193,10 +133,15 @@ interface NoVideoStep {
 
 export interface Smoke {
   onPlayerReport(report: PlayerReport): void;
-  /** The switch on the smoke run's match: "this song has no video", and back. */
-  onMatch(control: { setHasVideo(hasVideo: boolean): void }): void;
+  /**
+   * The run's match: the switch for "this song has no video", and back, and its offset, which
+   * the check sets to reach the video's end and reads to know where the video should be.
+   */
+  onMatch(control: SmokeMatch): void;
   /** The made-up song the run plays instead of Spotify's: play, pause, seek, where it is. */
   onSong(control: SongControl): void;
+  /** The app's sync settings, for the output latency in force. */
+  onSyncSettings(settings: Pick<SyncSettingsOwner, 'current'>): void;
   attach(window: BrowserWindow): void;
   /** What the store probe found when the app opened its store. */
   onStore(probe: StoreProbe): void;
@@ -236,14 +181,15 @@ export function createSmoke(outFile: string): Smoke {
   let reports = 0;
   /**
    * What the sync lock reported (src/shared/sync.ts): how many reports, the last, and the drift
-   * of each that was sent while it was locked. Recorded for whoever reads the result; no check
-   * depends on it.
+   * of each that was sent while it was locked. The checks go by `lock`, where the check's own
+   * drift is set beside the lock's for each step.
    */
   const sync = { reports: 0, last: null as SyncReport | null, lockedDriftMs: [] as number[] };
   let lastSyncPhase: SyncPhase | undefined;
   let storeProbe: StoreProbe | undefined;
-  let matchControl: { setHasVideo(hasVideo: boolean): void } | undefined;
+  let matchControl: SmokeMatch | undefined;
   let songControl: SongControl | undefined;
+  let syncSettings: Pick<SyncSettingsOwner, 'current'> | undefined;
   let done = false;
   /** What happened when, in ms since start: the first thing to read when a run fails. */
   const timeline: [number, string][] = [];
@@ -251,6 +197,29 @@ export function createSmoke(outFile: string): Smoke {
   const note = (what: string): void => {
     timeline.push([Date.now() - startedAt, what]);
   };
+  /**
+   * `failures` are checks that failed. `environment` lists reasons the run could not prove
+   * anything; they only matter when nothing failed. `details` is what the steps found, kept as
+   * they go, so that a run cut short by the hard timeout still says how far it got.
+   */
+  const failures: string[] = [];
+  const environment: string[] = [];
+  const details: Record<string, unknown> = { offScreen: {}, cover: null, noVideo: null };
+
+  async function onScreenNow(window: BrowserWindow): Promise<boolean> {
+    return showHideNow() === 'show' && (await pageVisibility(window)) === 'visible';
+  }
+
+  const lock = createLockCheck({
+    note,
+    failures,
+    environment,
+    onScreenNow,
+    hiddenSince: (from) => windowEvents.some(([at, event]) => at >= from && event === 'hide'),
+    song: () => songControl,
+    match: () => matchControl,
+    latencySeconds: () => syncSettings?.current().outputLatencySeconds ?? 0,
+  });
 
   /**
    * Puts an opaque window over the smoke window: larger on every side, on a higher level than
@@ -311,13 +280,11 @@ export function createSmoke(outFile: string): Smoke {
       lastSyncPhase = report.phase;
       note(`sync: ${report.phase}`);
     }
+    lock.report(report);
   }
 
-  /**
-   * `failures` are checks that failed. `environment` lists reasons the run could not prove
-   * anything; they only matter when nothing failed.
-   */
-  function finish(failures: string[], environment: string[], details: object): void {
+  /** Writes the result, with whatever the steps found so far, and ends the app. */
+  function finish(): void {
     if (done) return;
     done = true;
     closeCover();
@@ -333,8 +300,10 @@ export function createSmoke(outFile: string): Smoke {
       songPosition: songControl?.position() ?? null,
       ...details,
       everUnmuted,
+      everEnded: lock.everEnded(),
       reports,
       lastReport: lastReport ?? null,
+      lock: lock.result,
       sync,
       timeline,
     };
@@ -363,9 +332,6 @@ export function createSmoke(outFile: string): Smoke {
   }
 
   async function run(window: BrowserWindow): Promise<void> {
-    const failures: string[] = [];
-    const environment: string[] = [];
-
     // 1. The embed plays, and silently.
     const started = await until(playedFor(REQUIRED_PROGRESS_SECONDS), START_TIMEOUT_MS);
     const visibility = await pageVisibility(window);
@@ -386,6 +352,12 @@ export function createSmoke(outFile: string): Smoke {
     }
     const audible = window.webContents.isCurrentlyAudible();
     if (audible) failures.push('window-is-audible');
+    Object.assign(details, {
+      pageUrl: window.webContents.getURL(),
+      visibility,
+      seenOnScreen,
+      audible,
+    });
 
     mkdirSync(dirname(outFile), { recursive: true });
     try {
@@ -399,12 +371,17 @@ export function createSmoke(outFile: string): Smoke {
     const mainFrame = window.webContents.mainFrame;
     const hostFrame = mainFrame.frames.find((frame) => frame.url.startsWith(PLAYER_HOST_ORIGIN));
     const csp = { ui: await probeCsp(mainFrame), playerHost: await probeCsp(hostFrame) };
+    details.csp = csp;
     if (csp.ui === null) failures.push('ui-page-has-no-csp');
     if (csp.playerHost === null) failures.push('player-host-has-no-csp');
 
-    // 3. No background playback: off screen means paused.
+    // 3. The lock: from the first play (whose load came before), it reaches `locked`, and the
+    // video stays in step with the song for a few seconds.
+    if (started === 'met') await lock.start(window);
+
+    // 4. No background playback: off screen means paused. Back on screen, in step again.
     const offScreen: Record<string, OffScreenStep> = {};
-    const covering: { window: Rectangle; cover: Rectangle; coversIt: boolean }[] = [];
+    details.offScreen = offScreen;
     if (started === 'met') {
       const ways = [
         {
@@ -431,7 +408,7 @@ export function createSmoke(outFile: string): Smoke {
           leave: () => {
             const bounds = openCover(window);
             const coversIt = contains(bounds.cover, bounds.window);
-            covering.push({ ...bounds, coversIt });
+            details.cover = { ...bounds, coversIt };
             if (!coversIt) environment.push('cover-did-not-cover-the-window');
           },
           comeBack: closeCover,
@@ -513,13 +490,16 @@ export function createSmoke(outFile: string): Smoke {
           } else {
             environment.push(`window-not-on-screen-after-${name}`);
           }
+        } else {
+          // Playing again: and in step with the song, which went on meanwhile.
+          await lock.follow(window, name, cameBackAt);
         }
       }
     }
 
-    // 4. A song with no video: the player stops and leaves the stage, a message takes its place
-    // (the two are never on screen together), and the video plays again when there is one.
-    let noVideo: NoVideoStep | null = null;
+    // 5. A song with no video: the player stops and leaves the stage, a message takes its place
+    // (the two are never on screen together), and the video plays again, in step, when there is
+    // one.
     if (started === 'met' && matchControl !== undefined) {
       const playing = await until((status) => status.state === 'playing', RESUME_TIMEOUT_MS);
       if (playing === 'met') {
@@ -534,10 +514,11 @@ export function createSmoke(outFile: string): Smoke {
         const stageMeanwhile = await stageNow(window);
 
         note('smoke: the song has its video again');
+        const givenBackAt = Date.now();
         matchControl.setHasVideo(true);
         const resumed = await until(playedFor(1), RELOAD_TIMEOUT_MS);
         const stageAfterwards = await stageNow(window);
-        noVideo = {
+        details.noVideo = {
           stopped,
           msToStopped,
           playedMeanwhile,
@@ -545,7 +526,7 @@ export function createSmoke(outFile: string): Smoke {
           stageMeanwhile,
           resumed,
           stageAfterwards,
-        };
+        } satisfies NoVideoStep;
 
         if (stopped !== 'met' || playedMeanwhile) failures.push('kept-playing-with-no-video');
         if (stageMeanwhile.playerHidden !== true) failures.push('player-shown-with-no-video');
@@ -558,6 +539,8 @@ export function createSmoke(outFile: string): Smoke {
           } else {
             environment.push('window-not-on-screen-after-no-video');
           }
+        } else {
+          await lock.follow(window, 'video-given-back', givenBackAt);
         }
         if (stageAfterwards.playerHidden !== false) failures.push('player-hidden-with-a-video');
         if (stageAfterwards.message) failures.push('message-shown-over-a-video');
@@ -566,25 +549,21 @@ export function createSmoke(outFile: string): Smoke {
       }
     }
 
-    // 5. The store works in this build. Whatever the window did, this proves or fails alone.
+    // 6. The lock follows the song: a pause, seeks, a nudge, and the video's end.
+    if (started === 'met') await lock.followTheSong(window);
+
+    // 7. The store works in this build. Whatever the window did, this proves or fails alone.
     if (storeProbe === undefined) failures.push('store-not-opened');
     else if (!storeProbe.ok) failures.push('store-failed');
 
     if (everUnmuted) failures.push('player-was-unmuted');
-    finish(failures, environment, {
-      pageUrl: window.webContents.getURL(),
-      visibility,
-      seenOnScreen,
-      audible,
-      csp,
-      offScreen,
-      cover: covering.at(0) ?? null,
-      noVideo,
-    });
+    if (lock.everEnded()) failures.push('youtube-ended-reported');
+    finish();
   }
 
   setTimeout(() => {
-    finish(['hard-timeout'], [], {});
+    failures.push('hard-timeout');
+    finish();
   }, HARD_TIMEOUT_MS);
 
   return {
@@ -624,33 +603,38 @@ export function createSmoke(outFile: string): Smoke {
       });
 
       void run(window).catch((error: unknown) => {
-        finish([`smoke-check-crashed: ${String(error)}`], [], {});
+        failures.push(`smoke-check-crashed: ${String(error)}`);
+        finish();
       });
     },
     onPlayerReport(report) {
       if (report.kind === 'sync') {
         onSyncReport(report.report);
-        return;
-      }
-      reports += 1;
-      lastReport = report;
-      if (report.kind === 'status') {
-        if (!report.status.muted) everUnmuted = true;
-        if (report.status.state === 'playing') firstPlayingAtMs ??= Date.now();
-        if (report.status.state !== lastState) {
-          lastState = report.status.state;
-          note(`player: ${lastState} at ${report.status.videoTime.toFixed(2)} s`);
-        }
       } else {
-        note(`player: error ${report.code}`);
+        reports += 1;
+        lastReport = report;
+        if (report.kind === 'status') {
+          lock.observe(report.status);
+          if (!report.status.muted) everUnmuted = true;
+          if (report.status.state === 'playing') firstPlayingAtMs ??= Date.now();
+          if (report.status.state !== lastState) {
+            lastState = report.status.state;
+            note(`player: ${lastState} at ${report.status.videoTime.toFixed(2)} s`);
+          }
+        } else {
+          note(`player: error ${report.code}`);
+        }
+        for (const listener of listeners) listener(report);
       }
-      for (const listener of listeners) listener(report);
     },
     onMatch(control) {
       matchControl = control;
     },
     onSong(control) {
       songControl = control;
+    },
+    onSyncSettings(settings) {
+      syncSettings = settings;
     },
     onStore(probe) {
       storeProbe = probe;
