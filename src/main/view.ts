@@ -1,8 +1,8 @@
 /**
  * The one owner of how the window is shown: normal, full screen, or the mini player
  * (src/shared/view.ts). It moves and sizes the window, and remembers in the store's settings
- * where the mini player was, whether it stays on top, the display chosen for full screen, and
- * whether lyrics are wanted beside the video. The app always starts in the normal window.
+ * where the mini player was, whether it stays on top, the display chosen for full screen,
+ * whether lyrics are wanted beside the video, and whether the strip stays in full screen. The app always starts in the normal window.
  *
  * Full screen is macOS's own, so the green button and the menu's "Toggle Full Screen" work too:
  * the mode follows the window's events rather than the request. Full screen and the mini player
@@ -67,6 +67,7 @@ export interface ViewController {
   chooseFullScreenDisplay(): void;
   setMiniOnTop(onTop: boolean): void;
   setLyricsBeside(beside: boolean): void;
+  setStripStays(stays: boolean): void;
   /** A display was connected or disconnected. */
   displaysChanged(): void;
 }
@@ -96,6 +97,7 @@ const MINI_MARGIN = 16;
 interface Saved {
   miniOnTop: boolean;
   lyricsBeside: boolean;
+  stripStays: boolean;
   mini: Box | null;
   /** By id, or by name when the id is gone: macOS may number a display anew. */
   display: { id: number; label: string } | null;
@@ -110,6 +112,7 @@ export function createViewController(options: ViewOptions): ViewController {
     ...INITIAL_VIEW,
     miniOnTop: saved.miniOnTop,
     lyricsBeside: saved.lyricsBeside,
+    stripStays: saved.stripStays,
     manyDisplays: displays().length > 1,
   };
   let window: ViewWindow | null = null;
@@ -291,6 +294,12 @@ export function createViewController(options: ViewOptions): ViewController {
       update({ lyricsBeside });
     },
 
+    setStripStays(stripStays) {
+      if (stripStays === state.stripStays) return;
+      save({ stripStays });
+      update({ stripStays });
+    },
+
     displaysChanged() {
       const manyDisplays = displays().length > 1;
       if (manyDisplays !== state.manyDisplays) update({ manyDisplays });
@@ -353,6 +362,8 @@ function parseSaved(value: unknown): Saved {
     miniOnTop: typeof fields.miniOnTop === 'boolean' ? fields.miniOnTop : INITIAL_VIEW.miniOnTop,
     lyricsBeside:
       typeof fields.lyricsBeside === 'boolean' ? fields.lyricsBeside : INITIAL_VIEW.lyricsBeside,
+    stripStays:
+      typeof fields.stripStays === 'boolean' ? fields.stripStays : INITIAL_VIEW.stripStays,
     mini: parseMini(fields.mini),
     display: parseDisplay(fields.display),
   };

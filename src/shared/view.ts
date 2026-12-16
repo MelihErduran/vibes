@@ -16,6 +16,11 @@ export interface ViewState {
   miniOnTop: boolean;
   /** Show the lyrics beside a video even where that makes the video smaller. */
   lyricsBeside: boolean;
+  /**
+   * In full screen the strip with the song's name stays, rather than showing for a moment when the
+   * song changes or the mouse moves.
+   */
+  stripStays: boolean;
   /** More than one display is connected, so full screen can be on either. */
   manyDisplays: boolean;
 }
@@ -24,6 +29,7 @@ export const INITIAL_VIEW: ViewState = {
   mode: 'normal',
   miniOnTop: true,
   lyricsBeside: false,
+  stripStays: false,
   manyDisplays: false,
 };
 
@@ -59,14 +65,18 @@ export function isViewMode(value: unknown): value is ViewMode {
 /** Checks a state that crossed the process boundary, and rebuilds it from the known fields. */
 export function parseViewState(value: unknown): ViewState | null {
   if (typeof value !== 'object' || value === null) return null;
-  const { mode, miniOnTop, lyricsBeside, manyDisplays } = value as Record<string, unknown>;
+  const { mode, miniOnTop, lyricsBeside, stripStays, manyDisplays } = value as Record<
+    string,
+    unknown
+  >;
   if (
     !isViewMode(mode) ||
     typeof miniOnTop !== 'boolean' ||
     typeof lyricsBeside !== 'boolean' ||
+    typeof stripStays !== 'boolean' ||
     typeof manyDisplays !== 'boolean'
   ) {
     return null;
   }
-  return { mode, miniOnTop, lyricsBeside, manyDisplays };
+  return { mode, miniOnTop, lyricsBeside, stripStays, manyDisplays };
 }

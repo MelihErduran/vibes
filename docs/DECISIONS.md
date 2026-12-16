@@ -815,3 +815,17 @@ The list is in `docs/NEXT.md`; he approved the order suggested there.
 The sync row has −5 s and +5 s next to the four nudges it had. The offset beside them is now a field: it shows the offset in force, follows the nudges, and takes what is typed on Return or on leaving it. It takes seconds with either minus and a decimal point or comma, and refuses anything else, or more than an hour. Typing an offset for a clip that plays freely locks it to the song, as "Song starts now" does.
 
 In the smallest window (520 px) everything up to "Song starts now" still fits without scrolling. The hotkeys keep their 0.1 s.
+
+## D-060 · 2026-12-16 · Full screen: the video has the whole height
+
+YouTube forbids a name laid over the video, see-through or not, so the strip goes where the video is not (`src/renderer/src/layout/strip-place.ts`, pure):
+
+- **An ultrawide:** at the foot of the left panel, without the name, because the panel above it has it.
+- **A MacBook or another 16:10 display:** in the black bar under the video. The video never moves.
+- **A 16:9 display:** there is no bar, so the video gives way by 40 px while the strip shows, and grows back. Never animated: a fade there would lie over the growing video.
+
+It shows for 6 s when the song changes and 2.5 s after the mouse moves or a key is pressed, and stays while the mouse rests on it, or while there is no song and it says why. The mouse pointer goes with it. **The setting** (Melih's choice, D-058) is "Always name the song in full screen", off at first; with it on, the strip stays in the same places.
+
+**A page is not told about a mouse over another origin's frame**, and cannot hide the pointer there. So while the strip is away, and for 0.6 s before it goes, the player's frame has `pointer-events: none`. The first move ends that, so by the time anyone clicks the player answers as always. Chromium also sends a move when the page changes under a mouse that is still; one at the same place is ignored.
+
+`npm run smoke -- preview --full` adds full screen to the smoke check. It is not part of the plain run, because it takes the display for about 20 s.

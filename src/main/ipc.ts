@@ -316,6 +316,11 @@ export function registerIpc({
     if (typeof beside === 'boolean') view.setLyricsBeside(beside);
   });
 
+  ipcMain.on(IPC.setStripStays, (event, stays: unknown) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    if (typeof stays === 'boolean') view.setStripStays(stays);
+  });
+
   // ---- The settings window and the first-run setup ----
 
   ipcMain.handle(IPC.getAppSettings, (event) => {

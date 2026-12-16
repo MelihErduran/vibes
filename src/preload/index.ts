@@ -142,6 +142,9 @@ const bridge: VibesBridge = {
   setLyricsBeside: (beside) => {
     ipcRenderer.send(IPC.setLyricsBeside, beside);
   },
+  setStripStays: (stays) => {
+    ipcRenderer.send(IPC.setStripStays, stays);
+  },
 
   getAppSettings: (): Promise<AppSettings> =>
     request(parseAppSettings, 'settings', IPC.getAppSettings),

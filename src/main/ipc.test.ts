@@ -254,6 +254,7 @@ describe('registerIpc', () => {
     chooseFullScreenDisplay: vi.fn(),
     setMiniOnTop: vi.fn(),
     setLyricsBeside: vi.fn(),
+    setStripStays: vi.fn(),
     displaysChanged: vi.fn(),
   } satisfies ViewController;
   const settings = {
@@ -312,6 +313,7 @@ describe('registerIpc', () => {
     view.chooseFullScreenDisplay,
     view.setMiniOnTop,
     view.setLyricsBeside,
+    view.setStripStays,
     ...Object.values(settings),
     ...Object.values(setup),
     openSettings,
@@ -411,6 +413,7 @@ describe('registerIpc', () => {
       [IPC.chooseFullScreenDisplay],
       [IPC.setMiniOnTop, true],
       [IPC.setLyricsBeside, true],
+      [IPC.setStripStays, true],
     ];
     for (const [channel, ...args] of messages) {
       call(channel, fromPlayerHost, ...args);
@@ -622,6 +625,7 @@ describe('registerIpc', () => {
     for (const value of [undefined, 1, 'true']) {
       call(IPC.setMiniOnTop, fromUi, value);
       call(IPC.setLyricsBeside, fromUi, value);
+      call(IPC.setStripStays, fromUi, value);
     }
     expectNoAction();
 
@@ -629,10 +633,12 @@ describe('registerIpc', () => {
     call(IPC.chooseFullScreenDisplay, fromUi);
     call(IPC.setMiniOnTop, fromUi, false);
     call(IPC.setLyricsBeside, fromUi, true);
+    call(IPC.setStripStays, fromUi, true);
     expect(view.setMode).toHaveBeenCalledExactlyOnceWith('mini');
     expect(view.chooseFullScreenDisplay).toHaveBeenCalledOnce();
     expect(view.setMiniOnTop).toHaveBeenCalledExactlyOnceWith(false);
     expect(view.setLyricsBeside).toHaveBeenCalledExactlyOnceWith(true);
+    expect(view.setStripStays).toHaveBeenCalledExactlyOnceWith(true);
   });
 
   it('answers the window question for the window that asks', () => {

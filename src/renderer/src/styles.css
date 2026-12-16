@@ -14,8 +14,9 @@
  * The stage row is also floored at 200 px, so a window that is somehow shorter pushes the rows
  * below out of view instead of cropping the player.
  *
- * Full screen has the stage and the strip, and so has the mini player, whose measures are in
- * src/shared/view.ts: 6 px around the video, 44 for the strip.
+ * The mini player has the stage and the strip; its measures are in src/shared/view.ts: 6 px around
+ * the video, 44 for the strip. Full screen has the stage alone, and the strip lies where the video
+ * is not (src/renderer/src/layout/strip-place.ts).
  */
 :root {
   color-scheme: dark;
@@ -36,6 +37,7 @@
   --title-bar-height: 32px;
   --mini-inset: 6px;
   --mini-strip-height: 44px;
+  --full-strip-height: 40px;
   font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
   font-size: 12px;
 }
@@ -65,9 +67,12 @@ body {
   height: 100%;
 }
 
-.app[data-mode='full'],
 .app[data-mode='mini'] {
   grid-template-rows: minmax(200px, 1fr) auto;
+}
+
+.app[data-mode='full'] {
+  grid-template-rows: minmax(200px, 1fr);
 }
 
 /* The window has no title bar of its own (src/main/window.ts): this row stands in for it. */
@@ -509,9 +514,52 @@ body {
   white-space: nowrap;
 }
 
+/*
+ * Full screen: the strip lies at the foot, in the left panel or in the black bar under the video.
+ * Where that bar is too thin, the stage gives way while the strip shows, and takes the room back
+ * once it has gone, so the two are never on top of each other. A fade is therefore only for a
+ * strip that lies apart from the video anyway.
+ */
+.app[data-mode='full'] > .strip {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+}
+
+.app[data-mode='full'] > .strip[data-apart='true'] {
+  transition:
+    opacity 250ms ease-out,
+    visibility 250ms;
+}
+
+.app[data-mode='full'] > .strip[data-shown='false'] {
+  visibility: hidden;
+  opacity: 0;
+}
+
+.stage[data-make-room='true'] {
+  padding-bottom: var(--full-strip-height);
+}
+
+/* A mouse at rest: no pointer, and the player's frame lets a move through (strip-presence.ts). */
+.app[data-pointer='hidden'],
+.app[data-pointer='hidden'] * {
+  cursor: none;
+}
+
+.app:is([data-pointer='listening'], [data-pointer='hidden']) .player iframe {
+  pointer-events: none;
+}
+
+/* The panel above it names the song. */
+.strip[data-in-panel='true'] .np-text {
+  visibility: hidden;
+}
+
 /* One line: the song, its artist, the clock. */
 .app[data-mode='full'] .now-playing {
-  height: 40px;
+  height: var(--full-strip-height);
 }
 
 .app[data-mode='full'] .np-text {

@@ -18,7 +18,7 @@ npm run build       # typecheck, then electron-vite build into out/
 npm run package     # build, then electron-builder --dir: signed .app in release/
 npm run package:dmg # the same, and a disk image
 npm run icons       # the icons from their drawings in build/icons/
-npm run smoke -- packaged   # or dev | preview: runs the app against the real YouTube player
+npm run smoke -- packaged   # or dev | preview: runs the app against the real YouTube player; --full adds full screen
 npm run live        # runs the app against the real Spotify, and operates it: see below
 npm run fixtures:report     # the ten fixture tracks, replayed offline: each pick and its reasons
 npm run fixtures:record     # records them again from the real services: see below

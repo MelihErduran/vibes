@@ -12,6 +12,8 @@
 //   node scripts/smoke.mjs preview    # built bundles, unpackaged (UI on vibes://app); run `npm run build` first
 //   node scripts/smoke.mjs packaged   # release/mac-arm64/vibes.app; run `npm run package` first
 //
+// With --full it also goes full screen, for about 20 seconds.
+//
 // Needs a network connection and a desktop you can see: a small window appears in the
 // top-right corner for about 75 seconds, and is hidden, minimized, and covered by a black
 // window for a few seconds each along the way. If
@@ -33,6 +35,7 @@ const EXIT_CODE = { pass: 0, fail: 2, inconclusive: 3 };
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const mode = process.argv[2] ?? 'preview';
+const full = process.argv.includes('--full');
 const outDir = mkdtempSync(join(tmpdir(), 'vibes-smoke-'));
 const require = createRequire(import.meta.url);
 
@@ -51,7 +54,7 @@ const commands = {
   packaged: () => [packagedBinary, []],
 };
 if (!Object.hasOwn(commands, mode)) {
-  console.error(`usage: smoke.mjs ${Object.keys(commands).join('|')}`);
+  console.error(`usage: smoke.mjs ${Object.keys(commands).join('|')} [--full]`);
   process.exit(64);
 }
 if (mode === 'packaged' && !existsSync(packagedBinary)) {
@@ -69,7 +72,7 @@ function runOnce(outFile) {
   return new Promise((resolve) => {
     const child = spawn(bin, args, {
       cwd: root,
-      env: { ...process.env, VIBES_SMOKE_OUT: outFile },
+      env: { ...process.env, VIBES_SMOKE_OUT: outFile, VIBES_SMOKE_FULL: full ? '1' : '' },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let output = '';
@@ -106,6 +109,7 @@ function summarize(result, outFile) {
     offScreen: result.offScreen,
     noVideo: result.noVideo,
     views: result.views,
+    fullScreen: result.fullScreen,
     youtubeEndedReported: result.everEnded,
     last: status
       ? { state: status.state, videoTime: Number(status.videoTime.toFixed(2)) }

@@ -74,6 +74,8 @@ export const IPC = {
   setMiniOnTop: 'view:set-mini-on-top',
   /** UI -> main, one way: `(beside)`. */
   setLyricsBeside: 'view:set-lyrics-beside',
+  /** UI -> main, one way: `(stays)`. */
+  setStripStays: 'view:set-strip-stays',
   /** UI -> main, request/response: the current `AppSettings`. */
   getAppSettings: 'settings:get',
   /** main -> UI: new `AppSettings`, sent whenever they change. */
@@ -234,6 +236,7 @@ export interface VibesBridge {
   chooseFullScreenDisplay(): void;
   setMiniOnTop(onTop: boolean): void;
   setLyricsBeside(beside: boolean): void;
+  setStripStays(stays: boolean): void;
 
   /** The settings window's state. Rejects if the answer is not valid settings. */
   getAppSettings(): Promise<AppSettings>;

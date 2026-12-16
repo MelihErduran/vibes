@@ -8,6 +8,8 @@ export interface PlayerStageProps {
   frameRef: RefObject<HTMLIFrameElement | null>;
   /** Show the player (stage-plan.ts, `stageContent`); otherwise the album art takes its place. */
   showPlayer: boolean;
+  /** Leave room at the foot for the strip, which would lie over the player (strip-place.ts). */
+  makeRoom: boolean;
   /** There is a song: its cover, or null when Spotify gives none. Without a song, undefined. */
   artworkUrl: string | null | undefined;
   /** Why there is no video, under the cover; null for nothing to say. */
@@ -26,9 +28,15 @@ export interface PlayerStageProps {
  * This component only shows things: what the player is told, and when, is the sync lock's
  * business (src/renderer/src/sync/useSyncLock.ts), and it has stopped the player by then.
  */
-export function PlayerStage({ frameRef, showPlayer, artworkUrl, message }: PlayerStageProps) {
+export function PlayerStage({
+  frameRef,
+  showPlayer,
+  makeRoom,
+  artworkUrl,
+  message,
+}: PlayerStageProps) {
   return (
-    <div className="stage">
+    <div className="stage" data-make-room={makeRoom}>
       <div className="player" hidden={!showPlayer}>
         <iframe
           ref={frameRef}

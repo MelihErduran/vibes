@@ -4,7 +4,8 @@
  * the match controls, the sync controls and the debug panel. Each has its own place in a grid,
  * so nothing is ever drawn over the player (CLAUDE.md, YouTube rules). Full screen and the mini
  * player are the same page with fewer rows: the player must stay where it is in the tree, or its
- * frame would load again.
+ * frame would load again. In full screen the strip lies beside or under the video and comes and
+ * goes (strip-place.ts, strip-presence.ts).
  *
  * The video is the one the resolver in the main process matched to the song (useMatch), and the
  * sync lock (useSyncLock) keeps it with the song: it alone tells the player what to do. With no
@@ -15,8 +16,10 @@ import type { AppInfo } from '@shared/ipc';
 import { Backdrop } from './art/Backdrop';
 import { DebugPanel } from './DebugPanel';
 import { layoutFor } from './layout/layout';
+import { stripPlace } from './layout/strip-place';
 import { TrackPanel } from './layout/TrackPanel';
 import { useSize } from './layout/useSize';
+import { useStripPresence } from './layout/useStripPresence';
 import { useView } from './layout/useView';
 import { ViewButtons } from './layout/ViewButtons';
 import { LyricsPanel } from './lyrics/LyricsPanel';
@@ -98,19 +101,32 @@ export function App() {
   const view = useView();
   const lyrics = useLyrics(song?.track.uri ?? null);
   const middle = useRef<HTMLDivElement>(null);
+  const size = useSize(middle);
   const layout = layoutFor({
-    ...useSize(middle),
+    ...size,
     mode: view.mode,
     video: stage === 'player',
     lyrics: lyrics.status !== 'none',
     lyricsBeside: view.lyricsBeside,
   });
+  // In full screen the strip comes and goes, and the pointer with it. Without a song it says why
+  // there is none, so it stays.
+  const full = view.mode === 'full';
+  const strip = useRef<HTMLDivElement>(null);
+  const place = stripPlace({ ...size, layout, video: stage === 'player' });
+  const presence = useStripPresence({
+    active: full,
+    strip,
+    song: place.panelWidth === null ? (song?.track.uri ?? null) : null,
+  });
+  const stripShown = !full || view.stripStays || song === null || presence !== 'hidden';
+
   // Away from the normal window there is nothing to click, so only what needs the user is said.
   const message = stage === 'video-over' ? VIDEO_OVER : describeMatch(match);
   const shownMessage = view.mode === 'normal' || message?.needsAction === true ? message : null;
 
   return (
-    <div className="app" data-mode={view.mode}>
+    <div className="app" data-mode={view.mode} data-pointer={full ? presence : undefined}>
       <Backdrop url={artworkUrl ?? null} />
       {view.mode === 'normal' && <div className="title-bar" />}
       <div
@@ -124,6 +140,7 @@ export function App() {
         <PlayerStage
           frameRef={host.frameRef}
           showPlayer={stage === 'player'}
+          makeRoom={full && stripShown && place.needsRoom}
           artworkUrl={artworkUrl}
           message={shownMessage}
         />
@@ -136,9 +153,18 @@ export function App() {
           />
         )}
       </div>
-      <NowPlaying playback={playback} devBuild={info?.packaged === false}>
-        <ViewButtons view={view} lyricsButton={layout.lyricsButton} />
-      </NowPlaying>
+      <div
+        ref={strip}
+        className="strip"
+        data-shown={stripShown}
+        data-apart={!place.needsRoom}
+        data-in-panel={full && place.panelWidth !== null}
+        style={full && place.panelWidth !== null ? { width: place.panelWidth } : undefined}
+      >
+        <NowPlaying playback={playback} devBuild={info?.packaged === false}>
+          <ViewButtons view={view} lyricsButton={layout.lyricsButton} />
+        </NowPlaying>
+      </div>
       {view.mode === 'normal' && (
         <>
           <MatchControls snapshot={match} />

@@ -122,6 +122,39 @@ export async function playerBox(window: BrowserWindow): Promise<PlayerBox | null
   return (await window.webContents.executeJavaScript(PLAYER_BOX_PROBE)) as PlayerBox | null;
 }
 
+/** The strip in full screen, beside the player it may never lie on. */
+export interface StripNow {
+  shown: boolean;
+  overPlayer: boolean;
+}
+
+const STRIP_PROBE = `(() => {
+  const strip = document.querySelector('.strip');
+  const player = document.querySelector('.stage .player');
+  if (strip === null || player === null) return null;
+  const a = strip.getBoundingClientRect();
+  const b = player.getBoundingClientRect();
+  const apart = a.left >= b.right - 0.5 || a.right <= b.left + 0.5 ||
+    a.top >= b.bottom - 0.5 || a.bottom <= b.top + 0.5;
+  const shown = getComputedStyle(strip).visibility === 'visible';
+  return { shown, overPlayer: shown && !apart };
+})()`;
+
+/** Null if the page has no strip or no player, which is never right. */
+export async function stripNow(window: BrowserWindow): Promise<StripNow | null> {
+  return (await window.webContents.executeJavaScript(STRIP_PROBE)) as StripNow | null;
+}
+
+/**
+ * Makes the player smaller by the strip's height, or lets it have the room back, as the page
+ * does on a 16:9 display, so that it can be tried on any.
+ */
+export async function makeRoomForStrip(window: BrowserWindow, room: boolean): Promise<void> {
+  await window.webContents.executeJavaScript(
+    `document.querySelector('.stage').dataset.makeRoom = '${String(room)}'`,
+  );
+}
+
 /**
  * The labels of the sync controls the check presses, as the UI page shows them
  * (src/renderer/src/sync/sync-text.ts: `nudgeLabel(1)` and `SYNC_TEXT.reset.label`), and the name

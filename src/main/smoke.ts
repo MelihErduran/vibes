@@ -21,8 +21,10 @@
  *      reached by setting the match's offset so that the 22-minute video ends a few seconds
  *      ahead of the four-minute song; the offset is put back afterwards.
  *   7. the mini player and back (src/main/view.ts): the video plays on in the same player,
- *      whole and no smaller than YouTube allows. Full screen is not tried: it would take the
- *      display from whoever runs this.
+ *      whole and no smaller than YouTube allows. Full screen only with `VIBES_SMOKE_FULL=1`
+ *      (`npm run smoke -- dev --full`), because it takes the display from whoever runs this for
+ *      about 20 seconds: the strip never lies over the player, goes by itself and is back when the
+ *      mouse moves, and the video plays on while the player gives way for the strip and grows back.
  *   8. the store works in this build: better-sqlite3's native module loads (in a packaged app,
  *      from outside the asar, D-016) and a row written to the database file reads back
  *      (`src/main/store/probe.ts`). The app opens the store as it starts and hands the probe's
@@ -61,11 +63,13 @@ import type { ViewController } from './view';
 import {
   contains,
   coverBounds,
+  makeRoomForStrip,
   pageVisibility,
   playerBox,
   type PlayerBox,
   probeCsp,
   stageNow,
+  stripNow,
   windowState,
   type StageNow,
 } from './smoke-probes';
@@ -88,6 +92,9 @@ const RELOAD_TIMEOUT_MS = 15_000;
  * for one whose waits run out on a slow network, which still ends by its own verdicts.
  */
 const HARD_TIMEOUT_MS = 165_000;
+const FULL_SCREEN_EXTRA_MS = 45_000;
+/** The strip's longest stay in full screen, and time for macOS to get there. */
+const STRIP_GONE_TIMEOUT_MS = 12_000;
 /**
  * The smoke window: small, but with room for a player larger than YouTube's recommended 480x270.
  * Of 480 px, 32 go to the title bar and 171 to the rows under the stage (src/renderer/src/
@@ -138,6 +145,16 @@ interface NoVideoStep {
   stageAfterwards: StageNow;
 }
 
+/** Full screen: the strip's comings and goings, and the player's size changing. */
+interface FullStep extends ViewStep {
+  /** At any moment it was looked at. */
+  stripOverPlayer: boolean;
+  stripWent: boolean;
+  stripCameBack: boolean;
+  /** States other than `playing` while the player changed its size, with the video's time. */
+  interruptions: [string, number][];
+}
+
 /** The window in another view, with the video playing. */
 interface ViewStep {
   mode: ViewMode;
@@ -169,7 +186,14 @@ export function smokeOutputPath(): string | undefined {
   return path !== undefined && path !== '' ? path : undefined;
 }
 
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
 export function createSmoke(outFile: string): Smoke {
+  const tryFullScreen = process.env.VIBES_SMOKE_FULL === '1';
   const startedAt = Date.now();
   /** Hear every report about the player (statuses and errors), not the sync lock's. */
   const listeners = new Set<(report: PlayerEventReport) => void>();
@@ -349,6 +373,87 @@ export function createSmoke(outFile: string): Smoke {
         settle('timeout');
       }, timeoutMs);
       listeners.add(listener);
+    });
+  }
+
+  /** Looks at the strip until it is shown, or not, as `wanted`; notes it lying over the player. */
+  async function untilStrip(
+    window: BrowserWindow,
+    wanted: boolean,
+    timeoutMs: number,
+    step: { stripOverPlayer: boolean },
+  ): Promise<boolean> {
+    const end = Date.now() + timeoutMs;
+    while (Date.now() < end) {
+      const strip = await stripNow(window);
+      if (strip?.overPlayer !== false) step.stripOverPlayer = true;
+      if (strip?.shown === wanted) return true;
+      await delay(100);
+    }
+    return false;
+  }
+
+  async function fullScreen(window: BrowserWindow, controller: ViewController): Promise<void> {
+    note('smoke: full screen');
+    const startedStepAt = Date.now();
+    const loadsBefore = loads;
+    controller.setMode('full');
+    const played = await until(playedFor(2), RESUME_TIMEOUT_MS);
+    const step: FullStep = {
+      mode: controller.current().mode,
+      played,
+      player: await playerBox(window),
+      window: window.getBounds(),
+      stripOverPlayer: false,
+      stripWent: false,
+      stripCameBack: false,
+      interruptions: [],
+    };
+    details.fullScreen = step;
+    if (step.mode !== 'full') {
+      // Another app's full screen, or a display macOS will not give: nothing is proved.
+      environment.push('no-full-screen');
+      return;
+    }
+    step.stripWent = await untilStrip(window, false, STRIP_GONE_TIMEOUT_MS, step);
+    const { width, height } = window.getContentBounds();
+    for (const x of [width / 2, width / 2 + 40]) {
+      window.webContents.sendInputEvent({
+        type: 'mouseMove',
+        x: Math.round(x),
+        y: Math.round(height / 2),
+      });
+    }
+    step.stripCameBack = await untilStrip(window, true, 1_000, step);
+
+    const listener = (report: PlayerEventReport): void => {
+      if (report.kind !== 'status' || report.status.state === 'playing') return;
+      step.interruptions.push([report.status.state, report.status.videoTime]);
+    };
+    listeners.add(listener);
+    for (const room of [true, false, true, false]) {
+      await makeRoomForStrip(window, room);
+      await delay(1_200);
+    }
+    listeners.delete(listener);
+
+    // Someone switched to another Space or minimized the window: the player paused, as it must.
+    const left = windowEvents.some(([at, event]) => at >= startedStepAt && event === 'hide');
+    if (left || !(await onScreenNow(window))) {
+      environment.push('window-not-on-screen-in-full-window');
+    } else {
+      if (played !== 'met') failures.push('did-not-play-in-full-window');
+      if (step.interruptions.length > 0) failures.push('resizing-interrupted-the-video');
+    }
+    if (step.player?.whole !== true) failures.push('player-not-whole-in-full-window');
+    if (step.stripOverPlayer) failures.push('strip-over-player');
+    if (!step.stripWent) failures.push('strip-stayed-in-full-screen');
+    if (!step.stripCameBack) failures.push('strip-did-not-come-back');
+    if (loads !== loadsBefore) failures.push('player-reloaded-for-full-window');
+
+    note('smoke: out of full screen');
+    await new Promise<void>((resolve) => {
+      controller.leaveFullThen(resolve);
     });
   }
 
@@ -598,6 +703,10 @@ export function createSmoke(outFile: string): Smoke {
       details.views = steps;
     }
 
+    if (started === 'met' && view !== undefined && tryFullScreen) {
+      await fullScreen(window, view);
+    }
+
     // 8. The store works in this build. Whatever the window did, this proves or fails alone.
     if (storeProbe === undefined) failures.push('store-not-opened');
     else if (!storeProbe.ok) failures.push('store-failed');
@@ -607,10 +716,13 @@ export function createSmoke(outFile: string): Smoke {
     finish();
   }
 
-  setTimeout(() => {
-    failures.push('hard-timeout');
-    finish();
-  }, HARD_TIMEOUT_MS);
+  setTimeout(
+    () => {
+      failures.push('hard-timeout');
+      finish();
+    },
+    HARD_TIMEOUT_MS + (tryFullScreen ? FULL_SCREEN_EXTRA_MS : 0),
+  );
 
   return {
     attach(window) {

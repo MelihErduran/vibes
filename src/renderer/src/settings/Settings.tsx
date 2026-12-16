@@ -3,6 +3,7 @@
  * and takes effect at once; there is nothing to save.
  */
 import type { AppSettings } from '@shared/app-settings';
+import { useView } from '../layout/useView';
 import { useMatch } from '../match/useMatch';
 import { describeApiKeyStatus } from '../match/match-text';
 import { SYNC_TEXT } from '../sync/sync-text';
@@ -21,6 +22,7 @@ export function Settings() {
   const settings = useBridgeState<AppSettings | null>(null, get, onChange);
   const { apiKey } = useMatch();
   const sync = useSyncSettings();
+  const view = useView();
   if (settings === null) return null;
   const { openAtLogin, hotkeys } = settings;
 
@@ -42,6 +44,20 @@ export function Settings() {
             {openAtLogin === null ? OPEN_AT_LOGIN_IN_DEV : 'It waits in the menu bar'}
           </span>
         </label>
+        <label className="field-row">
+          <input
+            type="checkbox"
+            checked={view.stripStays}
+            onChange={(event) => {
+              window.vibes.setStripStays(event.target.checked);
+            }}
+          />
+          Always name the song in full screen
+        </label>
+        <p className="field-help">
+          Otherwise its name shows for a moment when the song changes or the mouse moves, and the
+          video has the whole height.
+        </p>
       </section>
       <section>
         <h2>

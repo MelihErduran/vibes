@@ -16,7 +16,7 @@ describe('the view', () => {
     for (const value of [null, 'mini', {}, { ...INITIAL_VIEW, mode: 'huge' }]) {
       expect(parseViewState(value)).toBeNull();
     }
-    for (const field of ['miniOnTop', 'lyricsBeside', 'manyDisplays']) {
+    for (const field of ['miniOnTop', 'lyricsBeside', 'stripStays', 'manyDisplays']) {
       expect(parseViewState({ ...INITIAL_VIEW, [field]: 1 })).toBeNull();
     }
   });
