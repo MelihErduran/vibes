@@ -1,0 +1,129 @@
+# vibes
+
+vibes is a macOS desktop app that shows the official YouTube music video for whatever the Spotify desktop app is playing. The video is muted and kept in time with the song, and the sound always comes from Spotify. A song without an official video gets a live or studio clip, or its album cover, and synced lyrics are shown when LRCLIB has them.
+
+<!--
+SCREENSHOT OR GIF GOES HERE.
+Save it as docs/images/vibes.gif, then replace this whole comment with the next line.
+
+![vibes playing a song's video next to its lyrics, in time with Spotify](docs/images/vibes.gif)
+-->
+
+## How it works
+
+```
+Spotify app ──► now-playing source ──► song clock ──┬──► resolver: which video, which offset ──┐
+                                                    │                                          ▼
+                                                    └──► song position ─────────────────► sync engine ──► YouTube player
+```
+
+It is an Electron app in TypeScript and React. The parts that decide things (song clock, scorer, sync engine) are pure: no I/O, no timers, and the time comes in as an argument. That is what makes it possible to test them with whole simulated songs.
+
+**Now playing.** One long-lived [JXA script](src/main/now-playing/macos/spotify-helper.jxa.js) reads the track, position and play state from Spotify through AppleScript, four times a second while a song plays. It checks that Spotify is running first, so it never launches it. Starting a process for every reading cost about a quarter of a CPU core, and the single script about 2% ([D-011](docs/DECISIONS.md)).
+
+**Song clock.** [`song-clock.ts`](src/main/now-playing/song-clock.ts) turns those readings into a position and into events: play, pause, seek, track change. It takes the median of the last seven readings, so a single bad one does not move it. The position is never streamed to the window: the window gets a reference point only when something changes, and works out the rest itself ([`now-playing.ts`](src/shared/now-playing.ts)). In steady play it stayed within 1.5 ms of Spotify's own readings (D-027).
+
+**Resolver.** It asks TheAudioDB, MusicBrainz and Wikidata first, because they are free, and then searches YouTube through the official Data API.
+
+- [`score.ts`](src/main/resolver/core/score.ts) scores every candidate. The score is the sum of stated reasons (channel, title, length, kind of video, version), and [`reasons.ts`](src/main/resolver/core/reasons.ts) lists each one with its points and why. Below 60 points nothing is shown, except live and studio clips from a channel that could have filmed them.
+- Covers, reactions, karaoke, fan edits and audio-only uploads are ruled out, whatever they score, unless you paste the link yourself.
+- [`text.ts`](src/main/resolver/core/text.ts) compares titles across spellings, Turkish letters above all (`İ`, `ı`, `ş`, `ğ`).
+- On ten recorded test tracks, with the answers confirmed by hand, it is right for all ten: nine videos, and one song that has none (D-039). That is a small set, and one fix was made because of it (D-038).
+
+**Sync engine.** The video belongs at `song position + offset - output latency`. The offset is remembered per song and video, and the latency is for Bluetooth headphones. [`sync-engine.ts`](src/renderer/src/sync/sync-engine.ts) is the only code that commands the player, at most one command at a time, and [`sync-tuning.ts`](src/renderer/src/sync/sync-tuning.ts) holds its numbers with the measurement behind each.
+
+- It leaves a drift under 100 ms alone. Up to 400 ms it plays the video slightly faster or slower for a moment, because YouTube shows its title for about 4 seconds after every seek. Beyond that it seeks (D-064).
+- In a test against Spotify itself, steady drift was 19 ms at the median and 23 ms at the 95th percentile (D-053). The target was 150 ms. That was before small corrections went by speed. Since then the lock has been tested with the real YouTube player and a simulated song, but not yet again over a full run with Spotify.
+
+**The player.** YouTube's script runs on a page of its own, on another origin than the interface, and the two exchange [validated messages](src/shared/player-protocol.ts). YouTube's code can therefore reach neither the interface nor the app's main process (D-005). Only the official embedded player is used, nothing covers it, it is always muted, and it pauses when it cannot be seen.
+
+## Setup
+
+There is no download. You build vibes on your own Mac.
+
+### Requirements
+
+- A Mac with Apple Silicon and macOS 13 or later. It was developed and tested on macOS 27 only.
+- The Spotify desktop app.
+- Node.js 26 (see [`.nvmrc`](.nvmrc)), with npm.
+- A YouTube Data API key, if you want vibes to search YouTube. It is free.
+
+### Install and run
+
+```sh
+git clone https://github.com/MelihErduran/vibes.git
+cd vibes
+npm ci
+npm run dev
+```
+
+To build the app itself:
+
+```sh
+npm run signing:create   # optional, once: see "Permission to read Spotify"
+npm run package
+open release/mac-arm64/vibes.app
+```
+
+### YouTube API key
+
+1. Create a project in the [Google Cloud console](https://console.cloud.google.com/) and enable "YouTube Data API v3" for it. Google's [getting started page](https://developers.google.com/youtube/v3/getting-started) explains the steps.
+2. Create an API key, and restrict it to that API.
+3. Paste it into the first-run setup, or later in Settings. It is stored encrypted on your Mac with Electron's `safeStorage`.
+
+For development you can put it in `.env.local` at the top of the repository instead, which git ignores:
+
+```sh
+VIBES_YOUTUBE_API_KEY=your-key
+```
+
+Without a key, vibes shows covers and lyrics, and a video only where MusicBrainz or TheAudioDB link to one.
+
+### Permission to read Spotify
+
+The first-run setup explains this step, and then macOS asks whether vibes may control Spotify. vibes only reads the song and its position. It never plays, pauses or skips. If you refused, turn it on in System Settings > Privacy & Security > Automation. With `npm run dev` the permission belongs to the terminal you started it from.
+
+macOS ties the permission to the app's signature, which changes with every build. `npm run signing:create` makes a self-signed certificate in your login keychain, so that the permission outlasts a rebuild. The first time it signs, macOS asks for your login password.
+
+### What is sent where
+
+There is no server behind vibes. Your Mac sends the artist and title of the song to the YouTube Data API (with your key), TheAudioDB, MusicBrainz and LRCLIB, and asks Wikidata for the artist's channel. Covers come from Spotify's image server. The videos are YouTube's, under [YouTube's Terms of Service](https://www.youtube.com/t/terms) and [Google's Privacy Policy](https://policies.google.com/privacy).
+
+If you pass on a fork, change the bundle ID and the contact address in [`app-identity.ts`](src/shared/app-identity.ts): they tell these services who is asking.
+
+## Limitations
+
+- **macOS only for now.** Reading Spotify sits behind an interface, but there is no version for Windows or Linux yet.
+- **100 YouTube searches a day** is what Google gives a key. A new song takes one or two, or three when no video turns up. Results are stored, so playing a song again usually takes none. When the searches run out, new songs show their cover and are looked up the next day.
+- **Videos with an intro need a hand.** vibes assumes that song and video start together. Where they do not, press "Song starts now" or nudge the video, and it remembers.
+- **YouTube's title** lies over the video for the first 4 seconds or so. YouTube's rules do not allow hiding it.
+- **Some videos cannot be embedded,** because their owner or an age limit forbids it. vibes then takes the next best one.
+
+## Tests
+
+```sh
+npm run check
+```
+
+This runs the type checker, the linter and about 3,000 unit tests, and needs neither Spotify nor the network. The sync engine runs whole songs against a [simulated player and a simulated Spotify](src/renderer/src/sync/sync-closed-loop.test.ts) that misbehave as the real ones were measured to. Ten tests are skipped in a fresh clone: they replay recorded YouTube answers, which may be kept for 30 days only and are not in the repository.
+
+Two more checks run the real app:
+
+- `npm run smoke -- packaged` plays a real YouTube video with a made-up song and checks the sync, the window and the security policies. It needs the network, a screen, and `npm run package` first.
+- `npm run live` operates the Spotify on your Mac (it mutes, plays, pauses, seeks, skips and quits it, then puts it back) and checks that vibes noticed. Read the top of [`live-check.mjs`](scripts/live-check.mjs) before you run it.
+
+## Documentation
+
+- [`docs/DECISIONS.md`](docs/DECISIONS.md): every notable decision with its reasons and measurements. The D-numbers above are its entries.
+- [`docs/BRIEF.md`](docs/BRIEF.md): the plan the app was built from.
+- [`docs/NEXT.md`](docs/NEXT.md): status, roadmap and known gaps.
+
+## Credits and license
+
+vibes uses data from [TheAudioDB](https://www.theaudiodb.com/), [MusicBrainz](https://musicbrainz.org/), [Wikidata](https://www.wikidata.org/) and [LRCLIB](https://lrclib.net/).
+
+Not affiliated with, endorsed by or sponsored by Spotify or YouTube.
+
+Built with [Claude Code](https://claude.com/claude-code).
+
+[MIT](LICENSE) © 2026 Melih Erduran
