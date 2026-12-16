@@ -501,6 +501,29 @@ describe('nudges', () => {
     expect(rig.commands('seek')[0]?.atMs).toBe(3100 + NUDGE_MAX_WAIT_MS);
   });
 
+  it('leave the drift unsaid while one waits to be carried out', () => {
+    const rig = new Rig().locked(3000);
+    const nudged = { target: { ...TARGET, offsetSeconds: 1 } };
+    expect(rig.at(3100, nudged)).toMatchObject({ phase: 'settling', driftMs: null });
+    // Still where the old offset put it, so a second off the new one: not a drift.
+    const waiting = rig.report(3250, { videoTime: rig.should(3250) - 1 });
+    expect(waiting).toMatchObject({ phase: 'settling', driftMs: null, command: null });
+    expect(waiting.wakeAtMs).toBe(T0 + 3100 + NUDGE_DEBOUNCE_MS);
+  });
+
+  it('teach nothing about the seek before them, whose outcome was for the old offset', () => {
+    const rig = new Rig().locked(3000);
+    rig.at(3100, { target: { ...TARGET, offsetSeconds: 0.1 } });
+    const seekAt = 3100 + NUDGE_DEBOUNCE_MS;
+    rig.at(seekAt);
+    rig.report(seekAt + 60, { state: 'buffering' });
+    rig.plays(seekAt + 320, seekAt + 570); // two reports: one short of a reading
+    // The next click comes just before the third, which is in step with the offset before it.
+    rig.at(seekAt + 800, { target: { ...TARGET, offsetSeconds: 0.2 } });
+    rig.report(seekAt + 820, { videoTime: rig.should(seekAt + 820) - 0.1 });
+    expect(rig.state.lags.seekMs).toEqual([]);
+  });
+
   it('include a change of output latency', () => {
     const rig = new Rig().locked(3000);
     rig.at(3100, { outputLatencySeconds: 0.2 });

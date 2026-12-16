@@ -80,7 +80,7 @@ export type SyncPhase =
   | 'before-start'
   /** A video was asked for and is not playing yet. */
   | 'loading'
-  /** A seek, a resume or an unsettled song clock: the drift means nothing yet. */
+  /** A seek, a resume, a nudge or an unsettled song clock: the drift means nothing yet. */
   | 'settling'
   | 'locked'
   /** The song is paused, and so is the video. */

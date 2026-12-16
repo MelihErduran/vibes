@@ -174,8 +174,13 @@ export function stepSync(state: SyncState, input: SyncInput): SyncStep {
 
 // ---- Reading and learning ------------------------------------------------------------------
 
-/** The drift by the reports believed so far, while the song plays and the video belongs to it. */
+/**
+ * The drift by the reports believed so far, while the song plays and the video belongs to it.
+ * None while a nudge waits to be carried out: the video is still where the old offset put it,
+ * so against the new one its drift is the nudge itself, and says nothing about the last seek.
+ */
 function readDriftOf(s: SyncState, view: View): DriftReading | null {
+  if (s.nudge !== null) return null;
   const clock = videoClockOf(view);
   if (clock === null || view.song?.anchor.playing !== true) return null;
   const usable = s.samples.filter(
@@ -329,7 +334,7 @@ function whilePlaying(c: Context, reading: DriftReading | null): Plan {
   if (reading === null || now < s.settleUntil) {
     return { phase: 'settling', order: null, driftMs: null, wakeAtMs };
   }
-  if (s.nudge === null && correctionDue(reading, s.backoff, now)) {
+  if (correctionDue(reading, s.backoff, now)) {
     return seekTo('drift', { corrected: reading.driftMs });
   }
   return { phase: 'locked', order: null, driftMs: wholeMs(reading.driftMs / 1000), wakeAtMs };
