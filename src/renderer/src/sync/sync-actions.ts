@@ -21,7 +21,7 @@ import {
 import { videoTimeAt } from './drift';
 
 /** The nudges, in seconds, in the order they are shown. Plus moves the video ahead. */
-export const NUDGES: readonly number[] = [-1, -0.1, 0.1, 1];
+export const NUDGES: readonly number[] = [-5, -1, -0.1, 0.1, 1, 5];
 
 /** The track and the video an offset action is about. */
 export interface OffsetSubject {
@@ -158,6 +158,30 @@ export function songStartsNowOffset(input: FrameInput): number | null {
   if (frame === null) return null;
   const seconds = roundToMs(frame);
   return isOffsetSeconds(seconds) ? seconds : null;
+}
+
+/**
+ * What the offset field would do with what was typed: refuse it (not a number of seconds, or
+ * further from 0 than an offset may be), leave the offset as it is, or set it. It takes what the
+ * field itself shows, so a sign (either minus), and the unit; and a decimal comma.
+ * `currentSeconds` is null for a clip that has no offset: leaving the field empty is no change.
+ */
+export type OffsetEntry =
+  { kind: 'invalid' } | { kind: 'unchanged' } | { kind: 'set'; seconds: number };
+
+export function offsetEntry(text: string, currentSeconds: number | null): OffsetEntry {
+  const trimmed = text.trim();
+  if (trimmed === '' && currentSeconds === null) return { kind: 'unchanged' };
+  const match = /^([+\-−]?)\s*(\d+(?:[.,]\d*)?|[.,]\d+)\s*s?$/i.exec(trimmed);
+  if (match === null) return { kind: 'invalid' };
+  const [, sign, digits = ''] = match;
+  const size = Number(digits.replace(',', '.'));
+  const seconds = roundToMs(sign === '-' || sign === '−' ? -size : size);
+  if (!isOffsetSeconds(seconds)) return { kind: 'invalid' };
+  if (currentSeconds !== null && seconds === roundToMs(currentSeconds)) {
+    return { kind: 'unchanged' };
+  }
+  return { kind: 'set', seconds };
 }
 
 /** The output latency field takes whole milliseconds up to this. */

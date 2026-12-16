@@ -628,14 +628,17 @@ body {
 }
 
 /*
- * The offset in force: wide enough for any offset under 100 s, so that the nudges after it do
- * not move under the pointer as it changes.
+ * The offset in force: wide enough for any offset, so that the nudges after it do not move under
+ * the pointer as it changes.
  */
-.controls-value {
-  flex: none;
-  min-width: 9ch;
+.controls .controls-offset {
+  width: 11ch;
   color: var(--text-strong);
   font-variant-numeric: tabular-nums;
+}
+
+.controls .controls-offset:disabled {
+  color: var(--dim);
 }
 
 /* The nudges, close together. */

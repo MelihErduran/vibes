@@ -4,17 +4,19 @@ import { SYNC_TEXT, VIDEO_OVER, formatOffset, nudgeLabel, nudgeTitle } from './s
 
 describe('nudgeLabel', () => {
   it('gives each nudge its sign, with a true minus', () => {
-    expect(NUDGES.map(nudgeLabel)).toEqual(['−1 s', '−0.1 s', '+0.1 s', '+1 s']);
+    expect(NUDGES.map(nudgeLabel)).toEqual(['−5 s', '−1 s', '−0.1 s', '+0.1 s', '+1 s', '+5 s']);
   });
 });
 
 describe('nudgeTitle', () => {
   it('says which way each nudge moves the video, and why one would press it', () => {
     expect(NUDGES.map(nudgeTitle)).toEqual([
+      'Video is early: move it back by 5 s',
       'Video is early: move it back by 1 s',
       'Video is early: move it back by 0.1 s',
       'Video is late: move it ahead by 0.1 s',
       'Video is late: move it ahead by 1 s',
+      'Video is late: move it ahead by 5 s',
     ]);
   });
 });

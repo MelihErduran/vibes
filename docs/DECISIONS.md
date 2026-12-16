@@ -799,3 +799,19 @@ Melih chose option B, sound levels in the shape of a play button, for the app an
 - `build/icons/app.svg` and `build/icons/menu-bar.svg` are the ones in use. To change one, replace the file, run `npm run icons`, then package again.
 - The three options stay in `build/icons/options/`, with a page that shows them side by side (`index.html`).
 - The menu bar's drawing has to be black on nothing: macOS colours it.
+
+## D-058 · 2026-12-16 · Melih's answers at the start of the improvements
+
+The list is in `docs/NEXT.md`; he approved the order suggested there.
+
+- **Full screen's song name** (item 2): an option in the settings, not a change for everyone.
+- **YouTube's own controls** (item 4): build it as an experiment and see how it works.
+- **The captions he saw were YouTube's own**, not part of the picture.
+- **Options per song:** the ones suggested (cover or video, lyrics shown, the lyrics' times) for now; more may come later.
+- **The packaged app works** for him: its first run, the permission and the key are no longer open checks.
+
+## D-059 · 2026-12-16 · Larger nudges, and an offset that can be typed
+
+The sync row has −5 s and +5 s next to the four nudges it had. The offset beside them is now a field: it shows the offset in force, follows the nudges, and takes what is typed on Return or on leaving it. It takes seconds with either minus and a decimal point or comma, and refuses anything else, or more than an hour. Typing an offset for a clip that plays freely locks it to the song, as "Song starts now" does.
+
+In the smallest window (520 px) everything up to "Song starts now" still fits without scrolling. The hotkeys keep their 0.1 s.

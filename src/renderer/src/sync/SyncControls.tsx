@@ -1,9 +1,9 @@
 /**
  * The sync of the video with the song, in a row of its own under the match controls, never on
- * top of the player: the offset in force, nudges, "Song starts now", then for a loose clip a
- * "plays freely" tag, for a guess an
- * "unconfirmed sync" badge and "Sync is right", or "Reset" for the user's own offset. The output
- * latency, which is the app's and not the video's, is in the settings window.
+ * top of the player: the offset in force, which can be typed, nudges, "Song starts now", then for
+ * a loose clip a "plays freely" tag, for a guess an "unconfirmed sync" badge and "Sync is
+ * right", or "Reset" for the user's own offset. The output latency, which is the app's and not
+ * the video's, is in the settings window.
  *
  * These act on the video only. vibes sends Spotify nothing (D-020), so nothing here touches
  * playback. What to show and what each control sends is decided in sync-actions.ts; the words
@@ -15,7 +15,8 @@ import type { NowPlayingSnapshot } from '@shared/now-playing';
 import type { HostStatus } from '@shared/player-protocol';
 import type { SyncPhase } from '@shared/sync';
 import { NUDGES, songStartsNowOffset, syncActions } from './sync-actions';
-import { SYNC_TEXT, formatOffset, nudgeLabel, nudgeTitle } from './sync-text';
+import { OffsetField } from './OffsetField';
+import { SYNC_TEXT, nudgeLabel, nudgeTitle } from './sync-text';
 import type { SyncSettingsState } from './useSyncSettings';
 
 export interface SyncControlsProps {
@@ -38,14 +39,15 @@ export function SyncControls({ match, phase, status, nowPlaying, settings }: Syn
     <section className="controls" aria-label={SYNC_TEXT.region}>
       {actions.shown && (
         <>
-          <span className="controls-label" title={SYNC_TEXT.offset.title}>
-            {SYNC_TEXT.offset.label}
-          </span>
-          <span className="controls-value" title={SYNC_TEXT.offset.title}>
-            {video === null || actions.loose
-              ? SYNC_TEXT.offset.none
-              : formatOffset(video.offset.seconds)}
-          </span>
+          {/* Keyed, so that what is being typed for one video is never kept for the next. */}
+          <OffsetField
+            key={video === null ? 'none' : `${video.trackUri} ${video.videoId}`}
+            seconds={video === null || actions.loose ? null : video.offset.seconds}
+            disabled={video === null}
+            onSet={(seconds) => {
+              if (video) window.vibes.setOffset(video.trackUri, video.videoId, seconds);
+            }}
+          />
           <span className="controls-group" role="group" aria-label={SYNC_TEXT.nudges}>
             {NUDGES.map((delta) => (
               <button

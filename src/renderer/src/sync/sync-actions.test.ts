@@ -8,10 +8,12 @@ import {
   frameOnScreen,
   latencyEntry,
   latencyText,
+  offsetEntry,
   songStartsNowOffset,
   syncActions,
   type FrameInput,
 } from './sync-actions';
+import { formatOffset } from './sync-text';
 
 // Made-up track and video.
 const T0 = Date.UTC(2026, 11, 15, 20);
@@ -55,7 +57,7 @@ const PHASES: readonly SyncPhase[] = [
 
 describe('NUDGES', () => {
   it('moves by a second and a tenth either way, back first', () => {
-    expect(NUDGES).toEqual([-1, -0.1, 0.1, 1]);
+    expect(NUDGES).toEqual([-5, -1, -0.1, 0.1, 1, 5]);
   });
 });
 
@@ -224,6 +226,55 @@ describe('songStartsNowOffset', () => {
     expect(songStartsNowOffset({ ...AT_60, status: late })).toBeNull();
     const last = status('paused', MAX_OFFSET_SECONDS, 0);
     expect(songStartsNowOffset({ ...AT_60, status: last })).toBe(MAX_OFFSET_SECONDS);
+  });
+});
+
+describe('offsetEntry', () => {
+  it.each([
+    ['12.5', 12.5],
+    ['+12.5', 12.5],
+    ['-0.5', -0.5],
+    ['−0.5 s', -0.5],
+    ['12,25', 12.25],
+    [' 7s ', 7],
+    ['.5', 0.5],
+    ['3.', 3],
+    ['1.23456', 1.235],
+    [String(MAX_OFFSET_SECONDS), MAX_OFFSET_SECONDS],
+  ])('sets %s', (text, seconds) => {
+    expect(offsetEntry(text, 1)).toEqual({ kind: 'set', seconds });
+  });
+
+  it('sets an offset for a clip that has none, 0 included', () => {
+    expect(offsetEntry('0', null)).toEqual({ kind: 'set', seconds: 0 });
+  });
+
+  it('never gives -0', () => {
+    expect(offsetEntry('-0', 1)).toEqual({ kind: 'set', seconds: 0 });
+  });
+
+  it('takes back exactly what the field shows', () => {
+    for (const seconds of [0, 0.05, 12.345, -30, MAX_OFFSET_SECONDS]) {
+      expect(offsetEntry(formatOffset(seconds), seconds)).toEqual({ kind: 'unchanged' });
+      expect(offsetEntry(formatOffset(seconds), 99)).toEqual({ kind: 'set', seconds });
+    }
+  });
+
+  it('leaves a clip without an offset alone when nothing was typed', () => {
+    expect(offsetEntry('', null)).toEqual({ kind: 'unchanged' });
+  });
+
+  it.each([
+    ['nothing, where there is an offset', ''],
+    ['words', 'late'],
+    ['milliseconds', '200ms'],
+    ['an exponent', '1e3'],
+    ['two numbers', '1 2'],
+    ['two signs', '--1'],
+    ['past the limit', String(MAX_OFFSET_SECONDS + 1)],
+    ['past the limit below 0', `-${String(MAX_OFFSET_SECONDS + 1)}`],
+  ])('refuses %s', (_name, text) => {
+    expect(offsetEntry(text, 1)).toEqual({ kind: 'invalid' });
   });
 });
 

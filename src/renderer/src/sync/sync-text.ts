@@ -4,7 +4,7 @@
  * short, because the wording is Melih's to change (as the match's is, in match-text.ts). Pure
  * (sync-text.test.ts).
  */
-import { MAX_OUTPUT_LATENCY_SECONDS } from '@shared/sync';
+import { MAX_OFFSET_SECONDS, MAX_OUTPUT_LATENCY_SECONDS } from '@shared/sync';
 import type { MatchMessage } from '../match/match-text';
 
 /** In place of the player when the song has gone past the end of its video. */
@@ -19,9 +19,11 @@ export const SYNC_TEXT = {
   region: 'Sync of the video with the song',
   offset: {
     label: 'Offset',
-    title: 'How far into the video the song’s 0:00 lands',
+    title: 'How far into the video the song’s 0:00 lands, in seconds. Type one, or use the buttons',
     /** While the song has no video, or one that plays freely. */
     none: '—',
+    /** In place of the title when what was typed is not an offset vibes takes. */
+    invalid: `Enter a number of seconds, up to ${String(MAX_OFFSET_SECONDS)} either way`,
   },
   loose: {
     label: 'plays freely',
