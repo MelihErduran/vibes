@@ -1,54 +1,109 @@
-# Status and next steps
+# Status and roadmap
 
-Read this first in a new session. It says where the project stands, what is waiting on Melih, and what to do next. Update it whenever work stops: at the end of a milestone, or midway if a session ends early.
+Where vibes stands, what is planned, what is still open, and which checks need a person at the screen. Read it at the start of a session and update it whenever work stops: at the end of a milestone, or midway if a session ends early. The milestones come from `docs/BRIEF.md`; "D-0xx" is an entry in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-16, with Melih's list of improvements merged into `main`.
+Last updated: 2026-12-16.
 
-## Where things stand
+## Status
 
-- **M0 to M5 and Melih's list of improvements are done** and on `main`. Melih runs the packaged app and says it works (2026-12-16).
-- **The improvements** are D-058 to D-064. Everything on his list is there, except that YouTube's title cannot be removed. He had them merged and pushed on 2026-12-16.
-- **Next:** M7 (match manager), then M8 (demo mode); he has not settled the order. M6 waits for the D-017 decision.
-- **What last passed, on 2026-12-16:** `npm run check` (3,067 tests) and `npm run smoke -- packaged --full`, full screen included: the video plays on while it makes room for the strip, and three small nudges go by speed, with no seek.
-- **Not passed since D-064 changed the sync engine:** `npm run live -- --lock` and `npm run live -- --plays`. The first was tried on 2026-12-16 and proved nothing: something other than the test paused Spotify 4 to 5 s after each of its three plays. The app sends Spotify nothing (D-020). Melih said not to worry about it, so it was not looked into and the second was not run. If the sync ever seems off with the real Spotify, start with these two.
+| Milestone                                                   | State                                            |
+| ----------------------------------------------------------- | ------------------------------------------------ |
+| M0 to M3: spikes, now playing, resolver, sync lock          | done                                             |
+| M4: lyrics, album art, live and studio clips, layouts       | done, without the artist photo slideshow (D-047) |
+| M5: menu bar, hotkeys, settings, first-run setup, packaging | done                                             |
+| A round of improvements after first use (D-058 to D-064)    | done                                             |
+| M7: match manager                                           | next                                             |
+| M8: demo mode                                               | planned                                          |
+| M6: Spotify login                                           | blocked on a policy decision (D-017)             |
+| M9: other platforms                                         | the source is public (D-065), the rest is open   |
 
-## The improvements
+**What last passed, on 2026-12-16:** `npm run check`, and `npm run smoke -- packaged --full`, full screen included: the video plays on while it makes room for the strip, and three small nudges go by speed, with no seek.
+
+**Not passed since D-064 changed the sync engine:** `npm run live -- --lock` and `npm run live -- --plays`. The first was tried on 2026-12-16 and proved nothing: something other than the test paused Spotify 4 to 5 s after each of its three plays. The app sends Spotify nothing (D-020). The cause was not looked into, by Melih's decision, and the second was not run. If the sync ever seems off with the real Spotify, start with these two.
+
+## Roadmap
+
+### Next
+
+- **M7, match manager:** a view of every song with a match, to swap, pin, paste links and edit offsets. Pins, rejections and offsets are already stored per song; the store has no way yet to list every song.
+- **M8, demo mode:** sample tracks that need no Spotify. The smoke check already runs on a made-up song (`src/main/now-playing/simulated.ts`, D-045). The order of M7 and M8 is not settled.
+
+### Later
+
+- **M6, Spotify login** through the Web API, to find the next song's video ahead of time, which AppleScript cannot do because it does not say what is queued. Not to be built as planned without a decision on D-017.
+- **M9, other platforms:** only macOS has a now-playing source. Elsewhere the UI stays at "Looking for Spotify…" (D-023). Sharing builds would also need an Apple Developer ID and notarization (D-055), a way to update the app (D-031), and TheAudioDB's terms read again (D-032).
+
+### Ideas, not planned yet
+
+- **A first guess for music videos with an intro.** Until then "Song starts now" sets it by hand. The brief asks for intro-length heuristics tested against the fixtures, and that needs offsets measured by ear first (D-042): they are set in the app for the ten fixture tracks, go into `tracks.json`, and a report compares guesses with them.
+- **Genius as a fourth free source for the video link.** Its song endpoint returns a `media` list whose entries name a provider (YouTube among them) and a URL, and it is strongest where MusicBrainz and TheAudioDB were weakest in D-032: hip hop and small artists. A spike should answer, before any code in the app:
+  - coverage and link quality on the D-032 probe set and on the ten fixture tracks: how often is there a YouTube link, and is it the official video;
+  - the current API terms and rate limits (not read yet), and what attribution they ask for;
+  - the cost: an access token (bring-your-own, like the YouTube key, and optional), and two requests per track (a search for the song id, then the song, because `media` is only on the song endpoint).
+  - If it earns its place it is one more adapter behind `FreeSources` (`src/main/resolver/sources/`), a new host in the allowlist and a DECISIONS entry. Its link is a candidate like any other: checked with `videos.list` and scored.
+  - Why it matters: on the ten fixture tracks the free sources gave no video link at all, and an official channel for two of seven artists (D-038). Every new track costs one or two of the day's 100 searches.
+  - Not for lyrics: the API returns no lyric text, getting it would mean scraping genius.com, and Genius lyrics carry no timestamps. Synced lyrics stay with LRCLIB.
+- **Clips of the artist as a background:** when a song has no video and no live or studio clip of its own, show something of the artist's (a studio session, a clip of another song) before falling back to the album art (D-047). The artist's uploads can be listed with `playlistItems.list`, which costs a unit and not a search; that needs the artist's channel id, which the free sources gave for two of seven fixture artists, and which a found video's facts also carry. An artist's "Official Audio" upload is not that fallback (D-039).
+- **The slideshow** of artist photos and other covers, left out of M4 on purpose (D-047).
+- **More options per song** than the three there are (D-061).
+- **A softer start:** YouTube shows its title for about 4 s after every load, play and seek, whatever the app does (D-062). Since D-064 small corrections no longer bring it back. One allowed way to soften the first 4 s is left: the video starts small beside the cover and grows once the title has gone.
+- **MusicBrainz's per-artist video search**, which the D-032 probe used and the adapter does not (D-035). It would find more video links for artists MusicBrainz knows.
+
+## Open questions
+
+**Policy.** None of these blocks a build for one's own use.
+
+1. A muted YouTube video kept in time with another audio source, and what Spotify's policy says about M6 (D-017).
+2. Scoring and classifying YouTube's videos (D-031). Both this and the first question are for YouTube to answer.
+3. The duties in D-031, point 3, that the app does not meet yet: a link to YouTube's Terms of Service, a privacy policy the user accepts, and saying that YouTube is the source of what is shown. The README has the links; the app has none of it.
+
+**Look and wording,** kept neutral until Melih settles them:
+
+- "Cover", the settings' sections, the lyrics' field at the end of the sync row, and how long the strip stays in full screen (`STRIP_MS` in `src/renderer/src/layout/strip-presence.ts`).
+- The size and weight of the lyrics, how dark the backdrop is and how fast it drifts (`styles.css`), and the buttons' words (`src/renderer/src/layout/ViewButtons.tsx`).
+- Everything in `src/renderer/src/sync/sync-text.ts` (D-044) and `src/renderer/src/match/match-text.ts` (D-037), and the debug panel's fields (D-025).
+
+**Data that could grow:**
+
+- The channels trusted for live and studio clips (`SESSION_CHANNELS` in `src/main/resolver/core/vocabulary.ts`), Turkish ones above all.
+- The fixtures. The ten have no live version, no visualizer-only track, no English video with a long intro, and no song whose best clip is a live one. `npm run fixtures:capture` adds the track Spotify is playing; `npm run fixtures:record` then records it (two or three searches).
+
+## The round of improvements (2026-12-16)
+
+D-058 refers to these by number.
 
 1. **Nudges** of 5 s, and an offset that can be typed (D-059).
 2. **Full screen:** the video has the whole height; the song's name comes for a few seconds with a new song or the mouse, and can be made to stay in the settings (D-060). The mouse pointer hides with it.
 3. **"Cover"** beside "Lyrics", ⌃⌥⌘C, and in the menus; for every song in the settings. No search is spent on a song that shows its cover (D-061).
-4. **Kept per song:** cover or video, lyrics or not, and a shift of the lyrics' times (D-061). He wants to work on this more later.
-5. **YouTube's own controls,** a setting, as the experiment he asked for (D-063). It works. One press of CC, or one choice of quality, lasts with the setting off again, so it is needed once.
-6. **YouTube's title** shows for about 4 s after every load, play and seek, whatever the app does (D-062).
+4. **Kept per song:** cover or video, lyrics or not, and a shift of the lyrics' times (D-061).
+5. **YouTube's own controls,** a setting (D-063). One press of CC, or one choice of quality, lasts with the setting off again, so it is needed once.
+6. **YouTube's title** cannot be removed (D-062). Small corrections and nudges go by the video's speed, so it no longer comes back with them (D-064).
 
-   Since D-064 (his choice, 2026-12-16) small corrections and nudges go by the video's speed, so the title no longer comes back with them. Its first 4 s stay. One allowed way to soften those is left: the video starts small beside the cover and grows once the title has gone.
+## Known gaps, none of them blocking
 
-**Not seen yet:** a real mouse over the player in full screen, bringing the strip back and hiding the pointer. The smoke check moves a made-up one.
+- **The sync row** scrolls sideways under about 800 px of width (D-044).
+- **No real song has shown a loose clip yet.** None of the ten fixtures has one; the behaviour is tested against the simulated player only (D-049).
+- **Full screen on a second display** is tested with a simulated window only.
+- **The mini player does not float over another app's full-screen window** (D-051). The window setting that allows it takes the Dock icon away while it is on, and the Dock icon was chosen over it (D-054).
+- **Lyrics can be a second or so off** where LRCLIB's versions disagree about the times (D-048). Their times can be shifted per song (D-061); there is no way yet to pick another version.
+- **Not measured:** ads in front of a video, a slow connection, real sleep, Bluetooth, and the brief's "video on screen within about 1.5 s of a track change when cached".
+- **The video's own end cards** can show in its last 10 s or so. They are part of the video, and nothing may cover them (D-040).
+- If storing a new output latency fails, the field keeps showing the typed value although the old one is in force.
+- A "slowed" fan edit can be a late candidate for a "sped up" track (D-038).
+- `SetApiKeyResult` has no "too long" answer; the UI says "could not save". The quota's shape is described twice (store and shared). `OfficialChannel.source` allows `theaudiodb`, which nothing produces.
+- Electron's `net.fetch` was not tried; the sources use Node's `fetch` (D-035).
 
-## Waiting on Melih
+## Manual checks
 
-1. **The look and words of the improvements:** "Cover", the settings' new sections, the lyrics' field at the end of the sync row, and how long the strip stays in full screen (`STRIP_MS` in `src/renderer/src/layout/strip-presence.ts`).
-2. **The M4 look and words:** the size and weight of the lyrics, how dark the backdrop is and how fast it drifts (`styles.css`), and the buttons' words "Lyrics", "Mini", "Full screen", "On top", "Back", "Exit" (`src/renderer/src/layout/ViewButtons.tsx`).
-3. **The list of channels trusted for live and studio clips** (`SESSION_CHANNELS` in `src/main/resolver/core/vocabulary.ts`): he may know more, Turkish ones above all.
-4. **The M3 wording and look** (D-044): everything in `src/renderer/src/sync/sync-text.ts`, and the row itself. Under about 800 px of width it scrolls sideways.
-5. **Choices in the M2 window** that were kept neutral and are his (D-037): the controls row and its labels, every message in `src/renderer/src/match/match-text.ts`, and the debug panel's new fields. The M1 choices (D-025) are still open too.
-6. **The M1 checks that need him at the screen** (below). Still open.
-7. **More fixture kinds, if he wants them.** The ten have no live version, no visualizer-only track, no English video with a long intro, and no song whose best clip is a live one. `npm run fixtures:capture` adds the track Spotify is playing; `npm run fixtures:record` then records it (two or three searches).
-8. **Policy:** the two risks in D-017 and the scoring question in D-031. None blocks a personal build; M6 and open-sourcing need them decided.
-
-## The fixtures
-
-Ten tracks in `src/main/resolver/fixtures/tracks.json`, each with the answer Melih confirmed (`expect`). `npm run fixtures:report` replays them offline and prints every pick with its reasons; `--all` adds every candidate that was scored. The recordings behind it are on this machine only and expire on 2027-01-13 (YouTube's 30-day rule); `npm run fixtures:record` makes them again for at most 28 searches. Without recordings the replay tests are skipped, not failed.
-
-## Checks that need Melih at the screen
+These need a person at the screen and are still open. Melih says the packaged app works for him, its first run, the permission and the key included (D-058); the steps below were not ticked off one by one.
 
 Use the debug panel: "on screen" says whether the player may play, "spotify" says what the app thinks Spotify is doing, "event" is the last thing the clock noticed.
 
-1. **The first run of the packaged app, and macOS's permission prompt** (D-055, D-056). Melih says the packaged app works (2026-12-16); whether he went through these one by one is not known. Run `npm run package`, then open `release/mac-arm64/vibes.app` from Finder with Spotify open.
+1. **The first run of the packaged app, and macOS's permission prompt** (D-055, D-056). Run `npm run package`, then open `release/mac-arm64/vibes.app` from Finder with Spotify open.
    - The setup shows, and macOS asks nothing until Continue. Then it asks whether vibes may control Spotify. Allow: "Connected to Spotify" within a second or two.
    - Paste the YouTube key in the next step, or later in Settings.
    - To see the refusal: quit vibes, run `tccutil reset AppleEvents io.github.meliherduran.vibes`, open vibes again and choose Don't Allow. The strip should say "vibes is not allowed to read Spotify" and where to fix it. After turning it on in System Settings > Privacy & Security > Automation, the track should appear within about 5 s without restarting vibes.
-   - Run `npm run package` again and open the app: macOS should **not** ask again, and the YouTube key should still be there (D-055).
+   - Run `npm run package` again and open the app: macOS should **not** ask again, and the YouTube key should still be there (D-055). This needs the certificate `npm run signing:create` makes.
    - **The menu bar and the hotkeys:** the icon's menu names the song and its video. Press each hotkey with another app in front. Close the window and bring it back from the menu, the Dock and ⌃⌥⌘V: the video goes on where the song is.
    - **Open at login:** turn it on in Settings, log out and in: vibes is in the menu bar, without a window.
 2. **The on-screen rule** (D-026), in the packaged app or `npm run dev`. The failure to look for is the window plainly in view while "on screen" says no for more than a second. Before each resume "no" for about 0.2 s is normal.
@@ -58,10 +113,11 @@ Use the debug panel: "on screen" says whether the player may play, "spotify" say
    - Lock the screen (Ctrl+Cmd+Q) for 15 s and unlock: the same.
    - `pmset displaysleepnow`, wait, wake with a key: the same.
    - The app's own full screen (the green button), in and out: "yes" and playing in both.
-   - Cover the window completely with another app's window and uncover it; Cmd+H and click the Dock icon; Cmd+M and restore: each should end in "yes" and playing. (Covered by one of the app's own windows is part of the smoke check and passed in all seven runs.)
+   - Cover the window completely with another app's window and uncover it; Cmd+H and click the Dock icon; Cmd+M and restore: each should end in "yes" and playing. (Covered by one of the app's own windows is part of the smoke check.)
    - If any of these fails, the useful evidence is the trace: `VIBES_TRACE=1 npm run dev` prints a `window` line for every change.
-3. **Sleep and wake with a song playing.** Close the lid or run `pmset sleepnow`, wait a minute, wake the Mac. The strip should show the right position within a second or two, and "event" should not show a seek. (The stand-in, freezing the app for 25 s, passes in the live check.)
-4. **A podcast episode and a local file.** An episode should show "A podcast episode is playing". A local file should show its name and artist with a "local file" tag. Ads cannot be produced on a Premium account, so that path has unit tests only.
+3. **A real mouse in full screen:** moving it over the player brings the strip back, and the pointer hides again when it rests. The smoke check moves a made-up one.
+4. **Sleep and wake with a song playing.** Close the lid or run `pmset sleepnow`, wait a minute, wake the Mac. The strip should show the right position within a second or two, and "event" should not show a seek. (The stand-in, freezing the app for 25 s, is part of the live check.)
+5. **A podcast episode and a local file.** An episode should show "A podcast episode is playing". A local file should show its name and artist with a "local file" tag. Ads have unit tests only: they need a Spotify account that gets them.
 
 ## Starting a session
 
@@ -72,59 +128,22 @@ npm install      # only if node_modules is missing
 npm run check    # should pass before anything is changed
 ```
 
-- After touching anything under `src/main/now-playing/`, run `npm run live`; it operates his Spotify, so ask first in each session (D-020).
+- After touching anything under `src/main/now-playing/`, run `npm run live`; it operates Melih's Spotify, so ask first in each session (D-020).
 - After touching the sync engine: the smoke check, and `npm run live -- --lock` with the same permission (D-046).
 - After touching the player, the CSP, window visibility or packaging: `npm run package`, then `npm run smoke -- packaged`. The smoke check does not build (D-038).
 - After touching the scorer: `npm run fixtures:report` shows what changed for the ten tracks, offline.
 - The schema changes only by adding a migration (D-038).
+- After changing a command, a requirement or a behaviour the README describes: update `README.md` with it.
 
-## Left over from M4, none of it blocking
+## The fixtures
 
-- **No real song has shown a loose clip yet.** None of the ten fixtures has one; the behaviour is tested against the simulated player only (D-049).
-- **Full screen on a second display** is tested with a simulated window only: one display was connected.
-- **The mini player does not float over another app's full-screen window** (D-051), and Melih's Spotify is in full screen. The window setting that allows it takes the Dock icon away while it is on, and he chose to keep the Dock icon (D-054).
-- **Lyrics can be a second or so off** where LRCLIB's versions disagree about the times (D-048). Their times can be shifted per song (D-061); there is no way yet to pick another version.
+Ten tracks in `src/main/resolver/fixtures/tracks.json`, each with the answer Melih confirmed (`expect`). `npm run fixtures:report` replays them offline and prints every pick with its reasons; `--all` adds every candidate that was scored. The recordings behind it are not in the repository (YouTube's 30-day rule, D-031). The ones on the development Mac expire on 2027-01-13; `npm run fixtures:record` makes them again for at most 28 searches. Without recordings the replay tests are skipped, not failed.
 
-## Left over from M3, none of it blocking
-
-- **A first guess for music videos with an intro.** Melih noticed it with real songs and put it off (2026-12-15); until then "Song starts now" sets it by hand. The brief asks for intro-length heuristics tested against the fixtures. It needs offsets measured by ear first (D-042): Melih sets them in the app for the ten fixture tracks, they go into `tracks.json`, and a report compares guesses with them. Not built.
-- **Not measured:** ads in front of a video, a slow connection, real sleep, Bluetooth, and the brief's "video on screen within about 1.5 s of a track change when cached".
-- **The video's own end cards** can show in its last 10 s or so. They are part of the video, and nothing may cover them (D-040).
-- If storing a new output latency fails, the field keeps showing the typed value although the old one is in force.
-
-Follow-ups from M2, none of them blocking:
-
-- MusicBrainz: the per-artist video search the D-032 probe used is not in the adapter (D-035). It would find more video links for artists MusicBrainz knows.
-- A "slowed" fan edit can be a late candidate for a "sped up" track (D-038).
-- `SetApiKeyResult` has no "too long" answer; the UI says "could not save". The quota's shape is described twice (store and shared). `OfficialChannel.source` allows `theaudiodb`, which nothing produces.
-- Electron's `net.fetch` was not tried; the sources use Node's `fetch` (D-035).
-- The next song cannot be found ahead of time: AppleScript does not say what is queued. That needs the Web API (M6).
-
-## To explore after M2
-
-- **Genius as a fourth free source for the video link** (Melih's idea, 2026-12-14). The Genius API's song endpoint returns a `media` list whose entries name a provider (YouTube among them) and a URL, and Genius is strongest where MusicBrainz and TheAudioDB were weakest in D-032: hip hop and small artists. A spike should answer, before any code in the app:
-  - coverage and link quality on the D-032 probe set and on the ten fixture tracks: how often is there a YouTube link, and is it the official video;
-  - the current API terms and rate limits (not read yet), and what attribution they ask for;
-  - the cost: an access token (bring-your-own, like the YouTube key, and optional), and two requests per track (a search for the song id, then the song, because `media` is only on the song endpoint).
-  - If it earns its place it is one more adapter behind `FreeSources` (`src/main/resolver/sources/`), a new host in the allowlist and a DECISIONS entry. Its link is a candidate like any other: checked with `videos.list` and scored.
-  - Why it matters more than it did: on the ten fixture tracks the free sources gave no video link at all, and an official channel for two of seven artists (D-038). Every new track costs one or two of the day's 100 searches.
-  - Not for lyrics: the API returns no lyric text, getting it would mean scraping genius.com, and Genius lyrics carry no timestamps. Synced lyrics stay with LRCLIB (M4).
-- **Clips of the artist as a background** (Melih, 2026-12-14 and 15): when a song has no video and no live or studio clip of its own, show something of the artist's (a studio session, a clip of another song) before falling back to the album art. For after M4 (D-047). The artist's uploads can be listed with `playlistItems.list`, which costs a unit and not a search; that needs the artist's channel id, which the free sources gave for two of seven fixture artists, and which a found video's facts also carry. An artist's "Official Audio" upload is not that fallback (D-039).
-- **The slideshow** of artist photos and other covers (the brief's M4) was left out on purpose (D-047).
-
-## Later milestones: what M0 to M5 already tell us
-
-The plan for each is in `docs/BRIEF.md`. These are the findings that change how they should be built.
-
-- **M6 (Spotify login)**: blocked on the D-017 decision.
-- **M7 (match manager)**: comes after the improvements. Pins, rejections and offsets are already stored per song; the store has no way yet to list every song.
-- **M9 (other platforms)**: only macOS has a now-playing source. Elsewhere the UI stays at "Looking for Spotify…" (D-023).
-
-## On this machine, not in git
+## On the development Mac, not in git
 
 - `.env.local` holds the YouTube API key for development (`VIBES_YOUTUBE_API_KEY`, D-029). Never printed, never committed.
 - `src/main/resolver/fixtures/recordings/` holds the ten recordings (YouTube API data: 30 days at most, D-031, D-038).
 - `release/` holds the packaged app (`release/mac-arm64/vibes.app`) and the spike app. Rebuild with `npm run package`.
-- `~/Library/Application Support/vibes` is the app's user-data folder: the browser's caches, and since M2 the store (`vibes.sqlite3`) and, once a key is pasted in, `youtube-api-key.bin`.
-- `spikes/**/results/` holds raw measurements, including the names of tracks Melih was listening to. Keep it out of git and out of any request to an outside service.
+- `~/Library/Application Support/vibes` is the app's user-data folder: the browser's caches, the store (`vibes.sqlite3`) and, once a key is pasted in, `youtube-api-key.bin`.
+- `spikes/**/results/` holds raw measurements, including the names of tracks that were playing. Keep it out of git and out of any request to an outside service.
 - The live check writes its trace and results to a directory under the OS temp dir (or `--out`). They contain no track names, artists or URIs: tracks appear as numbers.
