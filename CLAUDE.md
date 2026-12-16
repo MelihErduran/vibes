@@ -23,9 +23,11 @@ npm run fixtures:record     # records them again from the real services: see bel
 npm run fixtures:capture    # adds the track Spotify is playing to the fixtures
 ```
 
-`npm run smoke` needs the network and a desktop you can see; it is not part of `check`. Run it (at least `packaged`) after touching the player, the CSP, the Referer hook, window visibility, or packaging. It does not build: `packaged` runs whatever is in `release/`, so run `npm run package` first.
+`npm run smoke` needs the network and a desktop you can see; it is not part of `check`. Run it (at least `packaged`, about 75 s) after touching the player, the sync engine, the CSP, the Referer hook, window visibility, or packaging. It does not build: `packaged` runs whatever is in `release/`, so run `npm run package` first.
 
 `npm run live` (about five minutes) operates Melih's Spotify: it mutes it, plays, pauses, seeks, skips, quits and reopens it, then puts the track, position, play state and volume back (D-027). Run it after touching anything under `src/main/now-playing/`, and only when Melih has said tests may use his Spotify in this session (D-020). It needs Spotify open and paused on a track.
+
+`npm run live -- --lock` does the same with one known video for every track and judges the sync lock too (D-046). Run it after touching the sync engine or its numbers. The app's window must stay uncovered for the whole run, and nothing under `src/` may be edited meanwhile: it runs the dev build.
 
 `npm run fixtures:record` uses the YouTube key in `.env.local` and up to 19 of the day's 100 searches (`--dry-run` shows the plan). Its recordings (`src/main/resolver/fixtures/recordings/`) are YouTube API data: never committed, deleted after 30 days. `npm run fixtures:report -- --all` lists every candidate scored; use it after touching the scorer (D-038).
 

@@ -594,7 +594,7 @@ The trace's `head-start` line says why the wait ended (`quick`, `complete` or `c
 - **Reports are numbered.** Every command carries a number and every status says which command it comes after. A `playing` report counts only once the player has been seen in another state since the command (D-040), or after a second. So each status goes to the engine by itself, straight from the message handler: React may merge two that arrive together, and the one lost could be the one that matters.
 - **Drift under 100 ms is left alone.** The brief suggested correcting beyond about 250 ms, but its acceptance target is a steady drift under 150 ms, so the line has to be lower. A seek lands within about 30 ms of where it is aimed, so correcting less than 100 ms would cost a visible jump for little.
 - **It does not stutter.** Drift is the median of the last five reports. A drift just over the line must last 2 s; from 1 s of drift there is no wait. Corrections are at least 2 s apart, and that gap doubles, up to 16 s, when they do not help (a stalling connection, an ad in front of the video).
-- **It aims ahead** by the player's lag: 70 ms for a seek and 280 ms for a load at first, then what its own last five showed. The first load of a run is aimed 850 ms ahead.
+- **It aims ahead** by the player's lag: 70 ms for a seek and 280 ms for a load at first, then what its own last five showed. The first load of a run is aimed 690 ms ahead (D-046).
 - **Spotify's clock** runs ahead for half a second after a play, seek or track change (D-027). The video follows at once, but drift is not judged until 750 ms after.
 - **No speed changes.** Only seeks. The brief advised against counting on `setPlaybackRate`.
 - **A video shorter than its song** is stopped 1 s before its end, so that YouTube's end screen never shows, and leaves the stage for a message, as when there is no video. M4's fallbacks go there. Seeking back in the song brings it back.
@@ -616,3 +616,34 @@ Not measured: ads in front of a video, and real sleep (the engine treats 5 s of 
 - **A smoke run plays a made-up song** (`src/main/now-playing/simulated.ts`), read by the real engine and song clock, so that the lock runs against the real player without Spotify. It can be paused and sought by the check.
 - **`VIBES_RESOLVER=fixed`** gives every track one known public video and asks nobody about the track. It is for measuring the lock against Melih's own Spotify, where what he listens to may go into no request (D-029).
 - **The trace** has two more kinds of line, `player` and `sync`: numbers and fixed words, never a video id.
+
+## D-046 · 2026-12-15 · The lock measured: against the real player, and against Melih's Spotify
+
+Both checks work the drift out for themselves and do not take the lock's word: video time minus where it should be, from the player's reports and the song's own position.
+
+**The smoke check** (made-up song, real player, packaged build, about 75 s) now runs the lock through a pause, two long seeks, "+1 s" and "Reset" pressed in the window, every return to the screen, and the end of the video.
+
+- A step passes when the video is in step (under 150 ms, the brief's target) within 5 s and stays so. 5 s leaves room for one correction, not two.
+- If a command took over 1 s to play, or landed far behind where it was aimed (250 ms for a seek, 500 ms for a load), the step is `slow-network`, which makes the run inconclusive rather than failed. More than four commands in one step is stutter and always a failure.
+- The hard timeout is 150 s.
+- 14 runs whose lock steps counted: median drift at most 70 ms in every step, in step 0.25 to 0.9 s after most, `ended` never reported, player and message never on screen together.
+
+It found two things, both fixed:
+
+- **The end of a video could come 250 ms late** (3 runs of 11), and so could the start of one that waits for the song. Less time was left than the clock can tell apart, so no timer was set and only the player's next report brought it about. Since the fix the lock has stopped the video 995 to 1,010 ms before its end (it aims for 1,000).
+- **The first load of a run landed about 160 ms ahead** and stayed there for 2 s. It was aimed 850 ms ahead, a number from M0; the measured lag is 694 ms at the median (664 to 795). Aimed 690 ms ahead, it landed within 67 ms in three runs with no correction.
+
+**`npm run live -- --lock`** (Melih's Spotify, dev build, one known video for every track) ran once:
+
+| What                                            | Result                                              |
+| ----------------------------------------------- | --------------------------------------------------- |
+| Steady drift, 62 reports                        | median -7 ms, p95 9 ms, worst -78 ms                |
+| In step after play, seek or track change        | 1.4 to 2.9 s                                        |
+| Video paused after Spotify's pause              | 0.31 s, then put on the song's exact frame          |
+| Corrections for drift                           | 3, each within 3 s of an event, none in steady play |
+| Helper killed, app frozen for 25 s              | the video played on, 5 ms off                       |
+| Playing while paused, without a song, or unseen | never                                               |
+
+- The three corrections have one cause: Spotify says "playing" 75 to 350 ms before the sound moves (D-027), so the video starts up to about 0.2 s ahead, and is put right 2.6 to 3 s later. Starting the video a little late on purpose, or correcting sooner after an event, would shorten that. Not done: it is inside the target, and Melih has not seen it yet.
+- The step that reopens Spotify could not be judged, because Spotify's window opened over the app.
+- Not covered: loading another video at each track change (there is one video for all), ads, Bluetooth, real sleep, and a slow connection.
