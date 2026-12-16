@@ -4,10 +4,13 @@
 //
 // Driven by environment variables (see run.mjs, which sets them):
 //   SPIKE_VARIANT  how the page is served and whether we set the Referer (see VARIANTS below)
-//   SPIKE_TEST     basic | sync
+//   SPIKE_TEST     basic | sync | lock
 //   SPIKE_VIDEO    YouTube video id to play
 //   SPIKE_ALT      second video id, used by the load tests
 //   SPIKE_OUT      path of the JSON result (a .png screenshot is written next to it)
+//   SPIKE_REPS     lock test: repetitions per case (default 10)
+//   SPIKE_ONLY     lock test: comma-separated sections to run (default all)
+//   SPIKE_BUDGET_MS  lock test: give up after this long (default 9 minutes)
 //
 // The window's audio is muted at the Chromium level before anything loads, in addition to the
 // player's own mute(), so a test run can never make sound.
@@ -29,7 +32,13 @@ const test = process.env.SPIKE_TEST || 'basic';
 const videoId = process.env.SPIKE_VIDEO || 'M7lc1UVf-VE';
 const altVideoId = process.env.SPIKE_ALT || 'dQw4w9WgXcQ';
 const outFile = process.env.SPIKE_OUT || path.join(os.tmpdir(), `klip-spike-${Date.now()}.json`);
-const query = `video=${encodeURIComponent(videoId)}&alt=${encodeURIComponent(altVideoId)}&test=${encodeURIComponent(test)}`;
+const query = new URLSearchParams({
+  video: videoId,
+  alt: altVideoId,
+  test,
+  reps: process.env.SPIKE_REPS || '10',
+  only: process.env.SPIKE_ONLY || '',
+}).toString();
 
 // name -> { page(port): url to load, referer: inject the app-ID Referer on the embed request? }
 const VARIANTS = {
@@ -104,8 +113,101 @@ const result = {
   requests: [],
   events: [],
   console: [],
+  probes: [],
+  snaps: [],
   outcome: null,
 };
+
+// ---- lock test: filming the player --------------------------------------------------------------
+// The page cannot look into YouTube's frame, so when a trial asks whether the picture is moving,
+// this process captures the player's rectangle back to back and compares each capture with the
+// one before. Only the difference is kept (over a grid of sampled pixels that leaves out the
+// centre, where YouTube draws its spinner, and the top and bottom bands, where its title and
+// captions go), never the image. A few whole-window screenshots ("snaps") are saved next to the
+// result for the end-of-video questions.
+
+let playerLayout = null; // the player's rectangle inside its page, reported by the page
+let hostOffset = null; // where that page sits in the window (the nested variant frames it)
+
+function sampleGrid(image) {
+  const { width, height } = image.getSize();
+  const bitmap = image.toBitmap(); // BGRA, at the display's scale
+  const scale = Math.sqrt(bitmap.length / 4 / (width * height));
+  const pw = Math.round(width * scale);
+  const ph = Math.round(height * scale);
+  const out = [];
+  for (let gy = 0; gy < 24; gy++) {
+    const fy = 0.2 + (0.6 * (gy + 0.5)) / 24;
+    for (let gx = 0; gx < 40; gx++) {
+      const fx = 0.05 + (0.9 * (gx + 0.5)) / 40;
+      if (fx > 0.33 && fx < 0.67 && fy > 0.3 && fy < 0.7) continue;
+      const i = (Math.min(ph - 1, Math.floor(fy * ph)) * pw + Math.floor(fx * pw)) * 4;
+      out.push(bitmap[i] + bitmap[i + 1] + bitmap[i + 2]);
+    }
+  }
+  return out;
+}
+
+/** [mean absolute difference per sample (0 to 765), share of samples that changed visibly] */
+function compare(a, b) {
+  let sum = 0;
+  let changed = 0;
+  for (let i = 0; i < a.length; i++) {
+    const d = Math.abs(a[i] - b[i]);
+    sum += d;
+    if (d > 12) changed++;
+  }
+  return [Math.round((sum / a.length) * 100) / 100, Math.round((changed / a.length) * 1000) / 1000];
+}
+
+async function playerRect(win) {
+  if (!playerLayout) return null;
+  if (!hostOffset) {
+    hostOffset = await win.webContents.executeJavaScript(
+      `(() => { const f = document.getElementById('host'); if (!f) return { x: 0, y: 0 }; const r = f.getBoundingClientRect(); return { x: r.x, y: r.y }; })()`,
+    );
+  }
+  return {
+    x: Math.round(hostOffset.x + playerLayout.x),
+    y: Math.round(hostOffset.y + playerLayout.y),
+    width: Math.round(playerLayout.width),
+    height: Math.round(playerLayout.height),
+  };
+}
+
+/** Captures the player for `ms`: [wall ms before, wall ms after, difference, share changed]. */
+async function film(win, id, ms) {
+  const rect = await playerRect(win);
+  if (!rect) return;
+  const captures = [];
+  let previous = null;
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const before = Date.now();
+    const image = await win.webContents.capturePage(rect);
+    const after = Date.now();
+    const samples = sampleGrid(image);
+    captures.push([before, after, ...(previous ? compare(previous, samples) : [null, null])]);
+    previous = samples;
+  }
+  result.probes.push({ id, rect, captures });
+}
+
+async function snap(win, label) {
+  const at = Date.now();
+  const image = await win.webContents.capturePage();
+  const file = outFile.replace(/\.json$/, `-${label.replace(/[^\w.-]/g, '_')}.png`);
+  fs.writeFileSync(file, image.toPNG());
+  result.snaps.push({ label, at, file: path.basename(file) });
+}
+
+/** Question 9, on this side: does timeOrigin + now() agree with Date.now()? */
+function mainClock() {
+  const diffs = [];
+  for (let i = 0; i < 51; i++) diffs.push(performance.timeOrigin + performance.now() - Date.now());
+  diffs.sort((a, b) => a - b);
+  return { min: diffs[0], p50: diffs[25], max: diffs[50] };
+}
 
 async function main() {
   if (!variant) {
@@ -215,6 +317,18 @@ async function main() {
       const entry = JSON.parse(message.slice(6));
       result.events.push(entry);
       if (entry.type === 'audible-check') entry.audible = win.webContents.isCurrentlyAudible();
+      if (entry.type === 'layout') playerLayout = entry;
+      if (entry.type === 'clock') entry.mainDiffMs = mainClock();
+      if (entry.type === 'probe') {
+        film(win, entry.id, entry.ms).catch((error) =>
+          result.probes.push({ id: entry.id, error: String(error) }),
+        );
+      }
+      if (entry.type === 'snap') {
+        snap(win, entry.label).catch((error) =>
+          result.snaps.push({ label: entry.label, error: String(error) }),
+        );
+      }
       if (entry.type === 'done') void finish('done');
     } else if (result.console.length < 60) {
       result.console.push({ level, message: message.slice(0, 300) });
@@ -224,7 +338,12 @@ async function main() {
     result.events.push({ type: 'did-fail-load', code, description, url });
   });
 
-  const budgetMs = test === 'sync' ? 330_000 : 45_000;
+  const budgetMs =
+    test === 'lock'
+      ? Number(process.env.SPIKE_BUDGET_MS) || 540_000
+      : test === 'sync'
+        ? 330_000
+        : 45_000;
   setTimeout(() => void finish('timeout'), budgetMs);
 
   const pageUrl = variant.page(port);

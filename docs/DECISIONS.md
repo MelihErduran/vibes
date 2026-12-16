@@ -537,3 +537,29 @@ The brief asks for Vitest fixtures from about ten of Melih's tracks and a right 
   - `kinds` and `note` were filled in by Claude from the titles and the picks, not by Melih: one Turkish music video, one "feat.", one remix (a sped-up version), one deep cut with no video, and six `other` with a note on what each one tests. The set still has no live version, no visualizer-only track and no English video with a long intro.
 - **"Official Audio" stays rejected** (D-034 stands). His rule: when a song has no music video and no visualizer, show the album art, or later a background video. Album art is M4's fallback. Background videos are a future spec of his, not written down yet (`docs/NEXT.md`).
 - **Branches.** He asked for everything on `main` and the leftover branches deleted. M2 was fast-forwarded into `main` and pushed, and `m0-spike-scaffold`, `m1-now-playing` and `m2-resolver` were deleted here and on GitHub, each after checking that `main` contains it. D-002 still holds with one change: a milestone branch is deleted once it is merged.
+
+## D-040 · 2026-12-15 · How the real player behaves around commands, measured for the sync lock
+
+`node spikes/youtube/run.mjs lock` (about 7 minutes, then `analyse-lock.mjs`): 200 trials, ten of each case, in the nested-frame layout the app uses, dev build, on a good connection. For some trials the main process also filmed the player's rectangle and kept how much each capture differed from the one before, which says whether the picture was moving. Medians, with the range in brackets. "Lag" is how far the video ends up behind an ideal clock.
+
+**The finding that matters most:** after every seek, play and load the player says `buffering` for about 300 ms (back to `playing` 262 to 372 ms after the command). During that time `getCurrentTime()` stands still while the picture already moves, and then jumps by 216 ms [204, 240]. So a time read in any state but `playing` is wrong by up to 240 ms, and drift may be judged only from `playing` reports that come after the player has left that state and returned to it. D-012 read this as a frozen picture; the films show at most about one held frame. What a seek costs is its lag, not a visible stop.
+
+| Command                                        | Lag, ms        |
+| ---------------------------------------------- | -------------- |
+| Seek while playing, up to 5 s                  | 67 [55, 95]    |
+| Seek while playing, 60 s                       | 75 [59, 124]   |
+| Play after a pause, no seek                    | -14 [-23, -1]  |
+| Seek while paused, play 1.2 s later            | 50 [48, 53]    |
+| From paused: play then seek, or seek then play | 59, or 65      |
+| Load                                           | 280 [251, 367] |
+| Load, pause at once, play 1.5 s later          | 81 [63, 102]   |
+
+- A seek while paused stays paused, does not buffer, and the time then reads exactly the target.
+- Of several seeks within 100 ms only the last decides where the video ends up, but each one shows a frame on the way.
+- A load with a pause right behind it ends in neither: black, `unstarted`. Cueing is black too and starts no faster than a load. So a video for a paused song is loaded, allowed to start, and then paused.
+- `loadVideoById` fires a `paused` state change 8 to 16 ms after the call, every time. It means nothing.
+- The old video's time and length are gone within 4 ms of a load, so a report never mixes the two videos. For 5 to 15 ms the getters return `undefined`; the host's status then fails validation and is dropped, as it should be.
+- The end: `ended` comes up to 0.08 s before the reported length, and the length is only good to about 1 s (whole seconds until the video plays; the first video of a player was reported as 214 s throughout, for 213.06). A seek or load past the end starts the video again from 0. Shortly after a command near the end a passing `ended` appears. So the lock stops the video 1 s before its reported end.
+- The creator's end-screen cards were on screen during the last 10 s or so of the test video. They are part of the video, no state announces them, and nothing may be done about them.
+
+Not established: a slow connection (D-012 saw seek lags up to 246 ms), pauses over 15 s, sleep, the packaged build, and which frame is really on screen: every lag comes from `getCurrentTime()`.

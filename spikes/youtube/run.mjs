@@ -4,6 +4,16 @@
 //   node spikes/youtube/run.mjs matrix [--packaged] [--video=ID]      every variant, basic test (~15 s each)
 //   node spikes/youtube/run.mjs sync   [--packaged] [--variant=NAME]  seek/load/drift measurements (~4 min)
 //   node spikes/youtube/run.mjs embeds --videos=ID,ID,...             which videos allow embedding
+//   node spikes/youtube/run.mjs lock   [--packaged] [--reps=N] [--only=SECTION,...]
+//                                      what the M3 sync engine relies on (~7 min at 10 reps)
+//
+// lock sections, in order: seeks, multi-seeks, paused-seeks, long-pauses, resumes, loads, reloads,
+// cues, load-pauses, ends. "--reps=1" runs each case once (about a minute): use it to check the
+// harness before a full run. It plays --video (default dQw4w9WgXcQ, 213 s: seeks and the end of
+// the video) and --alt (default M7lc1UVf-VE, 22 min: the other side of every video switch), in
+// the nested layout the app uses. The main process also films the player for some trials, and
+// saves a few screenshots of the window around the end of the video. Then:
+//   node spikes/youtube/analyse-lock.mjs spikes/youtube/results/<run>/lock.json
 //
 // "--packaged" runs the .app built by:
 //   npx electron-builder --config spikes/youtube/electron-builder.yml --dir
@@ -154,8 +164,35 @@ if (mode === 'matrix') {
     process.stderr.write(`${s.reason ?? s.outcome}${s.errors ? ` (error ${s.errors})` : ''}\n`);
   }
   console.log(JSON.stringify(rows, null, 1));
+} else if (mode === 'lock') {
+  const env = {
+    SPIKE_VARIANT: flag('variant', 'nested+referer'),
+    SPIKE_TEST: 'lock',
+    SPIKE_VIDEO: flag('video', 'dQw4w9WgXcQ'),
+    SPIKE_ALT: flag('alt', 'M7lc1UVf-VE'),
+    SPIKE_REPS: String(flag('reps', '10')),
+    SPIKE_ONLY: String(flag('only', '')),
+  };
+  const started = Date.now();
+  const { code, result, stderr } = await runOnce(env, 'lock');
+  const trials = result ? result.events.filter((e) => e.type === 'trial').length : 0;
+  console.log(
+    JSON.stringify(
+      {
+        exit: code,
+        stderr,
+        ...summarise(result),
+        trials,
+        probes: result?.probes.length ?? 0,
+        seconds: Math.round((Date.now() - started) / 1000),
+        file: join(outDir, 'lock.json'),
+      },
+      null,
+      1,
+    ),
+  );
 } else {
-  console.error('usage: run.mjs matrix|sync|embeds [--packaged] ...');
+  console.error('usage: run.mjs matrix|sync|embeds|lock [--packaged] ...');
   process.exit(64);
 }
 console.error(`results: ${outDir}`);

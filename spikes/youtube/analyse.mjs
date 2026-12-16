@@ -128,7 +128,11 @@ const report = {
     lagMs: e.lagMs,
     muted: e.muted,
   })),
-  pausePlay: of('pause-play').map(({ changes: _changes, type: _type, t: _t, ...rest }) => rest),
+  pausePlay: of('pause-play').map((e) => {
+    const rest = { ...e };
+    for (const key of ['changes', 'type', 't']) delete rest[key];
+    return rest;
+  }),
 };
 
 const plain = report.seeks.filter((s) => s.label === 'plain' && s.end === 'playing');
