@@ -13,10 +13,10 @@ export interface MainWindowOptions {
  * Smallest window that still leaves room for a 16:9 player of at least 356x200, the minimum
  * YouTube allows (the player viewport must be at least 200 px on each side). The arithmetic is
  * in src/renderer/src/styles.css: below the stage there are 171 px of fixed rows (the strip, two
- * control rows, the debug panel) and a 32 px title bar, so 200 + 171 + 32 = 403.
+ * control rows, the debug panel) and above it a 32 px title bar, so 200 + 171 + 32 = 403. The
+ * mini player has a minimum of its own (src/main/view.ts).
  */
-const MIN_WIDTH = 520;
-const MIN_HEIGHT = 403;
+export const WINDOW_MINIMUM = { width: 520, height: 403 } as const;
 
 export function createMainWindow({
   preload,
@@ -26,10 +26,13 @@ export function createMainWindow({
   const window = new BrowserWindow({
     width: 1280,
     height: 800,
-    minWidth: MIN_WIDTH,
-    minHeight: MIN_HEIGHT,
+    minWidth: WINDOW_MINIMUM.width,
+    minHeight: WINDOW_MINIMUM.height,
     show: false,
     title: APP_NAME,
+    // The page draws the title bar's row itself, so that the mini player can do without one: a
+    // window cannot gain or lose its frame later, and a second window would load the player anew.
+    titleBarStyle: 'hidden',
     backgroundColor: '#08080a',
     webPreferences: {
       preload,

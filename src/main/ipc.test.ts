@@ -7,6 +7,7 @@ import {
   type PinResult,
 } from '@shared/match';
 import { INITIAL_LYRICS } from '@shared/lyrics';
+import { INITIAL_VIEW } from '@shared/view';
 import { INITIAL_SNAPSHOT, type NowPlayingSnapshot } from '@shared/now-playing';
 import {
   DEFAULT_SYNC_SETTINGS,
@@ -16,6 +17,7 @@ import {
 } from '@shared/sync';
 import type { MatchController } from './resolver/controller';
 import type { SyncSettingsOwner } from './sync-settings';
+import type { ViewController } from './view';
 
 type Handler = (event: unknown, ...args: unknown[]) => unknown;
 
@@ -244,6 +246,15 @@ describe('registerIpc', () => {
     current: vi.fn(() => currentSync),
     setOutputLatency: vi.fn(() => true),
   } satisfies SyncSettingsOwner;
+  const view = {
+    current: vi.fn(() => INITIAL_VIEW),
+    attach: vi.fn(),
+    setMode: vi.fn(),
+    chooseFullScreenDisplay: vi.fn(),
+    setMiniOnTop: vi.fn(),
+    setLyricsBeside: vi.fn(),
+    displaysChanged: vi.fn(),
+  } satisfies ViewController;
   registerIpc({
     uiOrigin,
     onPlayerReport,
@@ -252,6 +263,7 @@ describe('registerIpc', () => {
     getLyrics: () => INITIAL_LYRICS,
     match,
     sync,
+    view,
   });
 
   beforeEach(() => {
@@ -280,6 +292,11 @@ describe('registerIpc', () => {
     match.resetOffset,
     sync.current,
     sync.setOutputLatency,
+    view.current,
+    view.setMode,
+    view.chooseFullScreenDisplay,
+    view.setMiniOnTop,
+    view.setLyricsBeside,
   ];
   const expectNoAction = (): void => {
     for (const action of actions) expect(action).not.toHaveBeenCalled();
@@ -301,6 +318,7 @@ describe('registerIpc', () => {
       [IPC.getWindowShown],
       [IPC.getNowPlaying],
       [IPC.getLyrics],
+      [IPC.getView],
       [IPC.getMatch],
       [IPC.pinVideo, TRACK, VIDEO],
       [IPC.setApiKey, KEY],
@@ -328,6 +346,10 @@ describe('registerIpc', () => {
       [IPC.confirmOffset, TRACK, VIDEO],
       [IPC.resetOffset, TRACK, VIDEO],
       [IPC.setOutputLatency, 0.2],
+      [IPC.setViewMode, 'mini'],
+      [IPC.chooseFullScreenDisplay],
+      [IPC.setMiniOnTop, true],
+      [IPC.setLyricsBeside, true],
     ];
     for (const [channel, ...args] of messages) {
       call(channel, fromPlayerHost, ...args);
@@ -529,6 +551,27 @@ describe('registerIpc', () => {
     call(IPC.setOutputLatency, fromUi, 0);
     call(IPC.setOutputLatency, fromUi, MAX_OUTPUT_LATENCY_SECONDS);
     expect(sync.setOutputLatency.mock.calls).toEqual([[0], [MAX_OUTPUT_LATENCY_SECONDS]]);
+  });
+
+  it('passes on changes of the view, and only whole ones', () => {
+    expect(call(IPC.getView, fromUi)).toBe(INITIAL_VIEW);
+    vi.clearAllMocks();
+    for (const mode of [undefined, 'huge', 1, { mode: 'mini' }])
+      call(IPC.setViewMode, fromUi, mode);
+    for (const value of [undefined, 1, 'true']) {
+      call(IPC.setMiniOnTop, fromUi, value);
+      call(IPC.setLyricsBeside, fromUi, value);
+    }
+    expectNoAction();
+
+    call(IPC.setViewMode, fromUi, 'mini');
+    call(IPC.chooseFullScreenDisplay, fromUi);
+    call(IPC.setMiniOnTop, fromUi, false);
+    call(IPC.setLyricsBeside, fromUi, true);
+    expect(view.setMode).toHaveBeenCalledExactlyOnceWith('mini');
+    expect(view.chooseFullScreenDisplay).toHaveBeenCalledOnce();
+    expect(view.setMiniOnTop).toHaveBeenCalledExactlyOnceWith(false);
+    expect(view.setLyricsBeside).toHaveBeenCalledExactlyOnceWith(true);
   });
 
   it('answers the window question for the window that asks', () => {

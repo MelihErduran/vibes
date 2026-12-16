@@ -9,6 +9,7 @@ import type { MatchSnapshot, PinResult, SetApiKeyResult } from './match';
 import type { NowPlayingSnapshot } from './now-playing';
 import type { HostStatus } from './player-protocol';
 import type { SyncReport, SyncSettings } from './sync';
+import type { ViewMode, ViewState } from './view';
 
 export const IPC = {
   /** UI -> main, request/response. */
@@ -59,6 +60,18 @@ export const IPC = {
   getLyrics: 'lyrics:get',
   /** main -> UI: a new `LyricsSnapshot`, sent whenever it changes. */
   lyrics: 'lyrics:state',
+  /** UI -> main, request/response: the current `ViewState`. */
+  getView: 'view:get',
+  /** main -> UI: a new `ViewState`, sent whenever it changes. */
+  view: 'view:state',
+  /** UI -> main, one way: `(mode)`. */
+  setViewMode: 'view:set-mode',
+  /** UI -> main, one way. */
+  chooseFullScreenDisplay: 'view:choose-display',
+  /** UI -> main, one way: `(onTop)`. */
+  setMiniOnTop: 'view:set-mini-on-top',
+  /** UI -> main, one way: `(beside)`. */
+  setLyricsBeside: 'view:set-lyrics-beside',
 } as const;
 
 /**
@@ -176,4 +189,18 @@ export interface VibesBridge {
   getLyrics(): Promise<LyricsSnapshot>;
   /** As `onNowPlaying`, for the lyrics. */
   onLyrics(listener: (snapshot: LyricsSnapshot) => void): () => void;
+
+  /**
+   * How the window is shown (src/shared/view.ts). Rejects if the main process answers with
+   * something that is not a valid state. Every change below arrives as a new state.
+   */
+  getView(): Promise<ViewState>;
+  /** As `onNowPlaying`, for the view. */
+  onView(listener: (view: ViewState) => void): () => void;
+  /** Full screen goes to the display chosen last; with several and none chosen yet, it asks. */
+  setViewMode(mode: ViewMode): void;
+  /** Opens a menu of the displays, and goes full screen on the one picked. */
+  chooseFullScreenDisplay(): void;
+  setMiniOnTop(onTop: boolean): void;
+  setLyricsBeside(beside: boolean): void;
 }

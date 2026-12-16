@@ -20,6 +20,7 @@ import {
 } from '@shared/match';
 import { parseNowPlayingSnapshot, type NowPlayingSnapshot } from '@shared/now-playing';
 import { parseSyncSettings, type SyncSettings } from '@shared/sync';
+import { parseViewState, type ViewState } from '@shared/view';
 
 /**
  * Subscribes `listener` to pushes on `channel`, passing on only what `parse` accepts. Returns a
@@ -120,6 +121,21 @@ const bridge: VibesBridge = {
 
   getLyrics: (): Promise<LyricsSnapshot> => request(parseLyricsSnapshot, 'lyrics', IPC.getLyrics),
   onLyrics: (listener) => subscribe(IPC.lyrics, parseLyricsSnapshot, listener, 'lyrics'),
+
+  getView: (): Promise<ViewState> => request(parseViewState, 'view', IPC.getView),
+  onView: (listener) => subscribe(IPC.view, parseViewState, listener, 'view'),
+  setViewMode: (mode) => {
+    ipcRenderer.send(IPC.setViewMode, mode);
+  },
+  chooseFullScreenDisplay: () => {
+    ipcRenderer.send(IPC.chooseFullScreenDisplay);
+  },
+  setMiniOnTop: (onTop) => {
+    ipcRenderer.send(IPC.setMiniOnTop, onTop);
+  },
+  setLyricsBeside: (beside) => {
+    ipcRenderer.send(IPC.setLyricsBeside, beside);
+  },
 };
 
 contextBridge.exposeInMainWorld('vibes', bridge);

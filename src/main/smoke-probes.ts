@@ -93,6 +93,35 @@ export async function stageNow(window: BrowserWindow): Promise<StageNow> {
   return (await window.webContents.executeJavaScript(STAGE_PROBE)) as StageNow;
 }
 
+/** The player's box in the page, in CSS pixels. */
+export interface PlayerBox {
+  width: number;
+  height: number;
+  /** All of it is inside the window and inside the stage, so nothing crops it. */
+  whole: boolean;
+}
+
+const PLAYER_BOX_PROBE = `(() => {
+  const player = document.querySelector('.stage .player');
+  const stage = document.querySelector('.stage');
+  if (player === null || stage === null) return null;
+  const box = player.getBoundingClientRect();
+  const inside = (outer) =>
+    box.left >= outer.left - 0.5 && box.top >= outer.top - 0.5 &&
+    box.right <= outer.right + 0.5 && box.bottom <= outer.bottom + 0.5;
+  const page = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+  return {
+    width: box.width,
+    height: box.height,
+    whole: inside(page) && inside(stage.getBoundingClientRect()),
+  };
+})()`;
+
+/** Null if the page has no player, which is never right. */
+export async function playerBox(window: BrowserWindow): Promise<PlayerBox | null> {
+  return (await window.webContents.executeJavaScript(PLAYER_BOX_PROBE)) as PlayerBox | null;
+}
+
 /**
  * The labels of the sync controls the check presses, as the UI page shows them
  * (src/renderer/src/sync/sync-text.ts: `nudgeLabel(1)` and `SYNC_TEXT.reset.label`), and the name

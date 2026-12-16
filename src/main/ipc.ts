@@ -22,8 +22,10 @@ import { isTrackUri, type PinResult, type SetApiKeyResult } from '@shared/match'
 import type { NowPlayingSnapshot } from '@shared/now-playing';
 import { isVideoId, isVideoUnplayable, parseHostStatus } from '@shared/player-protocol';
 import { isOffsetSeconds, isOutputLatencySeconds, parseSyncReport } from '@shared/sync';
+import { isViewMode } from '@shared/view';
 import type { MatchController } from './resolver/controller';
 import type { SyncSettingsOwner } from './sync-settings';
+import type { ViewController } from './view';
 
 export function isTrustedSender(
   frame: Pick<WebFrameMain, 'url' | 'parent'> | null,
@@ -90,6 +92,8 @@ export interface IpcOptions {
   getLyrics: () => LyricsSnapshot;
   /** The output latency. Changes are pushed on `IPC.syncSettings` by its owner. */
   sync: SyncSettingsOwner;
+  /** How the window is shown. Changes are pushed on `IPC.view` by its owner. */
+  view: ViewController;
 }
 
 /** Text the user typed or pasted: a string of at most `MAX_UI_TEXT_LENGTH` characters. */
@@ -135,6 +139,7 @@ export function registerIpc({
   getLyrics,
   match,
   sync,
+  view,
 }: IpcOptions): void {
   ipcMain.handle(IPC.getAppInfo, (event) => {
     if (!isTrustedSender(event.senderFrame, uiOrigin)) throw new Error('untrusted sender');
@@ -261,5 +266,32 @@ export function registerIpc({
   ipcMain.on(IPC.setOutputLatency, (event, seconds: unknown) => {
     if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
     if (isOutputLatencySeconds(seconds)) sync.setOutputLatency(seconds);
+  });
+
+  // ---- The view: normal, full screen or mini, and lyrics beside the video ----
+
+  ipcMain.handle(IPC.getView, (event) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) throw new Error('untrusted sender');
+    return view.current();
+  });
+
+  ipcMain.on(IPC.setViewMode, (event, mode: unknown) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    if (isViewMode(mode)) view.setMode(mode);
+  });
+
+  ipcMain.on(IPC.chooseFullScreenDisplay, (event) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    view.chooseFullScreenDisplay();
+  });
+
+  ipcMain.on(IPC.setMiniOnTop, (event, onTop: unknown) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    if (typeof onTop === 'boolean') view.setMiniOnTop(onTop);
+  });
+
+  ipcMain.on(IPC.setLyricsBeside, (event, beside: unknown) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    if (typeof beside === 'boolean') view.setLyricsBeside(beside);
   });
 }

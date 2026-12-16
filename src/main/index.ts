@@ -1,6 +1,6 @@
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { app, BrowserWindow, safeStorage, session } from 'electron';
+import { app, BrowserWindow, Menu, safeStorage, screen, session } from 'electron';
 import { APP_NAME, APP_UI_ORIGIN, appUserAgent, originOf } from '@shared/app-identity';
 import { IPC } from '@shared/ipc';
 import { INITIAL_LYRICS } from '@shared/lyrics';
@@ -34,7 +34,8 @@ import { describeOpening, openAppStore, type AppStore } from './store/app-store'
 import { probeStore } from './store/probe';
 import { createSyncSettings } from './sync-settings';
 import { tracerFromEnvironment } from './trace';
-import { createMainWindow } from './window';
+import { createViewController, type ViewController } from './view';
+import { createMainWindow, WINDOW_MINIMUM } from './window';
 import { watchWindowShown, type WindowShownWatcher } from './window-shown';
 
 app.setName(APP_NAME);
@@ -62,6 +63,9 @@ let match: MatchController | null = null;
 
 /** The song's lyrics (src/main/lyrics/); null until the app is ready. */
 let lyrics: LyricsService | null = null;
+
+/** Normal window, full screen or mini player (src/main/view.ts); null until the app is ready. */
+let view: ViewController | null = null;
 
 // In `npm run dev` electron-vite serves the UI from its dev server and tells us where.
 const devServerUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
@@ -182,6 +186,37 @@ function chooseLyrics(store: AppStore['store']): LyricsService {
   });
 }
 
+function createView(store: AppStore['store']): ViewController {
+  const controller = createViewController({
+    store,
+    normalMinimum: WINDOW_MINIMUM,
+    displays: () => screen.getAllDisplays(),
+    displayOf: (bounds) => screen.getDisplayMatching(bounds),
+    askForDisplay: (displays, checkedId, chosen) => {
+      Menu.buildFromTemplate(
+        displays.map((display, index) => ({
+          label: display.label === '' ? `Display ${String(index + 1)}` : display.label,
+          type: 'checkbox',
+          checked: display.id === checkedId,
+          click: () => {
+            chosen(display);
+          },
+        })),
+      ).popup();
+    },
+    alwaysOnTop: smoke !== undefined,
+    onChange: (state) => {
+      sendToAllWindows(IPC.view, state);
+    },
+  });
+  for (const event of ['display-added', 'display-removed'] as const) {
+    screen.on(event as 'display-added', () => {
+      controller.displaysChanged();
+    });
+  }
+  return controller;
+}
+
 function openMainWindow(): BrowserWindow {
   const window = createMainWindow({
     preload: join(__dirname, '../preload/index.js'),
@@ -198,6 +233,15 @@ function openMainWindow(): BrowserWindow {
   shownWatchers.set(contentsId, watcher);
   window.once('closed', () => {
     shownWatchers.delete(contentsId);
+  });
+
+  view?.attach(window);
+  // Here and not in the page: the keyboard may be in the player's frame.
+  webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || input.key !== 'Escape') return;
+    if (view?.current().mode !== 'full') return;
+    event.preventDefault();
+    view.setMode('normal');
   });
 
   smoke?.attach(window);
@@ -307,6 +351,10 @@ if (!app.requestSingleInstanceLock()) {
       nowPlaying = song;
     }
 
+    const viewOwner = createView(appStore.store);
+    view = viewOwner;
+    smoke?.onView(viewOwner);
+
     registerIpc({
       uiOrigin,
       onPlayerReport: (report) => {
@@ -319,6 +367,7 @@ if (!app.requestSingleInstanceLock()) {
       getLyrics: () => lyrics?.current() ?? INITIAL_LYRICS,
       match,
       sync,
+      view: viewOwner,
     });
     openMainWindow();
 

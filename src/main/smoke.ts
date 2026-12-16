@@ -20,7 +20,10 @@
  *      YouTube's end, the message takes its place, and a seek back brings it again). The end is
  *      reached by setting the match's offset so that the 22-minute video ends a few seconds
  *      ahead of the four-minute song; the offset is put back afterwards.
- *   7. the store works in this build: better-sqlite3's native module loads (in a packaged app,
+ *   7. the mini player and back (src/main/view.ts): the video plays on in the same player,
+ *      whole and no smaller than YouTube allows. Full screen is not tried: it would take the
+ *      display from whoever runs this.
+ *   8. the store works in this build: better-sqlite3's native module loads (in a packaged app,
  *      from outside the asar, D-016) and a row written to the database file reads back
  *      (`src/main/store/probe.ts`). The app opens the store as it starts and hands the probe's
  *      result over with `onStore`; a probe that never arrives fails too.
@@ -50,13 +53,17 @@ import { PLAYER_HOST_ORIGIN } from '@shared/app-identity';
 import type { PlayerEventReport, PlayerReport } from '@shared/ipc';
 import type { HostStatus } from '@shared/player-protocol';
 import type { SyncPhase, SyncReport } from '@shared/sync';
+import type { ViewMode } from '@shared/view';
 import { getAppInfo } from './ipc';
 import type { SongControl } from './now-playing/simulated';
 import { createLockCheck, type SmokeMatch } from './smoke-lock';
+import type { ViewController } from './view';
 import {
   contains,
   coverBounds,
   pageVisibility,
+  playerBox,
+  type PlayerBox,
   probeCsp,
   stageNow,
   windowState,
@@ -77,10 +84,10 @@ const RESUME_TIMEOUT_MS = 6_000;
 /** A video loaded again from nothing takes longer than one resumed. */
 const RELOAD_TIMEOUT_MS = 15_000;
 /**
- * Safety net in case a step never settles. A run that passes takes about 75 s; this leaves room
+ * Safety net in case a step never settles. A run that passes takes about 80 s; this leaves room
  * for one whose waits run out on a slow network, which still ends by its own verdicts.
  */
-const HARD_TIMEOUT_MS = 150_000;
+const HARD_TIMEOUT_MS = 165_000;
 /**
  * The smoke window: small, but with room for a player larger than YouTube's recommended 480x270.
  * Of 480 px, 32 go to the title bar and 171 to the rows under the stage (src/renderer/src/
@@ -131,6 +138,14 @@ interface NoVideoStep {
   stageAfterwards: StageNow;
 }
 
+/** The window in another view, with the video playing. */
+interface ViewStep {
+  mode: ViewMode;
+  played: Wait;
+  player: PlayerBox | null;
+  window: Rectangle;
+}
+
 export interface Smoke {
   onPlayerReport(report: PlayerReport): void;
   /**
@@ -142,6 +157,8 @@ export interface Smoke {
   onSong(control: SongControl): void;
   /** The app's sync settings, for the output latency in force. */
   onSyncSettings(settings: Pick<SyncSettingsOwner, 'current'>): void;
+  /** Normal window or mini player. */
+  onView(view: ViewController): void;
   attach(window: BrowserWindow): void;
   /** What the store probe found when the app opened its store. */
   onStore(probe: StoreProbe): void;
@@ -185,11 +202,14 @@ export function createSmoke(outFile: string): Smoke {
    * drift is set beside the lock's for each step.
    */
   const sync = { reports: 0, last: null as SyncReport | null, lockedDriftMs: [] as number[] };
+  /** Videos loaded into the player so far. */
+  let loads = 0;
   let lastSyncPhase: SyncPhase | undefined;
   let storeProbe: StoreProbe | undefined;
   let matchControl: SmokeMatch | undefined;
   let songControl: SongControl | undefined;
   let syncSettings: Pick<SyncSettingsOwner, 'current'> | undefined;
+  let view: ViewController | undefined;
   let done = false;
   /** What happened when, in ms since start: the first thing to read when a run fails. */
   const timeline: [number, string][] = [];
@@ -273,6 +293,7 @@ export function createSmoke(outFile: string): Smoke {
     }
     const { command } = report;
     if (command !== null) {
+      if (command.type === 'load') loads += 1;
       const where = command.seconds === null ? '' : ` ${command.seconds.toFixed(2)} s`;
       note(`sync: ${command.type}${where} (${command.reason})`);
     }
@@ -552,7 +573,32 @@ export function createSmoke(outFile: string): Smoke {
     // 6. The lock follows the song: a pause, seeks, a nudge, and the video's end.
     if (started === 'met') await lock.followTheSong(window);
 
-    // 7. The store works in this build. Whatever the window did, this proves or fails alone.
+    // 7. The mini player and back: the video goes on in the same player, whole, and never smaller
+    // than YouTube allows.
+    if (started === 'met' && view !== undefined) {
+      const steps: Record<string, ViewStep> = {};
+      for (const mode of ['mini', 'normal'] as const) {
+        note(`smoke: ${mode} window`);
+        const loadsBefore = loads;
+        view.setMode(mode);
+        const played = await until(playedFor(2), RESUME_TIMEOUT_MS);
+        const player = await playerBox(window);
+        steps[mode] = { mode: view.current().mode, played, player, window: window.getBounds() };
+        if (view.current().mode !== mode) failures.push(`no-${mode}-window`);
+        if (player === null || !player.whole || player.width < 356 || player.height < 200) {
+          failures.push(`player-not-whole-in-${mode}-window`);
+        }
+        if (played !== 'met') {
+          if ((await pageVisibility(window)) === 'visible' && showHideNow() === 'show') {
+            failures.push(`did-not-play-in-${mode}-window`);
+          } else environment.push(`window-not-on-screen-in-${mode}-window`);
+        }
+        if (loads !== loadsBefore) failures.push(`player-reloaded-for-${mode}-window`);
+      }
+      details.views = steps;
+    }
+
+    // 8. The store works in this build. Whatever the window did, this proves or fails alone.
     if (storeProbe === undefined) failures.push('store-not-opened');
     else if (!storeProbe.ok) failures.push('store-failed');
 
@@ -635,6 +681,9 @@ export function createSmoke(outFile: string): Smoke {
     },
     onSyncSettings(settings) {
       syncSettings = settings;
+    },
+    onView(controller) {
+      view = controller;
     },
     onStore(probe) {
       storeProbe = probe;
