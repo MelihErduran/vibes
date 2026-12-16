@@ -49,14 +49,35 @@ export type HostCommand =
   | { type: 'stop' }
   | { type: 'seek'; seconds: number };
 
+/**
+ * A command as it travels: numbered by the sender, 1, 2, 3 and so on. Every status says which
+ * number it comes after (`HostStatus.seq`), so the UI can tell a report about the player as it
+ * was before a command from one about what the command did. `hello` is a handshake, not a
+ * command to the player, and is numbered 0.
+ */
+export interface NumberedCommand {
+  seq: number;
+  command: HostCommand;
+}
+
 export interface HostStatus {
+  /**
+   * The number of the last command given to YouTube's player before this was read; 0 before the
+   * first. The player acts on a command a little later, so the first status with a new number
+   * may still show the player as it was.
+   */
+  seq: number;
   state: PlayerState;
   /** Seconds into the video, from getCurrentTime(). */
   videoTime: number;
   /** Seconds; 0 until the video's metadata is known. */
   duration: number;
   muted: boolean;
-  /** When `videoTime` was read: epoch milliseconds with sub-millisecond precision. */
+  /**
+   * When `videoTime` was read: epoch milliseconds by the wall clock (`Date.now()`), the clock the
+   * song's anchors use. Not `performance.now()`: that one may stop while the Mac sleeps, and the
+   * two clocks would then disagree by the length of the nap.
+   */
   sampledAt: number;
 }
 
@@ -83,11 +104,22 @@ function isSeconds(value: unknown): value is number {
   return isFiniteNumber(value) && value >= 0 && value < 86_400;
 }
 
-/** Wraps a message for postMessage. */
-export function envelope<T extends HostCommand | HostEvent>(
-  message: T,
-): T & { channel: typeof PLAYER_CHANNEL } {
+/** The number of a command: a whole number from 0. */
+function isSeq(value: unknown): value is number {
+  return Number.isSafeInteger(value) && (value as number) >= 0;
+}
+
+/** Wraps an event for postMessage. */
+export function envelope(message: HostEvent): HostEvent & { channel: typeof PLAYER_CHANNEL } {
   return { ...message, channel: PLAYER_CHANNEL };
+}
+
+/** Wraps a numbered command for postMessage. */
+export function commandEnvelope({
+  seq,
+  command,
+}: NumberedCommand): HostCommand & { seq: number; channel: typeof PLAYER_CHANNEL } {
+  return { ...command, seq, channel: PLAYER_CHANNEL };
 }
 
 function unwrap(data: unknown): Record<string, unknown> | null {
@@ -97,9 +129,14 @@ function unwrap(data: unknown): Record<string, unknown> | null {
   return data;
 }
 
-export function parseHostCommand(data: unknown): HostCommand | null {
+export function parseHostCommand(data: unknown): NumberedCommand | null {
   const message = unwrap(data);
-  if (!message) return null;
+  if (!message || !isSeq(message.seq)) return null;
+  const command = parseCommand(message);
+  return command && { seq: message.seq, command };
+}
+
+function parseCommand(message: Record<string, unknown>): HostCommand | null {
   switch (message.type) {
     case 'hello':
     case 'play':
@@ -139,8 +176,9 @@ export function parseHostEvent(data: unknown): HostEvent | null {
 /** Validates the fields of a status report, ignoring any others. */
 export function parseHostStatus(value: unknown): HostStatus | null {
   if (!isRecord(value)) return null;
-  const { state, videoTime, duration, muted, sampledAt } = value;
+  const { seq, state, videoTime, duration, muted, sampledAt } = value;
   if (
+    !isSeq(seq) ||
     typeof state !== 'string' ||
     !PLAYER_STATES.includes(state as PlayerState) ||
     !isSeconds(videoTime) ||
@@ -150,7 +188,7 @@ export function parseHostStatus(value: unknown): HostStatus | null {
   ) {
     return null;
   }
-  return { state: state as PlayerState, videoTime, duration, muted, sampledAt };
+  return { seq, state: state as PlayerState, videoTime, duration, muted, sampledAt };
 }
 
 /** What the IFrame API's onError codes mean, in the words of its documentation. */

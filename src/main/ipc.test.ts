@@ -83,7 +83,14 @@ describe('isTrustedSender', () => {
 });
 
 describe('parsePlayerReport', () => {
-  const status = { state: 'playing', videoTime: 3.2, duration: 200, muted: true, sampledAt: 1 };
+  const status = {
+    seq: 1,
+    state: 'playing',
+    videoTime: 3.2,
+    duration: 200,
+    muted: true,
+    sampledAt: 1,
+  };
 
   it('accepts well-formed reports', () => {
     expect(parsePlayerReport({ kind: 'status', status })).toEqual({ kind: 'status', status });

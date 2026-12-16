@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   PLAYER_CHANNEL,
+  commandEnvelope,
   describePlayerError,
   envelope,
   isVideoId,
@@ -57,14 +58,14 @@ describe('commands', () => {
   ];
 
   it('survive a round trip through the envelope', () => {
-    for (const command of commands) {
-      expect(parseHostCommand(envelope(command))).toEqual(command);
-    }
+    commands.forEach((command, seq) => {
+      expect(parseHostCommand(commandEnvelope({ seq, command }))).toEqual({ seq, command });
+    });
   });
 
   it('are rejected without the channel marker', () => {
-    expect(parseHostCommand({ type: 'play' })).toBeNull();
-    expect(parseHostCommand({ channel: 'something-else', type: 'play' })).toBeNull();
+    expect(parseHostCommand({ type: 'play', seq: 1 })).toBeNull();
+    expect(parseHostCommand({ channel: 'something-else', type: 'play', seq: 1 })).toBeNull();
   });
 
   it('are rejected when malformed', () => {
@@ -73,38 +74,46 @@ describe('commands', () => {
       'play',
       [],
       { channel: PLAYER_CHANNEL },
-      { channel: PLAYER_CHANNEL, type: 'unmute' },
-      { channel: PLAYER_CHANNEL, type: 'load', videoId: 'nope', startSeconds: 0 },
-      { channel: PLAYER_CHANNEL, type: 'load', videoId: 'M7lc1UVf-VE' },
-      { channel: PLAYER_CHANNEL, type: 'load', videoId: 'M7lc1UVf-VE', startSeconds: -1 },
-      { channel: PLAYER_CHANNEL, type: 'load', videoId: 'M7lc1UVf-VE', startSeconds: '3' },
-      { channel: PLAYER_CHANNEL, type: 'seek', seconds: Number.NaN },
-      { channel: PLAYER_CHANNEL, type: 'seek', seconds: Number.POSITIVE_INFINITY },
+      { channel: PLAYER_CHANNEL, seq: 1, type: 'unmute' },
+      { channel: PLAYER_CHANNEL, seq: 1, type: 'load', videoId: 'nope', startSeconds: 0 },
+      { channel: PLAYER_CHANNEL, seq: 1, type: 'load', videoId: 'M7lc1UVf-VE' },
+      { channel: PLAYER_CHANNEL, seq: 1, type: 'load', videoId: 'M7lc1UVf-VE', startSeconds: -1 },
+      { channel: PLAYER_CHANNEL, seq: 1, type: 'load', videoId: 'M7lc1UVf-VE', startSeconds: '3' },
+      { channel: PLAYER_CHANNEL, seq: 1, type: 'seek', seconds: Number.NaN },
+      { channel: PLAYER_CHANNEL, seq: 1, type: 'seek', seconds: Number.POSITIVE_INFINITY },
     ];
     for (const data of bad) expect(parseHostCommand(data)).toBeNull();
   });
 
+  it('are rejected without a usable number', () => {
+    for (const seq of [undefined, null, '1', -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(parseHostCommand({ channel: PLAYER_CHANNEL, type: 'play', seq })).toBeNull();
+    }
+  });
+
   it('drop fields that are not part of the protocol', () => {
-    const parsed = parseHostCommand({ ...envelope({ type: 'play' }), extra: 'ignored' });
-    expect(parsed).toEqual({ type: 'play' });
+    const numbered = (command: HostCommand) => commandEnvelope({ seq: 7, command });
+    const parsed = parseHostCommand({ ...numbered({ type: 'play' }), extra: 'ignored' });
+    expect(parsed).toEqual({ seq: 7, command: { type: 'play' } });
     // A stop names no video: one smuggled along is not passed on.
-    const stop = parseHostCommand({ ...envelope({ type: 'stop' }), videoId: 'M7lc1UVf-VE' });
-    expect(stop).toEqual({ type: 'stop' });
+    const stop = parseHostCommand({ ...numbered({ type: 'stop' }), videoId: 'M7lc1UVf-VE' });
+    expect(stop).toEqual({ seq: 7, command: { type: 'stop' } });
   });
 
   it('are not events, and events are not commands', () => {
-    expect(parseHostEvent(envelope({ type: 'stop' }))).toBeNull();
+    expect(parseHostEvent(commandEnvelope({ seq: 1, command: { type: 'stop' } }))).toBeNull();
     expect(parseHostCommand(envelope({ type: 'ready' }))).toBeNull();
   });
 });
 
 describe('events', () => {
   const status: HostStatus = {
+    seq: 3,
     state: 'playing',
     videoTime: 42.123,
     duration: 213,
     muted: true,
-    sampledAt: 1_797_190_000_000.25,
+    sampledAt: 1_797_190_000_000,
   };
 
   it('survive a round trip through the envelope', () => {
@@ -120,6 +129,8 @@ describe('events', () => {
     const wire = (patch: Record<string, unknown>) =>
       parseHostEvent({ ...envelope({ type: 'status', status }), status: { ...status, ...patch } });
     expect(wire({})).not.toBeNull();
+    expect(wire({ seq: undefined })).toBeNull();
+    expect(wire({ seq: 0.5 })).toBeNull();
     expect(wire({ state: 'dancing' })).toBeNull();
     expect(wire({ videoTime: '42' })).toBeNull();
     expect(wire({ videoTime: -1 })).toBeNull();

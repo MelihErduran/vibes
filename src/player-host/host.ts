@@ -27,6 +27,8 @@ const uiOrigin = location.ancestorOrigins[0];
 let apiRequested = false;
 let player: YT.Player | undefined;
 let playerReady = false;
+/** The number of the last command carried out, or taken note of while the player starts. */
+let lastSeq = 0;
 /**
  * The most recent video asked for while the player was not ready yet, and whether it is to
  * play once the player is ready: a `pause` that arrives in the meantime (the window went off
@@ -47,11 +49,12 @@ function postStatus(): void {
   post({
     type: 'status',
     status: {
+      seq: lastSeq,
       state: playerStateFromCode(player.getPlayerState()),
       videoTime: player.getCurrentTime(),
       duration: player.getDuration(),
       muted: player.isMuted(),
-      sampledAt: performance.timeOrigin + performance.now(),
+      sampledAt: Date.now(),
     },
   });
 }
@@ -138,6 +141,7 @@ function handle(command: HostCommand): void {
       break;
     case 'seek':
       if (playerReady) player?.seekTo(command.seconds, true);
+      else if (pendingLoad) pendingLoad.startSeconds = command.seconds;
       break;
   }
 }
@@ -148,8 +152,10 @@ function start(): void {
 
   window.addEventListener('message', (event) => {
     if (event.source !== window.parent || event.origin !== uiOrigin) return;
-    const command = parseHostCommand(event.data);
-    if (command) handle(command);
+    const message = parseHostCommand(event.data);
+    if (!message) return;
+    if (message.command.type !== 'hello') lastSeq = message.seq;
+    handle(message.command);
   });
 
   setInterval(postStatus, STATUS_INTERVAL_MS);

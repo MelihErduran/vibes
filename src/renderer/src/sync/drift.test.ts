@@ -10,6 +10,7 @@ const video = (patch: Partial<HostStatus> = {}): HostStatus => ({
   videoTime: 40,
   duration: 300,
   muted: true,
+  seq: 1,
   sampledAt: t0,
   ...patch,
 });

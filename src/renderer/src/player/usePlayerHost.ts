@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { PLAYER_HOST_ORIGIN } from '@shared/app-identity';
 import {
   describePlayerError,
-  envelope,
+  commandEnvelope,
   parseHostEvent,
   type HostCommand,
   type HostStatus,
@@ -24,7 +24,8 @@ export interface PlayerHost {
    * any error, and again from the next `load` or `stop`: an error belongs to one video.
    */
   error: PlayerError | null;
-  send: (command: HostCommand) => void;
+  /** Sends a command and returns its number: statuses with a lower `seq` were read before it. */
+  send: (command: HostCommand) => number;
   /**
    * The video the host was last told to load: null before the first load and after a `stop`.
    * For effects and event handlers; it is not state, so reading it does not re-render.
@@ -44,12 +45,16 @@ export interface PlayerHost {
 export function usePlayerHost(): PlayerHost {
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const loadedRef = useRef<string | null>(null);
+  const seqRef = useRef(0);
   const [ready, setReady] = useState(false);
   const [status, setStatus] = useState<HostStatus | null>(null);
   const [error, setError] = useState<PlayerError | null>(null);
 
-  const post = useCallback((command: HostCommand) => {
-    frameRef.current?.contentWindow?.postMessage(envelope(command), PLAYER_HOST_ORIGIN);
+  const post = useCallback((command: HostCommand, seq: number) => {
+    frameRef.current?.contentWindow?.postMessage(
+      commandEnvelope({ seq, command }),
+      PLAYER_HOST_ORIGIN,
+    );
   }, []);
 
   const send = useCallback(
@@ -58,7 +63,9 @@ export function usePlayerHost(): PlayerHost {
         loadedRef.current = command.type === 'load' ? command.videoId : null;
         setError(null);
       }
-      post(command);
+      seqRef.current += 1;
+      post(command, seqRef.current);
+      return seqRef.current;
     },
     [post],
   );
@@ -93,12 +100,12 @@ export function usePlayerHost(): PlayerHost {
     // asking again once the frame has loaded covers the gap. (A handshake, not a command for
     // the player, so it goes straight out.)
     const onFrameLoad = () => {
-      post({ type: 'hello' });
+      post({ type: 'hello' }, 0);
     };
 
     window.addEventListener('message', onMessage);
     frame?.addEventListener('load', onFrameLoad);
-    post({ type: 'hello' });
+    post({ type: 'hello' }, 0);
     return () => {
       window.removeEventListener('message', onMessage);
       frame?.removeEventListener('load', onFrameLoad);
