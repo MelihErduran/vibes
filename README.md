@@ -4,6 +4,10 @@ vibes is a macOS desktop app that shows the official YouTube music video for wha
 
 ![A new song starts in Spotify on the left, and vibes on the right switches to its music video](docs/images/vibes.gif)
 
+In full screen, with the lyrics beside the video and then beside the album cover:
+
+![vibes in full screen: a music video with synced lyrics next to it, then the album cover with the same lyrics](docs/images/vibes-full-screen.gif)
+
 ## How it works
 
 ```
