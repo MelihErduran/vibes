@@ -903,3 +903,19 @@ Melih said yes to it. It replaces "No speed changes" in D-043.
 **Not changed:** drift under 100 ms is left alone. That line was drawn for seeks, which cost a jump. It could now be lower, if anyone ever sees such a drift.
 
 **The smoke check** has a step for it: three quick presses of "+0.1 s" must bring the video in step with no seek.
+
+## D-065 · 2026-12-16 · Public, as source only, under the MIT license
+
+Melih's decisions:
+
+- **License:** MIT (`LICENSE`, 2026, Melih Erduran). `package.json` says so too, and keeps `"private": true`, which only stops an accidental publish to npm.
+- **Name:** the GitHub repository is renamed from `Spotify-Project` to `vibes`, the app's name (D-028). The bundle ID, the Referer and the contact address do not change.
+- **Source only.** No downloadable builds and no GitHub releases. The app is not notarized (D-055), so whoever wants it builds it.
+- **Two policy questions are still open:** the muted video kept in time with another audio source (D-017), and scoring YouTube's videos (D-031). D-017 says the first matters most once the project is public, and D-031 wanted an answer from YouTube before that. Neither has been answered. Publishing the source does not settle them, and both entries stay as they were written.
+
+What follows from it:
+
+- The duties in D-031, point 3 (YouTube's terms linked in the app, a privacy policy the user accepts, YouTube named as the source) are not met by the app. The README links the terms and says what is sent to whom. They come before any build is shared.
+- Everyone builds with their own YouTube key, so the 100 searches a day are theirs too. They also build with Melih's bundle ID and contact address (`src/shared/app-identity.ts`), so a fork that is passed on should change both.
+- A fresh clone has no fixture recordings (D-038), so its replay tests are skipped.
+- The git history was searched, not rewritten: no key, no recorded API data and no personal paths in it. The earlier wording of the brief and of `docs/NEXT.md` can still be read there.

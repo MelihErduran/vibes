@@ -4,7 +4,8 @@ macOS desktop app that shows the official YouTube music video for whatever the S
 
 - Full spec and milestones: `docs/BRIEF.md` (the source of truth; read it before starting a milestone).
 - Decisions and the evidence behind them: `docs/DECISIONS.md`. Append an entry for every notable call.
-- Where things stand and what comes next: `docs/NEXT.md`. Read it at the start of a session, and update it whenever work stops.
+- Status and roadmap: `docs/NEXT.md`. Read it at the start of a session, and update it whenever work stops.
+- The public face: `README.md`. Update it with any command, requirement or behaviour it describes.
 
 ## Commands
 
@@ -93,13 +94,15 @@ Other services (MusicBrainz, LRCLIB, Deezer, TheAudioDB, Wikimedia): respect rat
 
 - Milestones are in `docs/BRIEF.md`. Stop after each one, show Melih, and wait for a go-ahead before starting the next.
 - A milestone is done only when `npm run check` passes. Commit at the end of each milestone.
-- Ask Melih about naming, license, and visual taste. Make other calls yourself and log them in `docs/DECISIONS.md`.
+- Ask Melih about naming and visual taste. The license is MIT (D-065). Make other calls yourself and log them in `docs/DECISIONS.md`.
 - If something in the brief turns out to be wrong or outdated, say so and adapt; don't silently follow it.
 - No secrets in git.
+- The repository is meant for the public (D-065): nothing private in files, commit messages or test output, and only claims the code or `docs/DECISIONS.md` supports.
+- Source only (D-065): no GitHub releases and no shared builds. Sharing one needs notarization and the duties in D-031 first.
 
 ## Gotchas
 
-- The repo path contains a space (`Spotify Project`). Quote paths in scripts.
+- The repo can be checked out under a path with a space in it, and is on Melih's Mac. Quote paths in scripts.
 - Spotify's AppleScript `duration` is in milliseconds (the dictionary says seconds); `player position` is in seconds. With crossfade on, the reported duration is shorter than the catalogue's by the crossfade time. More in D-011.
 - macOS ties the "control Spotify" permission to the code signature. Packaged builds are signed with this Mac's own certificate, so it lasts across rebuilds (D-055); without one (`npm run signing:create`) they are signed ad hoc and every rebuilt `.app` asks again. In `npm run dev` the permission belongs to the terminal that launched Electron.
 - On macOS, window `show`/`hide` events and the page's visibility follow what the window server reports, not what the code just called. Read state (`isVisible()`, `isMinimized()`) instead of trusting an event name. The one use of the events is deliberate: `src/main/window-shown.ts` requires the last of them to be `show`, because that is macOS saying the window can be seen (D-026).
