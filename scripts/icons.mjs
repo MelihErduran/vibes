@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Makes the icons from their drawings: `npm run icons`, after changing one of them.
+// Makes the icons from their drawings: `npm run icons`, after changing one of them. Other
+// drawings to choose from are in build/icons/options/ (D-057).
 //
 //   build/icons/menu-bar.svg  ->  src/main/menu-bar-icon.ts   18 and 36 px, black on nothing: a
 //                                 template image, which macOS colours for the menu bar
