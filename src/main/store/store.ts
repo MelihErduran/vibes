@@ -9,6 +9,8 @@
  * - per track (by Spotify URI): the ranked candidates, the chosen video, a pinned video, the
  *   user's "wrong video" rejections, when the track was resolved and validated, and a negative
  *   entry when nothing matched (item 1, item 5);
+ * - per track and video: the sync offset the user set ("Sync engine": "Persist per (track,
+ *   video)");
  * - per video: YouTube's facts (`VideoFacts`), and a mark when the embedded player could not
  *   play it (item 3);
  * - per artist: official channels and ids from the free sources (item 2);
@@ -29,7 +31,7 @@
  *   `saveResolution` with `how: 'rescored'` and `forgetVideos` for what YouTube no longer
  *   returns); `deleteVideoFactsFetchedBefore` is the backstop. The rule throughout: data that
  *   came from YouTube, or was worked out from it, goes; ids stay, and so do the user's own
- *   decisions (pins and rejections).
+ *   decisions (pins, rejections and sync offsets).
  * - A track's official channels (the artist's YouTube channel ids the candidates were scored
  *   with) are what the free sources said (MusicBrainz, Wikidata, TheAudioDB), not YouTube API
  *   data, so the 30-day deletes leave them alone. So does the count of searches sent.
@@ -67,6 +69,17 @@ export interface StoredCandidate extends ScoredCandidate {
 /** A video the user picked out, and when: a pin, or a "wrong video" rejection. */
 export interface UserChoice {
   videoId: string;
+  /** Epoch milliseconds. */
+  at: number;
+}
+
+/**
+ * The sync offset the user set for one video of one track (src/shared/sync.ts). Only the user's
+ * own are stored: a first guess is worked out again whenever the video is shown.
+ */
+export interface StoredOffset {
+  /** Seconds into the video where the song's 0:00 lands. May be negative. */
+  seconds: number;
   /** Epoch milliseconds. */
   at: number;
 }
@@ -257,6 +270,16 @@ export interface Store {
   rejectVideo(track: TrackQuery, videoId: string, at: number): void;
   /** False if the video was not rejected for the track. */
   unrejectVideo(uri: string, videoId: string): boolean;
+  /** The user's sync offset for this video of this track; null when none, or its row is damaged. */
+  getOffset(uri: string, videoId: string): StoredOffset | null;
+  /**
+   * Sets the user's sync offset for this video of this track, replacing any. `seconds` is
+   * stored as given: rounding is the caller's. It must be finite and within
+   * MAX_OFFSET_SECONDS of 0 (`isOffsetSeconds`).
+   */
+  setOffset(track: TrackQuery, videoId: string, seconds: number, at: number): void;
+  /** False if there was no offset for the video and track. */
+  clearOffset(uri: string, videoId: string): boolean;
   /**
    * Tracks with a candidate scored with facts fetched before `cutoff`, the oldest first: the
    * ones to score again with refreshed facts before their candidates expire.
@@ -275,15 +298,16 @@ export interface Store {
    * The 30-day rule. Deletes the facts fetched before `cutoff`, and every candidate scored with
    * facts fetched before `cutoff` (its kind, score, reasons and search rank came from them).
    * Keeps what is not YouTube's: tracks and their Spotify fields, chosen video ids, pins,
-   * rejections, negative entries, official channels, counts of queries and player failures.
+   * rejections, sync offsets, negative entries, official channels, counts of queries and player
+   * failures.
    */
   deleteVideoFactsFetchedBefore(cutoff: number): FactsDeleted;
   /**
    * The other half of a refresh ("delete or refresh": a refresh asks `videos.list` again and
    * drops what it no longer returns). Ids it was asked about and did not return are gone from
    * YouTube (deleted, made private), so they lose their facts, every candidate row, whatever
-   * its source or age, and their place as any track's chosen video. Pins, rejections and
-   * player failures stay: they are the user's, or vibes's own.
+   * its source or age, and their place as any track's chosen video. Pins, rejections, sync
+   * offsets and player failures stay: they are the user's, or vibes's own.
    */
   forgetVideos(videoIds: readonly string[]): VideosForgotten;
 

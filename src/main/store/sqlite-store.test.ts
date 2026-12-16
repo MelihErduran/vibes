@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
+import { MAX_OFFSET_SECONDS } from '@shared/sync';
 import { MEMORY, openDatabase } from './database';
 import { SCHEMA_VERSION } from './schema';
 import {
@@ -367,6 +368,97 @@ describe('tracks and matches', () => {
   });
 });
 
+describe('sync offsets', () => {
+  it('knows none until one is set, then reads it back exactly', () => {
+    const { store } = memoryStore();
+    const track = testTrack(1);
+    expect(store.getOffset(track.uri, videoId(1))).toBeNull();
+    store.setOffset(track, videoId(1), 12.345, 5_000);
+    expect(store.getOffset(track.uri, videoId(1))).toEqual({ seconds: 12.345, at: 5_000 });
+    // Setting one is a say in the track: it is known from then on, like a pin.
+    expect(store.getTrack(track.uri)?.track).toEqual(track);
+  });
+
+  it('keeps negative offsets, 0, and the limits', () => {
+    const { store } = memoryStore();
+    const values = [-30.5, 0, MAX_OFFSET_SECONDS, -MAX_OFFSET_SECONDS, 0.001];
+    values.forEach((seconds, n) => {
+      store.setOffset(testTrack(1), videoId(n), seconds, n);
+    });
+    values.forEach((seconds, n) => {
+      expect(store.getOffset(testTrack(1).uri, videoId(n))).toEqual({ seconds, at: n });
+    });
+  });
+
+  it('replaces an offset, and keeps them apart per track and per video', () => {
+    const { store } = memoryStore();
+    store.setOffset(testTrack(1), videoId(1), 1, 1);
+    store.setOffset(testTrack(1), videoId(2), 2, 2);
+    store.setOffset(testTrack(2), videoId(1), 3, 3);
+    store.setOffset(testTrack(1), videoId(1), 4.5, 4);
+    expect(store.getOffset(testTrack(1).uri, videoId(1))).toEqual({ seconds: 4.5, at: 4 });
+    expect(store.getOffset(testTrack(1).uri, videoId(2))).toEqual({ seconds: 2, at: 2 });
+    expect(store.getOffset(testTrack(2).uri, videoId(1))).toEqual({ seconds: 3, at: 3 });
+  });
+
+  it('clears one offset only', () => {
+    const { store } = memoryStore();
+    store.setOffset(testTrack(1), videoId(1), 1, 1);
+    store.setOffset(testTrack(1), videoId(2), 2, 2);
+    expect(store.clearOffset(testTrack(1).uri, videoId(1))).toBe(true);
+    expect(store.clearOffset(testTrack(1).uri, videoId(1))).toBe(false);
+    expect(store.clearOffset(testTrack(99).uri, videoId(1))).toBe(false);
+    expect(store.getOffset(testTrack(1).uri, videoId(1))).toBeNull();
+    expect(store.getOffset(testTrack(1).uri, videoId(2))).toEqual({ seconds: 2, at: 2 });
+  });
+
+  it('outlives every resolution, the pin coming and going, and "wrong video"', () => {
+    const { store } = memoryStore();
+    const track = testTrack(1);
+    store.setOffset(track, videoId(1), 9, 1);
+    store.saveResolution(resolution({ track }));
+    store.saveResolution(resolution({ track, candidates: [], chosenVideoId: null, at: 11_000 }));
+    store.recordNoMatch(track, { reason: 'none-left', detail: null, at: 12_000 });
+    store.pinVideo(track, videoId(1), 13_000);
+    store.unpinVideo(track.uri);
+    store.rejectVideo(track, videoId(1), 14_000);
+    expect(store.getOffset(track.uri, videoId(1))).toEqual({ seconds: 9, at: 1 });
+  });
+
+  it('refuses an offset, a video or a time that does not fit, and writes nothing', () => {
+    const { store } = memoryStore();
+    const track = testTrack(1);
+    const bad: [string, number, number][] = [
+      [videoId(1), Number.NaN, 1],
+      [videoId(1), Number.POSITIVE_INFINITY, 1],
+      [videoId(1), MAX_OFFSET_SECONDS + 0.001, 1],
+      [videoId(1), -MAX_OFFSET_SECONDS - 0.001, 1],
+      [videoId(1), '1' as unknown as number, 1],
+      [videoId(1), 1, -1],
+      [videoId(1), 1, 1.5],
+      ['', 1, 1],
+    ];
+    for (const [id, seconds, at] of bad) {
+      expect(() => {
+        store.setOffset(track, id, seconds, at);
+      }).toThrow(TypeError);
+    }
+    expect(() => {
+      store.setOffset(testTrack(1, { uri: '' }), videoId(1), 1, 1);
+    }).toThrow(/track: uri/);
+    expect(store.getTrack(track.uri)).toBeNull();
+    expect(() => store.getOffset('', videoId(1))).toThrow(TypeError);
+    expect(() => store.clearOffset(track.uri, '')).toThrow(TypeError);
+  });
+
+  it('names the field, never the value, in what it throws', () => {
+    const { store } = memoryStore();
+    expect(() => {
+      store.setOffset(testTrack(1), videoId(1), 1e9, 1);
+    }).toThrow('store: seconds does not fit its type');
+  });
+});
+
 describe('what a write refuses', () => {
   it('refuses a candidate that does not fit, and writes nothing of the call', () => {
     const { store } = memoryStore();
@@ -569,6 +661,9 @@ describe('the 30-day rule', () => {
     store.rejectVideo(testTrack(1), videoId(6), old);
     store.recordNoMatch(testTrack(2), { reason: 'nothing-found', detail: null, at: old });
     store.markUnplayable(videoId(1), 150, old);
+    // The user's offsets for the chosen video, which is old, and for one with no facts at all.
+    store.setOffset(testTrack(1), videoId(1), 3.5, old);
+    store.setOffset(testTrack(1), videoId(3), -2, old);
     return made;
   }
 
@@ -586,9 +681,11 @@ describe('the 30-day rule', () => {
     ]);
   });
 
-  it("keeps ids and the user's decisions: chosen video, pin, rejections, negative entry, player failures", () => {
+  it("keeps ids and the user's decisions: chosen video, pin, rejections, offsets, negative entry, player failures", () => {
     const { store } = populated();
     store.deleteVideoFactsFetchedBefore(cutoff);
+    expect(store.getOffset(testTrack(1).uri, videoId(1))).toEqual({ seconds: 3.5, at: old });
+    expect(store.getOffset(testTrack(1).uri, videoId(3))).toEqual({ seconds: -2, at: old });
 
     const track = store.getTrack(testTrack(1).uri);
     expect(track?.track).toEqual(testTrack(1));
@@ -626,6 +723,9 @@ describe('the 30-day rule', () => {
     expect(track?.pin?.videoId).toBe(videoId(5));
     expect(track?.rejections).toHaveLength(1);
     expect(store.getUnplayable([videoId(1)]).size).toBe(1);
+    // The user set them: if the video comes back (made public again, pinned), so do they.
+    expect(store.getOffset(testTrack(1).uri, videoId(1))).toEqual({ seconds: 3.5, at: old });
+    expect(store.getOffset(testTrack(1).uri, videoId(3))).toEqual({ seconds: -2, at: old });
     expect(store.forgetVideos([])).toEqual({ facts: 0, candidates: 0, choicesCleared: 0 });
   });
 
@@ -968,6 +1068,22 @@ describe('damaged rows', () => {
     damage(db, `UPDATE rejections SET rejected_at = -5 WHERE video_id = ?`, videoId(1));
     expect(store.getTrack(testTrack(1).uri)?.rejections).toEqual([{ videoId: videoId(2), at: 2 }]);
     expect(reported).toEqual([{ table: 'rejections', field: 'at' }]);
+  });
+
+  it('skips a damaged offset', () => {
+    const { db, store, damage: reported } = withTrack();
+    store.setOffset(testTrack(1), videoId(1), 1, 1);
+    store.setOffset(testTrack(1), videoId(2), 2, 2);
+    store.setOffset(testTrack(1), videoId(3), 3, 3);
+    damage(db, `UPDATE offsets SET seconds = 1e9 WHERE video_id = ?`, videoId(1));
+    damage(db, `UPDATE offsets SET set_at = -1 WHERE video_id = ?`, videoId(2));
+    expect(store.getOffset(testTrack(1).uri, videoId(1))).toBeNull();
+    expect(store.getOffset(testTrack(1).uri, videoId(2))).toBeNull();
+    expect(store.getOffset(testTrack(1).uri, videoId(3))).toEqual({ seconds: 3, at: 3 });
+    expect(reported).toEqual([
+      { table: 'offsets', field: 'seconds' },
+      { table: 'offsets', field: 'at' },
+    ]);
   });
 
   it('skips damaged video facts', () => {

@@ -5,8 +5,8 @@
  * a database written by a newer app is refused, untouched (`database.ts`).
  *
  * Adding a migration: append it with the next number and never edit one that has shipped. If it
- * changes `tracks`, `rejections` or `settings`, also check `salvage.ts`, which reads those
- * tables out of a damaged file by column name.
+ * changes `tracks`, `rejections`, `offsets` or `settings`, also check `salvage.ts`, which reads
+ * those tables out of a damaged file by column name.
  *
  * Tables are STRICT, so a column can only ever hold its declared type, and timestamps are
  * INTEGER epoch milliseconds. Enum values (kinds, reasons, sources) are not constrained in SQL:
@@ -135,6 +135,20 @@ CREATE TABLE settings (
 ) STRICT;
 `;
 
+const VERSION_2 = `
+-- The sync offset the user set for one video of one track: how many seconds into the video
+-- the song's 0:00 lands (src/shared/sync.ts). The user's data, like a pin: kept through every
+-- expiry, the 30-day deletes and the forgetting of videos YouTube no longer returns. A first
+-- guess is never stored: it is worked out again whenever the video is shown.
+CREATE TABLE offsets (
+  track_uri TEXT NOT NULL REFERENCES tracks (uri) ON DELETE CASCADE,
+  video_id  TEXT NOT NULL,
+  seconds   REAL NOT NULL,
+  set_at    INTEGER NOT NULL,
+  PRIMARY KEY (track_uri, video_id)
+) STRICT, WITHOUT ROWID;
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   {
     version: 1,
@@ -142,6 +156,13 @@ export const MIGRATIONS: readonly Migration[] = [
       'tracks, candidates, rejections, video facts, player failures, artists, quota, queue, settings',
     up(db) {
       db.exec(VERSION_1);
+    },
+  },
+  {
+    version: 2,
+    description: 'sync offsets per track and video (M3)',
+    up(db) {
+      db.exec(VERSION_2);
     },
   },
 ];

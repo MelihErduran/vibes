@@ -21,9 +21,10 @@ import {
   quarantineName,
   StoreOpenError,
 } from './database';
+import { trackParams } from './rows';
 import { checkMigrations, MIGRATIONS, SCHEMA_VERSION, type Migration } from './schema';
 import { openSqliteStore, type OpenedStore } from './sqlite-store';
-import { testFacts, testTrack, videoId } from './test-data';
+import { testCandidate, testFacts, testTrack, videoId } from './test-data';
 
 let dir: string;
 let file: string;
@@ -142,8 +143,9 @@ describe('reopening', () => {
 });
 
 describe('migrations', () => {
-  const VERSION_2: Migration = {
-    version: 2,
+  /** A migration after the app's last one, as a later version of the app would add. */
+  const NEXT: Migration = {
+    version: SCHEMA_VERSION + 1,
     description: 'a test migration: a note on every setting',
     up(db) {
       db.exec(`ALTER TABLE settings ADD COLUMN note TEXT; UPDATE settings SET note = 'migrated';`);
@@ -155,9 +157,9 @@ describe('migrations', () => {
     old.setSetting('kept', { yes: true });
     old.close();
 
-    const upgraded = opened(file, [...MIGRATIONS, VERSION_2]);
-    expect(upgraded.opened).toMatchObject({ found: 'older', fromVersion: 1 });
-    expect(upgraded.describe().userVersion).toBe(2);
+    const upgraded = opened(file, [...MIGRATIONS, NEXT]);
+    expect(upgraded.opened).toMatchObject({ found: 'older', fromVersion: SCHEMA_VERSION });
+    expect(upgraded.describe().userVersion).toBe(SCHEMA_VERSION + 1);
     expect(upgraded.getSetting('kept')).toEqual({ yes: true });
     upgraded.close();
 
@@ -172,7 +174,7 @@ describe('migrations', () => {
     old.close();
 
     const broken: Migration = {
-      version: 2,
+      version: SCHEMA_VERSION + 1,
       description: 'creates a table, then fails',
       up(db) {
         db.exec(`CREATE TABLE half_done (x INTEGER)`);
@@ -183,7 +185,7 @@ describe('migrations', () => {
 
     const after = opened();
     expect(after.opened.found).toBe('current');
-    expect(after.describe().userVersion).toBe(1);
+    expect(after.describe().userVersion).toBe(SCHEMA_VERSION);
     expect(after.getSetting('kept')).toBe(1);
     const db = new Database(file, { readonly: true });
     toClose.push(db);
@@ -197,9 +199,114 @@ describe('migrations', () => {
       checkMigrations(MIGRATIONS);
     }).not.toThrow();
     expect(() => {
-      checkMigrations([{ ...VERSION_2 }]);
-    }).toThrow(/numbered 2/);
+      checkMigrations([{ ...NEXT }]);
+    }).toThrow(new RegExp(`numbered ${String(SCHEMA_VERSION + 1)}`));
     expect(MIGRATIONS.at(-1)?.version).toBe(SCHEMA_VERSION);
+  });
+});
+
+/**
+ * A database as version 1 of the app left it, before the sync offsets: its schema, and rows as
+ * its store wrote them. Track 1 has a pick, a pin, a "wrong video" and facts; track 2 found
+ * nothing; there is one setting, and `facts` more facts to fill pages with.
+ */
+function versionOneDatabase(path = file, facts = 1): void {
+  const { db } = openDatabase(path, MIGRATIONS.slice(0, 1));
+  const track = (n: number): Record<string, string | number> => trackParams(testTrack(n));
+  db.prepare(
+    `INSERT INTO tracks (uri, kind, name, artist, album, album_artist, duration_seconds,
+                         chosen_video_id, pinned_video_id, pinned_at, resolved_at, validated_at,
+                         official_channels, queries_run)
+     VALUES (@uri, @kind, @name, @artist, @album, @album_artist, @duration_seconds,
+             @chosen, @pinned, 100, 50, 50, '[]', 1)`,
+  ).run({ ...track(1), chosen: videoId(1), pinned: videoId(3) });
+  db.prepare(
+    `INSERT INTO tracks (uri, kind, name, artist, album, album_artist, duration_seconds,
+                         no_match_reason, no_match_at)
+     VALUES (@uri, @kind, @name, @artist, @album, @album_artist, @duration_seconds,
+             'nothing-found', 60)`,
+  ).run(track(2));
+  const candidate = testCandidate(videoId(1));
+  db.prepare(
+    `INSERT INTO candidates (track_uri, video_id, rank, kind, score, confidence, rejected,
+                             reasons, sources, search_rank, facts_fetched_at)
+     VALUES (?, ?, 0, ?, ?, ?, NULL, ?, ?, ?, ?)`,
+  ).run(
+    testTrack(1).uri,
+    candidate.videoId,
+    candidate.kind,
+    candidate.score,
+    candidate.confidence,
+    JSON.stringify(candidate.reasons),
+    JSON.stringify(candidate.sources),
+    candidate.searchRank,
+    candidate.factsFetchedAt,
+  );
+  db.prepare(`INSERT INTO rejections (track_uri, video_id, rejected_at) VALUES (?, ?, 200)`).run(
+    testTrack(1).uri,
+    videoId(2),
+  );
+  const insertFacts = db.prepare(
+    `INSERT INTO video_facts (video_id, title, channel_id, channel_title, description,
+                              duration_seconds, view_count, category_id, published_at,
+                              embeddable, age_restricted, region_blocked, live,
+                              licensed_content, made_for_kids, fetched_at)
+     VALUES (?, 'A title', 'UCtestchannel000000000001', 'A channel', '', 215, 1, '10', NULL,
+             1, 0, 0, 0, 1, 0, ?)`,
+  );
+  for (let n = 1; n <= facts; n += 1) insertFacts.run(videoId(n), candidate.factsFetchedAt);
+  db.prepare(`INSERT INTO settings (key, value) VALUES ('latencyMs', '80')`).run();
+  db.close();
+}
+
+describe('a database from version 1 (before the sync offsets)', () => {
+  it('is upgraded with everything in it kept, and takes offsets from then on', () => {
+    versionOneDatabase();
+
+    const upgraded = opened();
+    expect(upgraded.opened).toMatchObject({ found: 'older', fromVersion: 1, recovery: null });
+    expect(upgraded.describe().userVersion).toBe(SCHEMA_VERSION);
+    expect(upgraded.getTrack(testTrack(1).uri)).toMatchObject({
+      track: testTrack(1),
+      candidates: [testCandidate(videoId(1))],
+      chosenVideoId: videoId(1),
+      pin: { videoId: videoId(3), at: 100 },
+      rejections: [{ videoId: videoId(2), at: 200 }],
+      queriesRun: 1,
+    });
+    expect(upgraded.getTrack(testTrack(2).uri)?.noMatch?.reason).toBe('nothing-found');
+    expect(upgraded.getVideoFacts([videoId(1)]).size).toBe(1);
+    expect(upgraded.getSetting('latencyMs')).toBe(80);
+
+    expect(upgraded.getOffset(testTrack(1).uri, videoId(1))).toBeNull();
+    upgraded.setOffset(testTrack(1), videoId(1), 12.345, 300);
+    upgraded.close();
+
+    const again = opened();
+    expect(again.opened).toMatchObject({ found: 'current', fromVersion: SCHEMA_VERSION });
+    expect(again.getOffset(testTrack(1).uri, videoId(1))).toEqual({ seconds: 12.345, at: 300 });
+    expect(again.getTrack(testTrack(1).uri)?.pin).toEqual({ videoId: videoId(3), at: 100 });
+  });
+
+  it("when damaged, still gives up the user's pins, rejections and settings", () => {
+    versionOneDatabase(file, 300);
+    overwritePageOf(file, 'video_facts_by_age');
+
+    const store = opened();
+    expect(store.opened.found).toBe('damaged');
+    // It has no offsets table: that is no offsets, not a reason to lose the rest.
+    expect(store.opened.recovery?.salvaged).toEqual({
+      pins: 1,
+      rejections: 1,
+      offsets: 0,
+      settings: 1,
+    });
+    expect(store.getTrack(testTrack(1).uri)).toMatchObject({
+      pin: { videoId: videoId(3), at: 100 },
+      rejections: [{ videoId: videoId(2), at: 200 }],
+    });
+    expect(store.getSetting('latencyMs')).toBe(80);
+    expect(store.describe().userVersion).toBe(SCHEMA_VERSION);
   });
 });
 
@@ -253,7 +360,7 @@ describe('a damaged file', () => {
       fromVersion: 0,
       recovery: {
         quarantinedAs: `${file}.corrupt-1`,
-        salvaged: { pins: 0, rejections: 0, settings: 0 },
+        salvaged: { pins: 0, rejections: 0, offsets: 0, settings: 0 },
       },
     });
     expect(sha256(`${file}.corrupt-1`)).toBe(before);
@@ -276,21 +383,37 @@ describe('a damaged file', () => {
     expect(readFileSync(`${file}.corrupt-1`, 'utf8')).toBe('an earlier one');
   });
 
-  it("with damage in a cache table keeps the user's pins, rejections and settings", () => {
+  it("with damage in a cache table keeps the user's pins, rejections, offsets and settings", () => {
     const first = opened();
     const track = testTrack(1);
     first.pinVideo(track, videoId(1), 100);
     first.rejectVideo(track, videoId(2), 200);
     first.rejectVideo(testTrack(2), videoId(3), 300);
+    first.setOffset(track, videoId(1), -4.25, 400);
+    first.setOffset(testTrack(3), videoId(4), 0, 500);
+    first.setOffset(testTrack(3), videoId(5), 7, 600);
     first.setSetting('latencyMs', 80);
     first.setSetting('window', { x: 1, y: 2 });
     first.upsertVideoFacts(Array.from({ length: 300 }, (_, n) => testFacts(videoId(n), n)));
     first.close();
+    // A row the app would never have written is skipped, and the others are copied.
+    rawDatabase((db) => {
+      db.prepare(`UPDATE offsets SET seconds = 1e9 WHERE video_id = ?`).run(videoId(5));
+    });
     overwritePageOf(file, 'video_facts_by_age');
 
     const second = opened();
     expect(second.opened.found).toBe('damaged');
-    expect(second.opened.recovery?.salvaged).toEqual({ pins: 1, rejections: 2, settings: 2 });
+    expect(second.opened.recovery?.salvaged).toEqual({
+      pins: 1,
+      rejections: 2,
+      offsets: 2,
+      settings: 2,
+    });
+    expect(second.getOffset(track.uri, videoId(1))).toEqual({ seconds: -4.25, at: 400 });
+    expect(second.getOffset(testTrack(3).uri, videoId(4))).toEqual({ seconds: 0, at: 500 });
+    expect(second.getOffset(testTrack(3).uri, videoId(5))).toBeNull();
+    expect(second.getTrack(testTrack(3).uri)?.track).toEqual(testTrack(3));
     expect(second.getTrack(track.uri)).toMatchObject({
       track,
       pin: { videoId: videoId(1), at: 100 },

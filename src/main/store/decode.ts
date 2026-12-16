@@ -11,8 +11,9 @@
  * Pure: no I/O. Reports name fields, never values.
  */
 import type { CandidateSource, MatchReason, NoMatchReason, VideoKind } from '@shared/match';
+import { isOffsetSeconds } from '@shared/sync';
 import type { OfficialChannel, RejectCode, TrackQuery, VideoFacts } from '../resolver/types';
-import type { ArtistRecord, NoMatch, StoredCandidate } from './store';
+import type { ArtistRecord, NoMatch, StoredCandidate, StoredOffset } from './store';
 
 export type Check = (value: unknown) => boolean;
 
@@ -231,5 +232,10 @@ export const ARTIST_RECORD: Shape<ArtistRecord> = {
 export const NO_MATCH: Shape<NoMatch> = {
   reason: oneOf(NO_MATCH_REASONS),
   detail: nullable(isText),
+  at: isTime,
+};
+
+export const STORED_OFFSET: Shape<StoredOffset> = {
+  seconds: isOffsetSeconds,
   at: isTime,
 };

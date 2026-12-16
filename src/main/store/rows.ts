@@ -1,7 +1,7 @@
 /**
  * Turns database rows into the store's contract types, and says which field is wrong when one
- * does not fit. Column names are schema version 1's (`schema.ts`); `sqlite-store.ts` reads with
- * them, and `salvage.ts` uses them to read the user's data out of a damaged file.
+ * does not fit. Column names are those of the current schema (`schema.ts`); `sqlite-store.ts`
+ * reads with them, and `salvage.ts` uses them to read the user's data out of a damaged file.
  *
  * Pure: a row is a plain object of column values, typed `unknown` because a database file can
  * hold anything. No I/O.
@@ -12,6 +12,7 @@ import {
   NO_MATCH,
   OFFICIAL_CHANNELS,
   STORED_CANDIDATE,
+  STORED_OFFSET,
   TRACK_QUERY,
   VIDEO_FACTS,
   firstProblem,
@@ -22,7 +23,7 @@ import {
   parseJson,
   type Shape,
 } from './decode';
-import type { ArtistRecord, NoMatch, StoredCandidate, UserChoice } from './store';
+import type { ArtistRecord, NoMatch, StoredCandidate, StoredOffset, UserChoice } from './store';
 
 export type Row = Readonly<Record<string, unknown>>;
 
@@ -86,6 +87,11 @@ export function officialChannelsFromRow(row: Row): OfficialChannel[] | null {
 /** A `tracks` row's count of search queries answered; null when it is not a count. */
 export function queriesRunFromRow(row: Row): number | null {
   return isCount(row.queries_run) ? (row.queries_run as number) : null;
+}
+
+/** An `offsets` row's offset. */
+export function offsetFromRow(row: Row): Decoded<StoredOffset> {
+  return decoded({ seconds: row.seconds, at: row.set_at }, STORED_OFFSET);
 }
 
 export function candidateFromRow(row: Row): Decoded<StoredCandidate> {

@@ -1,25 +1,30 @@
 /**
  * Copies the user's own data out of a damaged database that `database.ts` has moved aside, into
- * the new one: pins, "wrong video" rejections and settings. Everything else in the file is a
- * cache that fills again as songs play, so it is left behind.
+ * the new one: pins, "wrong video" rejections, sync offsets and settings. Everything else in the
+ * file is a cache that fills again as songs play, so it is left behind.
  *
  * Best effort by design. The file is opened read-only; each table is read row by row until the
  * first unreadable page, and what was read before it is kept; a row that does not decode is
- * skipped. Nothing here throws.
+ * skipped. A table the file does not have is read as empty: a damaged file can be from any
+ * version, and one from before migration 2 has no `offsets`. Nothing here throws.
  *
- * The queries name schema version 1's columns (`schema.ts`). A migration that renames them must
- * update these, or salvage quietly finds nothing.
+ * The queries name the columns as the migrations made them (`schema.ts`): `tracks`,
+ * `rejections` and `settings` from version 1, `offsets` from version 2. A migration that
+ * renames them must update these, or salvage quietly finds nothing.
  */
 import Database from 'better-sqlite3';
 import { isId, isText, isTime, parseJson } from './decode';
-import { trackQueryFromRow, type Row } from './rows';
+import { offsetFromRow, trackQueryFromRow, type Row } from './rows';
 import type { JsonValue, Store } from './store';
 
 export interface Salvaged {
   pins: number;
   rejections: number;
+  offsets: number;
   settings: number;
 }
+
+const NOTHING: Salvaged = { pins: 0, rejections: 0, offsets: 0, settings: 0 };
 
 const PINS = `
   SELECT uri, kind, name, artist, album, album_artist, duration_seconds, pinned_video_id, pinned_at
@@ -30,10 +35,15 @@ const REJECTIONS = `
          r.video_id, r.rejected_at
   FROM rejections r JOIN tracks t ON t.uri = r.track_uri`;
 
+const OFFSETS = `
+  SELECT t.uri, t.kind, t.name, t.artist, t.album, t.album_artist, t.duration_seconds,
+         o.video_id, o.seconds, o.set_at
+  FROM offsets o JOIN tracks t ON t.uri = o.track_uri`;
+
 const SETTINGS = `SELECT key, value FROM settings`;
 
 export function salvageUserData(file: string, into: Store): Salvaged {
-  const salvaged: Salvaged = { pins: 0, rejections: 0, settings: 0 };
+  const salvaged: Salvaged = { ...NOTHING };
   let db: Database.Database;
   try {
     db = new Database(file, { readonly: true, fileMustExist: true });
@@ -56,6 +66,14 @@ export function salvageUserData(file: string, into: Store): Salvaged {
         into.rejectVideo(track.value, videoId as string, at as number);
         salvaged.rejections += 1;
       });
+      eachRow(db, OFFSETS, (row) => {
+        const track = trackQueryFromRow(row);
+        const offset = offsetFromRow(row);
+        const { video_id: videoId } = row;
+        if (!track.ok || !offset.ok || !isId(videoId)) return;
+        into.setOffset(track.value, videoId as string, offset.value.seconds, offset.value.at);
+        salvaged.offsets += 1;
+      });
       eachRow(db, SETTINGS, (row) => {
         const value = parseJson(row.value);
         if (!isId(row.key) || !isText(row.value) || value === undefined) return;
@@ -65,7 +83,7 @@ export function salvageUserData(file: string, into: Store): Salvaged {
     });
   } catch {
     // The new database could not commit, so nothing was copied.
-    return { pins: 0, rejections: 0, settings: 0 };
+    return { ...NOTHING };
   } finally {
     db.close();
   }

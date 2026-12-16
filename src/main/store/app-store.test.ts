@@ -67,7 +67,7 @@ describe('openAppStore', () => {
     expect(appStore.store.opened.found).toBe('damaged');
     expect(describeOpening(appStore)).toBe(
       'vibes: the store file was damaged; it was moved aside and a new one started ' +
-        '(0 pins, 0 rejections and 0 settings copied over)',
+        '(0 pins, 0 rejections, 0 sync offsets and 0 settings copied over)',
     );
   });
 });

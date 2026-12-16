@@ -44,9 +44,10 @@ export function describeOpening({ store, problem }: AppStore): string | null {
   }
   const { recovery } = store.opened;
   if (recovery === null) return null;
-  const { pins, rejections, settings } = recovery.salvaged;
+  const { pins, rejections, offsets, settings } = recovery.salvaged;
   return (
     'vibes: the store file was damaged; it was moved aside and a new one started ' +
-    `(${String(pins)} pins, ${String(rejections)} rejections and ${String(settings)} settings copied over)`
+    `(${String(pins)} pins, ${String(rejections)} rejections, ${String(offsets)} sync offsets ` +
+    `and ${String(settings)} settings copied over)`
   );
 }

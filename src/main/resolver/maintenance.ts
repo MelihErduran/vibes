@@ -18,8 +18,8 @@
  *    which the 30-day rule does not touch). A video YouTube has moved to another channel
  *    (D-030) loses that channel's standing, as it should.
  *
- * The user's own decisions (pins, "wrong video") and vibes's own observations (player
- * failures) are never touched.
+ * The user's own decisions (pins, "wrong video", sync offsets) and vibes's own observations
+ * (player failures) are never touched.
  */
 import type { Store, StoredTrack } from '../store/store';
 import { YOUTUBE_DATA_MAX_AGE_MS } from '../store/store';

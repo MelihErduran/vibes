@@ -9,6 +9,7 @@
  * transaction, so a bad record leaves nothing half-written.
  */
 import type Database from 'better-sqlite3';
+import { isOffsetSeconds } from '@shared/sync';
 import type { TrackQuery, VideoFacts } from '../resolver/types';
 import { openDatabase, type OpenedDatabase } from './database';
 import {
@@ -34,6 +35,7 @@ import {
   candidateFromRow,
   idOrNull,
   noMatchFromRow,
+  offsetFromRow,
   officialChannelsFromRow,
   pinFromRow,
   queriesRunFromRow,
@@ -220,6 +222,16 @@ export function createSqliteStore(
       ON CONFLICT (track_uri, video_id) DO UPDATE SET rejected_at = excluded.rejected_at`),
     unreject: db.prepare<[string, string]>(
       `DELETE FROM rejections WHERE track_uri = ? AND video_id = ?`,
+    ),
+    getOffset: db.prepare<[string, string], Row>(
+      `SELECT seconds, set_at FROM offsets WHERE track_uri = ? AND video_id = ?`,
+    ),
+    setOffset: db.prepare<[string, string, number, number]>(`
+      INSERT INTO offsets (track_uri, video_id, seconds, set_at) VALUES (?, ?, ?, ?)
+      ON CONFLICT (track_uri, video_id) DO UPDATE SET
+        seconds = excluded.seconds, set_at = excluded.set_at`),
+    clearOffset: db.prepare<[string, string]>(
+      `DELETE FROM offsets WHERE track_uri = ? AND video_id = ?`,
     ),
     tracksScoredBefore: db
       .prepare<[number, number], string>(
@@ -497,6 +509,33 @@ export function createSqliteStore(
       requireValue(uri, isId, 'uri');
       requireValue(videoId, isId, 'videoId');
       return statements.unreject.run(uri, videoId).changes > 0;
+    },
+
+    getOffset(uri, videoId) {
+      requireValue(uri, isId, 'uri');
+      requireValue(videoId, isId, 'videoId');
+      const found = statements.getOffset.get(uri, videoId);
+      if (found === undefined) return null;
+      const decoded = offsetFromRow(found);
+      if (decoded.ok) return decoded.value;
+      damaged('offsets', decoded.field);
+      return null;
+    },
+
+    setOffset(track, videoId, seconds, at) {
+      requireValue(videoId, isId, 'videoId');
+      requireValue(seconds, isOffsetSeconds, 'seconds');
+      requireValue(at, isTime, 'at');
+      transaction(() => {
+        upsertTrack(track);
+        statements.setOffset.run(track.uri, videoId, seconds, at);
+      });
+    },
+
+    clearOffset(uri, videoId) {
+      requireValue(uri, isId, 'uri');
+      requireValue(videoId, isId, 'videoId');
+      return statements.clearOffset.run(uri, videoId).changes > 0;
     },
 
     listTracksScoredBefore(cutoff, limit) {

@@ -12,9 +12,9 @@
  * - A damaged file (not a database, or failing `PRAGMA quick_check`) is moved aside, never
  *   deleted: `vibes.sqlite3` becomes `vibes.sqlite3.corrupt-1` (the next free number), with its
  *   `-wal` and `-shm` files, and a new database is started in its place. Most of what was in it
- *   is a cache that fills again as songs play, but pins, rejections and settings are the user's,
- *   so `salvage.ts` copies whatever of them can still be read into the new database, and the
- *   moved file stays for anyone who wants to try harder (`sqlite3 .recover`).
+ *   is a cache that fills again as songs play, but pins, rejections, sync offsets and settings
+ *   are the user's, so `salvage.ts` copies whatever of them can still be read into the new
+ *   database, and the moved file stays for anyone who wants to try harder (`sqlite3 .recover`).
  *
  * Damage that appears while the app runs (a failing disk, say) is not handled here: statements
  * throw, and the next launch's check moves the file aside.
