@@ -2,78 +2,41 @@
 
 Read this first in a new session. It says where the project stands, what is waiting on Melih, and what to do next. Update it whenever work stops: at the end of a milestone, or midway if a session ends early.
 
-Last updated: 2026-12-15, with M5 merged and Melih's list of improvements written down. Nothing on the list is started.
+Last updated: 2026-12-16, with Melih's list of improvements built on the branch `improvements` and waiting for him to look.
 
 ## Where things stand
 
-- **M0 to M5 are done** and on `main`. Melih merged M5 (Mac polish, D-053 to D-057) on 2026-12-15. Apart from the list below, his words were "everything else is really good so far".
-- **Next: the list below**, which he wants to work on from 2026-12-16. Suggested after it: M7 (match manager), then M8 (demo mode); he has not settled the order. M6 waits for the D-017 decision.
-- **Not reported yet:** whether he did the checks at the screen further down, the first run of the packaged app above all.
-- **What last passed, on 2026-12-15 before the merge:** `npm run check` (104 files, 2,966 tests), the packaged smoke check, `npm run live`, and `npm run live -- --plays`. `npm run live -- --lock` passed but for Spotify's reopening, which cannot be judged while his Spotify is in full screen (D-053).
+- **M0 to M5 are done** and on `main`. Melih runs the packaged app and says it works (2026-12-16).
+- **His list of improvements is built** (D-058 to D-063), except that YouTube's title cannot be removed. It waits for his look and his word before it is merged (D-039).
+- **After it:** M7 (match manager), then M8 (demo mode); he has not settled the order. M6 waits for the D-017 decision.
+- **What last passed, on 2026-12-16:** `npm run check` (3,032 tests) and the packaged smoke check, every step in step. `npm run live` was not run: nothing under `now-playing/` or in the sync engine changed, and he was not asked.
 
-## Improvements: Melih's list (2026-12-15)
+## The improvements, for Melih to look at
 
-In the order suggested for building them. Work on a branch of its own (D-002), with a commit per item. What YouTube allows was read in its player documentation on 2026-12-15.
+1. **Nudges** of 5 s, and an offset that can be typed (D-059).
+2. **Full screen:** the video has the whole height; the song's name comes for a few seconds with a new song or the mouse, and can be made to stay in the settings (D-060). The mouse pointer hides with it.
+3. **"Cover"** beside "Lyrics", ⌃⌥⌘C, and in the menus; for every song in the settings. No search is spent on a song that shows its cover (D-061).
+4. **Kept per song:** cover or video, lyrics or not, and a shift of the lyrics' times (D-061). He wants to work on this more later.
+5. **YouTube's own controls,** a setting, as the experiment he asked for (D-063). It works. One press of CC, or one choice of quality, lasts with the setting off again, so it is needed once.
+6. **YouTube's title** shows for about 4 s after every load, play and seek, whatever the app does (D-062).
 
-### 1. Bigger nudges
+**For him to decide about the title.** Both ways are allowed by YouTube, and they can go together:
 
-- **Asked for:** larger steps in the video sync. He expects it to matter less once M7 can edit offsets.
-- **Today:** `NUDGES` in `src/renderer/src/sync/sync-actions.ts` is ±0.1 s and ±1 s. An offset may be up to an hour either way, so only the buttons are missing.
-- **Suggested:** add ±5 s, and let the offset itself be typed. The sync row already scrolls sideways under about 800 px, so check the narrow window.
+- **Small corrections by speed instead of by seeks** (Claude's recommendation). A seek brings the title back for 4 s; a moment at 1.25 or 0.75 does not, and was exact to about 10 ms in the spike. It would put up to about 0.4 s right, unseen. The first 4 s of each song stay as they are. It changes the sync engine's rule (D-043), so it needs `npm run live -- --lock`, with his permission.
+- **The video starts small beside the cover** and grows once the title has gone. The title is still there, only smaller.
 
-### 2. Full screen: the song's name without a smaller video
-
-- **Asked for:** the name and artist in a block, transparent or not, instead of making the video slightly smaller.
-- **Not possible as a block on the video:** YouTube forbids overlays in front of any part of the player, see-through ones included (CLAUDE.md, guardrails).
-- **Today:** a 40 px strip under the video (`.app[data-mode='full'] .now-playing` in `styles.css`). On a 16:9 display it costs the video those 40 px. On a 16:10 one it should cost nothing, because the video leaves more than that free anyway.
-- **Suggested:** the video takes the whole height, and the strip appears for a few seconds when the song changes or the mouse moves, with the video giving way for it and growing back. On an ultrawide the left panel already names the song, so the strip can go there.
-- **Check:** that resizing the player does not make it stutter or load again, and that Exit and the other buttons in the strip stay reachable.
-
-### 3. Album cover instead of the video
-
-- **Asked for:** a switch to the cover, above all together with the lyrics.
-- **Today:** the cover screen exists, with the lyrics on its right half, but shows only when there is no video (`stageContent` in `src/renderer/src/player/stage-plan.ts`, `layoutFor` with `video: false`).
-- **Suggested:** a "Cover" button beside "Lyrics", a menu bar item, and perhaps a hotkey. The video must stop while the cover shows, because a player nobody sees may not play. Going back to the video puts it where the song is.
-- **Worth having:** while the cover is the choice for every song, a new song need not be searched for, which saves the day's 100 searches.
-
-### 4. Options saved per song
-
-- **Asked for:** "save per song options".
-- **Today, saved per song:** the sync offset (per video), a pinned video, and the videos turned down. **For all songs at once:** the "Lyrics" button.
-- **Suggested:** also save per song cover or video (item 3), lyrics shown or not, and a shift for the lyrics' times (under "Left over from M4"). A song with no choice of its own follows the general setting.
-- **How:** a new table (migration 4). These are the user's data, so `salvage.ts` has to copy them out of a damaged file too. Do it together with item 3.
-- **To ask Melih:** whether he means anything beyond these.
-
-### 5. More YouTube options: captions, quality
-
-- **Asked for:** captions off, quality, and so on.
-- **What YouTube offers:**
-  - Captions: no documented way to turn them off. `cc_load_policy=1` forces them on; without it the viewer's own preference decides. We do not set it.
-  - Quality: nothing. The functions for it have done nothing since before 2019, and YouTube chooses by "viewing conditions". `onPlaybackQualityChange` still reports what it chose.
-- **First find out** whether the captions he saw are YouTube's or part of the picture. Part of the picture cannot be removed; "Wrong video" may find another upload.
-- **Suggested:** a setting that shows YouTube's own controls (`controls: 1` in `src/player-host/host.ts`, now 0), which should bring its captions button and its settings menu. To test: whether the choice lasts to the next video, and what the sync lock does when someone pauses or seeks in the player. The app must stay silent whatever is pressed there (D-009). It needs the player to be created again.
-- **Also:** show the quality in the debug panel, then see whether a larger player gets a better one.
-
-### 6. YouTube's title when a song first opens
-
-- **Asked for:** not to see the title and the rest that also show when the mouse moves over the player.
-- **What YouTube says:** the title and channel always show before playback, when paused and at the end. The parameter that hid them (`showinfo`) was removed in 2018. Covering or cropping them is forbidden, so this may not be fixable completely.
-- **First measure**, with `spikes/youtube`: how long it stays, and whether it comes with every song, or only with the first one, a seek or a pause. `controls: 1` (item 5) may change it too.
-- **If it always shows:** one allowed way is to start the video small beside the cover and let it grow once the title has gone. Whether that looks better is for Melih to say.
-
-### Small things that could go with these
-
-Claude's suggestions, described further down: hide the mouse pointer in full screen (with item 2), shift the lyrics' times (with item 4), a first guess for videos with an intro, and the Genius spike.
+**Not seen yet with the real player:** full screen, that is the video making room for the strip without a stutter, the mouse over the player bringing the strip back, and the pointer hiding there. `npm run smoke -- packaged --full` checks the first; it takes over the display for about two minutes, so agree on a moment. The only try was spoiled by the window being minimized.
 
 ## Waiting on Melih
 
-1. **The M4 look and words:** the size and weight of the lyrics, how dark the backdrop is and how fast it drifts (`styles.css`), and the buttons' words "Lyrics", "Mini", "Full screen", "On top", "Back", "Exit" (`src/renderer/src/layout/ViewButtons.tsx`).
-2. **The list of channels trusted for live and studio clips** (`SESSION_CHANNELS` in `src/main/resolver/core/vocabulary.ts`): he may know more, Turkish ones above all.
-3. **The M3 wording and look** (D-044): everything in `src/renderer/src/sync/sync-text.ts`, and the row itself. Under about 800 px of width it scrolls sideways.
-4. **Choices in the M2 window** that were kept neutral and are his (D-037): the controls row and its labels, every message in `src/renderer/src/match/match-text.ts`, and the debug panel's new fields. The M1 choices (D-025) are still open too.
-5. **The M1 checks that need him at the screen** (below). Still open.
-6. **More fixture kinds, if he wants them.** The ten have no live version, no visualizer-only track, no English video with a long intro, and no song whose best clip is a live one. `npm run fixtures:capture` adds the track Spotify is playing; `npm run fixtures:record` then records it (two or three searches).
-7. **Policy:** the two risks in D-017 and the scoring question in D-031. None blocks a personal build; M6 and open-sourcing need them decided.
+1. **The look and words of the improvements:** "Cover", the settings' new sections, the lyrics' field at the end of the sync row, and how long the strip stays in full screen (`STRIP_MS` in `src/renderer/src/layout/strip-presence.ts`).
+2. **The M4 look and words:** the size and weight of the lyrics, how dark the backdrop is and how fast it drifts (`styles.css`), and the buttons' words "Lyrics", "Mini", "Full screen", "On top", "Back", "Exit" (`src/renderer/src/layout/ViewButtons.tsx`).
+3. **The list of channels trusted for live and studio clips** (`SESSION_CHANNELS` in `src/main/resolver/core/vocabulary.ts`): he may know more, Turkish ones above all.
+4. **The M3 wording and look** (D-044): everything in `src/renderer/src/sync/sync-text.ts`, and the row itself. Under about 800 px of width it scrolls sideways.
+5. **Choices in the M2 window** that were kept neutral and are his (D-037): the controls row and its labels, every message in `src/renderer/src/match/match-text.ts`, and the debug panel's new fields. The M1 choices (D-025) are still open too.
+6. **The M1 checks that need him at the screen** (below). Still open.
+7. **More fixture kinds, if he wants them.** The ten have no live version, no visualizer-only track, no English video with a long intro, and no song whose best clip is a live one. `npm run fixtures:capture` adds the track Spotify is playing; `npm run fixtures:record` then records it (two or three searches).
+8. **Policy:** the two risks in D-017 and the scoring question in D-031. None blocks a personal build; M6 and open-sourcing need them decided.
 
 ## The fixtures
 
@@ -83,7 +46,7 @@ Ten tracks in `src/main/resolver/fixtures/tracks.json`, each with the answer Mel
 
 Use the debug panel: "on screen" says whether the player may play, "spotify" says what the app thinks Spotify is doing, "event" is the last thing the clock noticed.
 
-1. **The first run of the packaged app, and macOS's permission prompt** (D-055, D-056). Run `npm run package`, then open `release/mac-arm64/vibes.app` from Finder with Spotify open.
+1. **The first run of the packaged app, and macOS's permission prompt** (D-055, D-056). Melih says the packaged app works (2026-12-16); whether he went through these one by one is not known. Run `npm run package`, then open `release/mac-arm64/vibes.app` from Finder with Spotify open.
    - The setup shows, and macOS asks nothing until Continue. Then it asks whether vibes may control Spotify. Allow: "Connected to Spotify" within a second or two.
    - Paste the YouTube key in the next step, or later in Settings.
    - To see the refusal: quit vibes, run `tccutil reset AppleEvents io.github.meliherduran.vibes`, open vibes again and choose Don't Allow. The strip should say "vibes is not allowed to read Spotify" and where to fix it. After turning it on in System Settings > Privacy & Security > Automation, the track should appear within about 5 s without restarting vibes.
@@ -104,7 +67,7 @@ Use the debug panel: "on screen" says whether the player may play, "spotify" say
 
 ## Starting a session
 
-Start the improvements on a new branch from `main`; merge it and delete the branch when Melih approves (D-039).
+The branch is `improvements`. Merge it into `main` and delete it when Melih approves (D-039).
 
 ```sh
 npm install      # only if node_modules is missing
@@ -122,8 +85,7 @@ npm run check    # should pass before anything is changed
 - **No real song has shown a loose clip yet.** None of the ten fixtures has one; the behaviour is tested against the simulated player only (D-049).
 - **Full screen on a second display** is tested with a simulated window only: one display was connected.
 - **The mini player does not float over another app's full-screen window** (D-051), and Melih's Spotify is in full screen. The window setting that allows it takes the Dock icon away while it is on, and he chose to keep the Dock icon (D-054).
-- **Lyrics can be a second or so off** where LRCLIB's versions disagree about the times (D-048). There is no way yet to pick another version or shift them.
-- **Full screen does not hide the mouse pointer.**
+- **Lyrics can be a second or so off** where LRCLIB's versions disagree about the times (D-048). Their times can be shifted per song (D-061); there is no way yet to pick another version.
 
 ## Left over from M3, none of it blocking
 

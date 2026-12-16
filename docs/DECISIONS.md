@@ -850,7 +850,7 @@ It shows for 6 s when the song changes and 2.5 s after the mouse moves or a key 
 
 ## D-062 · 2026-12-16 · What YouTube draws over its video, and when, measured
 
-`npx electron spikes/youtube/chrome.cjs` (about a minute, `--controls=0|1`): the app's player parameters in the app's nested frames, a picture every 250 ms, and how visible each thing is from its computed style in YouTube's own frame. Only the spike looks in there; the app never does. Four videos. The times are from the five runs after the spike had learned YouTube's new names for these parts (three with `controls: 1`); the pictures of four earlier runs agree.
+`npx electron spikes/youtube/chrome.cjs` (about a minute, `--controls=0|1`): the app's player parameters in the app's nested frames, a picture every 250 ms, and how visible each thing is from its computed style in YouTube's own frame. Only the spike looks in there; the app never does. Four videos. The times are from the five runs after the spike had learned YouTube's new names for these parts (three with `controls: 1`); the pictures of one earlier run agree.
 
 | After                                      | Title, channel, pause button, "More videos" and logo |
 | ------------------------------------------ | ---------------------------------------------------- |
@@ -860,17 +860,17 @@ It shows for 6 s when the song changes and 2.5 s after the mouse moves or a key 
 | A pause                                    | not at all, except in one run                        |
 | A change of speed (1.25 and back)          | not at all                                           |
 
-- **Two readings stand out:** one load of fifteen kept it until 6.5 s, and one pause of five brought it for 2 s. The Mac was in use, so a mouse passing over the window may have done it. Not looked into.
+- **Two readings stand out:** one load of thirteen kept it until 6.5 s, and one pause of five brought it for 2 s. The Mac was in use, so a mouse passing over the window may have done it. Not looked into.
 - **`controls: 1` changes none of it**, and adds its own buttons for the same 4 s.
 - **So every correction of the lock brings the title back.** In steady play there are none (D-046), but one that comes 2 s after the start makes 4 s into 6.
 - **It cannot be removed.** No documented parameter does it, and covering, cropping or starting the video unseen are all forbidden.
-- **Speed changes are exact enough to correct with.** Ten trials of 0.4 to 1.6 s at 1.25 or 0.75: the video moved by a quarter of that time, less 18 to 30 ms every time, and nothing was drawn. D-045 ruled speed changes out on the brief's advice, without a measurement. Not changed here: it is the lock's central rule, so Melih decides (`docs/NEXT.md`).
+- **Speed changes are exact enough to correct with.** Ten trials of 0.4 to 1.6 s at 1.25 or 0.75: the video moved by a quarter of that time, less 18 to 30 ms every time, and nothing was drawn. D-043 ruled speed changes out on the brief's advice, with no measurement of our own. Not changed here: it is the lock's central rule, so Melih decides (`docs/NEXT.md`).
 
 ## D-063 · 2026-12-16 · YouTube's own controls, as a setting
 
 **"Show its own controls over the video", off by default**, creates the player with `controls: 1`. That is the only documented way to captions and quality. Tried with the real player in the real window, with a made-up song:
 
-- **Captions** are on by YouTube's own default for a muted player. One press of CC turns them off for the next videos too, after a restart too, and also once the setting is off again. YouTube keeps that choice practically for good.
+- **Captions** were on from the start, with nothing stored and nothing asked for. One press of CC turns them off for the next videos too, after a restart too, and also once the setting is off again. YouTube keeps that choice practically for good.
 - **Quality** can be chosen in the menu under the gear, up to 2160p, and is kept the same way for about a year. Left alone, YouTube goes by the size of the player: 480p in the smallest window, 1080p at 1120x760, 1440p at 1500x900 (Retina). So a larger player does get a better one. The debug panel shows it, from `onPlaybackQualityChange`.
 - **So the setting is needed once**, and can then be off again. The settings window says so.
 - **Pressing the rest does no harm.** Pause is undone at once and the video is in step 0.7 s later; a seek is put right in 1.1 s. Unmute is never heard: the window itself is muted, and the host mutes the player again within 250 ms. Another speed is set back to normal by the host (`onPlaybackRateChange`), or the lock would seek for ever. The title and "More videos" open the browser, as they did before.
