@@ -647,3 +647,22 @@ It found two things, both fixed:
 - The three corrections have one cause: Spotify says "playing" 75 to 350 ms before the sound moves (D-027), so the video starts up to about 0.2 s ahead, and is put right 2.6 to 3 s later. Starting the video a little late on purpose, or correcting sooner after an event, would shorten that. Not done: it is inside the target, and Melih has not seen it yet.
 - The step that reopens Spotify could not be judged, because Spotify's window opened over the app.
 - Not covered: loading another video at each track change (there is one video for all), ads, Bluetooth, real sleep, and a slow connection.
+
+## D-047 · 2026-12-15 · Melih's answers at the start of M4
+
+- **Background videos.** For now the album art. Later, perhaps, studio sessions and clips of the artist, with the album art as the last resort. What M4 takes from it: when a song has no official video, the app goes looking for a live or studio clip of that song (D-049). Clips of the artist that are not of the song stay for later.
+- **No slideshow in M4.** The brief has one of artist photos and the artist's other covers. He was asked whether "album art for now" leaves it out, was told that photos can show the wrong artist for a small name, and took that suggestion. So no Deezer, fanart.tv or Wikimedia requests yet.
+- **Look and layout**, all as suggested to him: a still cover over a slowly moving blurred copy of itself; lyrics beside a video only where there is room to spare, with a button that forces them; on an ultrawide the video in the middle, lyrics on its right, cover and track on its left; full screen without the control rows and the debug panel; the mini player on top of other windows by default and dragged by its text strip.
+- **No lyrics in the mini player.** His words.
+- **His Spotify** may be used by the live check in this session (D-020).
+- Subagents only for a large, separate piece, announced first. None is planned for M4.
+
+## D-048 · 2026-12-15 · Lyrics: LRCLIB's search, not its exact lookup
+
+Measured with `spikes/lyrics/probe.mjs` on the ten fixture tracks.
+
+- **The brief's `/api/get` finds 4 of 10.** It wants the song's length to within about 2 s, and crossfade makes Spotify report it short (D-011): here by about 4 s. Leaving the album out changed nothing.
+- **`/api/search` finds 8 of 10**, 7 of them with times: title and artist only, up to 20 entries, about 0.2 to 0.6 s. The two without any are a small artist's song and a sped-up version. So the app searches, and judges the length itself.
+- **The entries need judging.** The same text comes several times, with lengths from 244 s short to 167 s long. Where the length fits, times can still differ between entries by a second or two, so the version most entries agree on is the one to take.
+- **The User-Agent** is the app's name and version, without the contact of D-029: LRCLIB asks for a descriptive one, not for a contact, and that decision named the services it was for.
+- The probe prints coverage only, never a line of lyrics, and asks only about the committed fixture tracks.

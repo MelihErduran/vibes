@@ -96,8 +96,8 @@ Follow-ups from M2, none of them blocking:
   - If it earns its place it is one more adapter behind `FreeSources` (`src/main/resolver/sources/`), a new host in the allowlist and a DECISIONS entry. Its link is a candidate like any other: checked with `videos.list` and scored.
   - Why it matters more than it did: on the ten fixture tracks the free sources gave no video link at all, and an official channel for two of seven artists (D-038). Every new track costs one or two of the day's 100 searches.
   - Not for lyrics: the API returns no lyric text, getting it would mean scraping genius.com, and Genius lyrics carry no timestamps. Synced lyrics stay with LRCLIB (M4).
-- **Background videos** (Melih, 2026-12-14): something to show when a song has no music video and no visualizer, besides the album art. He has it in mind as a future spec; it is not written down yet. Ask him for it before M4's fallbacks are designed. An artist's "Official Audio" upload is not that fallback (D-039).
-- **LRCLIB's coverage of small Turkish artists** is unmeasured. Start M4's lyrics work with a quick spike on the fixture tracks.
+- **Clips of the artist as a background** (Melih, 2026-12-14 and 15): when a song has no video and no live or studio clip of its own, show something of the artist's (a studio session, a clip of another song) before falling back to the album art. For after M4 (D-047). The artist's uploads can be listed with `playlistItems.list`, which costs a unit and not a search; that needs the artist's channel id, which the free sources gave for two of seven fixture artists, and which a found video's facts also carry. An artist's "Official Audio" upload is not that fallback (D-039).
+- **The slideshow** of artist photos and other covers (the brief's M4) was left out on purpose (D-047).
 
 ## Later milestones: what M0 to M3 already tell us
 
