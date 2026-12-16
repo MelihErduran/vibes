@@ -9,6 +9,9 @@
 //   npm run live -- --out <dir>                  the same, writing into <dir> (outside the repo)
 //   npm run live -- --lock                       the same steps with a video, and judges the
 //                                                sync lock too (scripts/live-lock.mjs)
+//   npm run live -- --plays [n]                  only play and pause, n times (20): how long the
+//                                                video takes to be in step after a play
+//                                                (scripts/live-plays.mjs). Measures, judges nothing
 //   npm run live -- --restore --out <dir>        puts Spotify back as a run that died left it
 //   npm run live -- --analyse --out <dir>        analyses a finished run again (no Spotify);
 //                                                a --lock run is judged as one, or add --lock
@@ -71,6 +74,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { analyseLock, lockStepLines, lockSummaryLines } from './live-lock.mjs';
+import { analysePlays, playsLines } from './live-plays.mjs';
 
 const EXIT_CODE = { pass: 0, fail: 2, inconclusive: 3 };
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -134,6 +138,12 @@ const SEEK_BACK_S = 20;
  */
 const END_MARGIN_S = 13;
 
+/**
+ * A play of `--plays`, and the pause after it. The play is long enough for the slowest correction
+ * seen (D-052: in step after 4.09 s), the pause for the video to be put on the song's frame.
+ */
+const PLAYS = { count: 20, playMs: 5_000, pausedMs: 2_500 };
+
 /** Steady play shorter than this says too little: the song is too short for the check. */
 const MIN_STEADY_S = 20;
 
@@ -142,7 +152,7 @@ class Abort extends Error {}
 // ---- Arguments and files -----------------------------------------------------------------------
 
 function parseArguments(argv) {
-  const options = { out: null, restore: false, analyse: false, lock: false };
+  const options = { out: null, restore: false, analyse: false, lock: false, plays: null };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--out' && argv[i + 1] !== undefined) {
       options.out = resolve(argv[i + 1]);
@@ -153,9 +163,14 @@ function parseArguments(argv) {
       options.analyse = true;
     } else if (argv[i] === '--lock') {
       options.lock = true;
+    } else if (argv[i] === '--plays') {
+      const count = Number(argv[i + 1]);
+      if (Number.isInteger(count) && count > 0) i += 1;
+      options.plays = Number.isInteger(count) && count > 0 ? count : PLAYS.count;
+      options.lock = true;
     } else {
       console.error(
-        'usage: live-check.mjs [--lock] [--out <dir>] | --restore --out <dir> | ' +
+        'usage: live-check.mjs [--lock | --plays [n]] [--out <dir>] | --restore --out <dir> | ' +
           '--analyse [--lock] --out <dir>',
       );
       process.exit(64);
@@ -694,6 +709,33 @@ async function playAndSeek(ctx) {
   beginStep('I', 'play');
   await act(ctx, 'play');
   await sleep(WAIT.settle);
+}
+
+/** `--plays`: the song played and paused over and over, and nothing else. */
+async function playManyTimes(ctx, count) {
+  const perPlay = PLAYS.playMs / 1000 + 0.5;
+  const needed = count * perPlay + END_MARGIN_S;
+  const { durationSeconds } = ctx.original;
+  if ((durationSeconds ?? 0) < needed + 1) {
+    throw new Abort(
+      `The paused song is too short for ${count} plays (${durationSeconds} s; they take ` +
+        `${needed + 1} s)`,
+    );
+  }
+  if (ctx.saved.position + needed > durationSeconds) {
+    beginStep('B0', 'Make room: move the paused song to 1 s');
+    await act(ctx, 'seek', 1);
+    await sleep(WAIT.settle);
+  }
+  beginStep('B', 'Paused baseline');
+  await sleep(WAIT.baseline);
+  for (let i = 1; i <= count; i += 1) {
+    beginStep(`P${String(i).padStart(2, '0')}`, `play ${i} of ${count}`);
+    await act(ctx, 'play');
+    await sleep(PLAYS.playMs);
+    await act(ctx, 'pause');
+    await sleep(PLAYS.pausedMs);
+  }
 }
 
 async function changeTracks(ctx) {
@@ -1896,10 +1938,14 @@ async function main() {
     if (!(await ctx.controller.ready())) throw new Abort('The controller did not start');
     await prepare(ctx);
     await startTheApp(ctx);
-    await playAndSeek(ctx);
-    await changeTracks(ctx);
-    await helperTrouble(ctx);
-    await quitAndRelaunch(ctx);
+    if (options.plays !== null) {
+      await playManyTimes(ctx, options.plays);
+    } else {
+      await playAndSeek(ctx);
+      await changeTracks(ctx);
+      await helperTrouble(ctx);
+      await quitAndRelaunch(ctx);
+    }
     beginStep('Q', 'Restore Spotify');
     ctx.restore = await restoreSpotify((verb, arg) => act(ctx, verb, arg), ctx.saved, {
       trackKnown: true,
@@ -1938,6 +1984,7 @@ async function main() {
     abortReason: ctx.abortReason,
     // Only a --lock run says so, so that run.json stays as it was for the others.
     ...(ctx.lock ? { lock: true } : {}),
+    ...(options.plays === null ? {} : { plays: options.plays }),
     steps,
   };
   writeJson(join(outDir, 'run.json'), run);
@@ -1949,6 +1996,7 @@ async function main() {
  * lock is judged too for a --lock run (`run.lock`), or when `judgeLock` asks for it.
  */
 function report(run, trace, judgeLock = false) {
+  if (run.plays !== undefined) return reportPlays(run, trace);
   const analysis = analyse({ app: { trace }, original: run.original, restore: run.restore });
   const lock = run.lock === true || judgeLock ? analyseLock({ steps, trace }) : null;
   if (lock !== null) analysis.lock = lock;
@@ -1973,6 +2021,29 @@ function report(run, trace, judgeLock = false) {
   writeJson(join(run.outDir, 'result.json'), result);
   printSummary(result);
   return EXIT_CODE[result.outcome];
+}
+
+/** The same for a `--plays` run, which measures and judges nothing. */
+function reportPlays(run, trace) {
+  const plays = analysePlays({ steps, trace });
+  const outcome =
+    run.abortReason !== null || plays.measured === 0
+      ? 'inconclusive'
+      : run.restore?.ok === true
+        ? 'pass'
+        : 'fail';
+  writeJson(join(run.outDir, 'result.json'), {
+    when: new Date().toISOString(),
+    outcome,
+    abortReason: run.abortReason,
+    restore: run.restore,
+    leftovers: run.leftovers,
+    plays,
+  });
+  console.log(`\n${playsLines(plays).join('\n')}`);
+  if (run.abortReason !== null) console.log(`Stopped early: ${run.abortReason}`);
+  console.log(`Spotify put back as it was: ${run.restore?.ok === true ? 'yes' : 'NO'}`);
+  return EXIT_CODE[outcome];
 }
 
 /**
