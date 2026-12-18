@@ -26,6 +26,10 @@ export const SETUP_TEXT = {
   termsChanged:
     'vibes has a new privacy policy and terms of use. Read them, and agree to them to go on.',
   agree: 'Agree and continue',
+  /** The welcome's other button: the terms too, then the demo before Spotify is asked (D-070). */
+  agreeAndDemo: 'Agree and watch a demo',
+  /** Under the buttons: what the demo is. */
+  demo: 'The demo plays two songs with their videos and lyrics, without Spotify and without sound.',
   privacyLink: 'Privacy policy and terms of use',
   youtubeTermsLink: 'YouTube Terms of Service',
 } as const;

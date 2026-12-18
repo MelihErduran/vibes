@@ -466,6 +466,12 @@ body {
   color: var(--dim);
 }
 
+/* While the demo plays, its buttons come first, apart from the view's (D-070). */
+.strip-buttons {
+  display: flex;
+  gap: 12px;
+}
+
 /* vibes's own window: lyrics, mini player, full screen. */
 .view-buttons {
   display: flex;

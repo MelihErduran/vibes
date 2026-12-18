@@ -18,6 +18,8 @@ import { NO_LYRICS } from '@shared/lyrics';
 import type { Match } from '@shared/match';
 import { Backdrop } from './art/Backdrop';
 import { DebugPanel } from './DebugPanel';
+import { DemoButtons } from './demo/DemoButtons';
+import { DEMO_TEXT } from './demo/demo-text';
 import { layoutFor, lyricsChoiceAfterPress, type LayoutInput } from './layout/layout';
 import { stripPlace } from './layout/strip-place';
 import { TrackPanel } from './layout/TrackPanel';
@@ -50,9 +52,14 @@ const NO_MATCH: Match = { status: 'none' };
 interface AppProps {
   /** Fixed for the component's life: usePlayerHost.ts. */
   youtubeControls: boolean;
+  /**
+   * The demo plays (D-070): begun during the setup, which goes on when it ends, or after it.
+   * Null when it does not.
+   */
+  demo: 'setup' | 'app' | null;
 }
 
-export function App({ youtubeControls }: AppProps) {
+export function App({ youtubeControls, demo }: AppProps) {
   const host = usePlayerHost(youtubeControls);
   const { status, error, onStatus } = host;
   const visibility = usePlayerVisibility();
@@ -146,6 +153,33 @@ export function App({ youtubeControls }: AppProps) {
     stage === 'video-over' ? VIDEO_OVER : describeMatch({ ...match, match: shownMatch });
   const shownMessage = view.mode === 'normal' || message?.needsAction === true ? message : null;
 
+  const viewButtons = (
+    <ViewButtons
+      view={view}
+      cover={
+        songUri === null
+          ? null
+          : {
+              on: cover,
+              press: () => {
+                window.vibes.setCover(songUri, !cover);
+              },
+            }
+      }
+      lyrics={
+        songUri === null || !layout.lyricsButton
+          ? null
+          : {
+              on: layout.lyricsShown,
+              press: () => {
+                const choice = lyricsChoiceAfterPress(layoutInput, everySongsLyrics);
+                window.vibes.setLyricsShown(songUri, choice);
+              },
+            }
+      }
+    />
+  );
+
   return (
     <div className="app" data-mode={view.mode} data-pointer={full ? presence : undefined}>
       <Backdrop url={artworkUrl ?? null} />
@@ -182,31 +216,19 @@ export function App({ youtubeControls }: AppProps) {
         data-in-panel={full && place.panelWidth !== null}
         style={full && place.panelWidth !== null ? { width: place.panelWidth } : undefined}
       >
-        <NowPlaying playback={playback} devBuild={info?.packaged === false}>
-          <ViewButtons
-            view={view}
-            cover={
-              songUri === null
-                ? null
-                : {
-                    on: cover,
-                    press: () => {
-                      window.vibes.setCover(songUri, !cover);
-                    },
-                  }
-            }
-            lyrics={
-              songUri === null || !layout.lyricsButton
-                ? null
-                : {
-                    on: layout.lyricsShown,
-                    press: () => {
-                      const choice = lyricsChoiceAfterPress(layoutInput, everySongsLyrics);
-                      window.vibes.setLyricsShown(songUri, choice);
-                    },
-                  }
-            }
-          />
+        <NowPlaying
+          playback={playback}
+          devBuild={info?.packaged === false}
+          tag={demo === null ? null : DEMO_TEXT.tag}
+        >
+          {demo !== null && view.mode === 'normal' ? (
+            <div className="strip-buttons">
+              <DemoButtons inSetup={demo === 'setup'} />
+              {viewButtons}
+            </div>
+          ) : (
+            viewButtons
+          )}
         </NowPlaying>
       </div>
       {view.mode === 'normal' && (

@@ -25,15 +25,22 @@ export interface NowPlayingProps {
   playback: Playback;
   /** A development build: the macOS permission message points at the terminal instead. */
   devBuild: boolean;
+  /** A word beside the song's name, such as the demo's; null for none. */
+  tag: string | null;
   children: ReactNode;
 }
 
-export function NowPlaying({ playback, devBuild, children }: NowPlayingProps) {
+export function NowPlaying({ playback, devBuild, tag, children }: NowPlayingProps) {
   if (playback.status === 'track') {
     // Keyed by track so a new song starts with a fresh clock and its progress line does not
     // sweep back from where the last one ended.
     return (
-      <TrackStrip key={playback.track.uri} track={playback.track} anchor={playback.anchor}>
+      <TrackStrip
+        key={playback.track.uri}
+        track={playback.track}
+        anchor={playback.anchor}
+        tag={tag}
+      >
         {children}
       </TrackStrip>
     );
@@ -59,11 +66,12 @@ export function NowPlaying({ playback, devBuild, children }: NowPlayingProps) {
 interface TrackStripProps {
   track: TrackInfo;
   anchor: ClockAnchor;
+  tag: string | null;
   children: ReactNode;
 }
 
 /** Only mounted while there is a song, so no clock runs without one; none runs while paused. */
-function TrackStrip({ track, anchor, children }: TrackStripProps) {
+function TrackStrip({ track, anchor, tag, children }: TrackStripProps) {
   const now = useNow(anchor.playing, CLOCK_TICK_MS);
   const position = displayPosition(anchor, track.durationSeconds, now);
   const fraction = progressFraction(position, track.durationSeconds);
@@ -81,6 +89,7 @@ function TrackStrip({ track, anchor, children }: TrackStripProps) {
             {track.name}
           </span>
           {track.kind === 'local' && <span className="np-tag">local file</span>}
+          {tag !== null && <span className="np-tag">{tag}</span>}
         </p>
         <p className="np-detail" title={byline}>
           {byline}

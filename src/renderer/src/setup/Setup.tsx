@@ -29,6 +29,17 @@ export function Setup({ step }: { step: Exclude<SetupStep, 'done'> }) {
   }, []);
 
   const spotify = describeSpotifyStep(playback, devBuild);
+  /** The terms, and the demo before Spotify is asked anything (D-070). */
+  const demo = (
+    <button
+      type="button"
+      onClick={() => {
+        window.vibes.startDemo(step);
+      }}
+    >
+      {SETUP_TEXT.agreeAndDemo}
+    </button>
+  );
   const finish = (label: string) => (
     <button
       type="button"
@@ -52,7 +63,11 @@ export function Setup({ step }: { step: Exclude<SetupStep, 'done'> }) {
             <p>{SETUP_TEXT.spotify}</p>
             <p>{SETUP_TEXT.terms}</p>
             <TermsLinks />
-            {finish(SETUP_TEXT.agree)}
+            <div className="setup-buttons">
+              {finish(SETUP_TEXT.agree)}
+              {demo}
+            </div>
+            <p className="field-help">{SETUP_TEXT.demo}</p>
           </>
         )}
         {step === 'terms' && (
@@ -61,7 +76,10 @@ export function Setup({ step }: { step: Exclude<SetupStep, 'done'> }) {
             <p>{SETUP_TEXT.termsChanged}</p>
             <p>{SETUP_TEXT.terms}</p>
             <TermsLinks />
-            {finish(SETUP_TEXT.agree)}
+            <div className="setup-buttons">
+              {finish(SETUP_TEXT.agree)}
+              {demo}
+            </div>
           </>
         )}
         {step === 'spotify' && (
