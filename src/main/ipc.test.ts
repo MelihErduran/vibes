@@ -269,6 +269,7 @@ describe('registerIpc', () => {
     current: vi.fn(() => INITIAL_SHOWING),
     cover: vi.fn(() => false),
     setCover: vi.fn(),
+    setCoverFor: vi.fn(),
     setLyricsShown: vi.fn(),
     setLyricsShift: vi.fn(),
     setCoverAlways: vi.fn(),

@@ -55,6 +55,50 @@ describe('what shows with a song', () => {
     expect(showing.cover()).toBe(false);
   });
 
+  it('takes a choice for a song that is not playing, into the store and nowhere else', () => {
+    const { showing, states, store, onChoice } = rig();
+    showing.setTrack(A);
+    showing.setLyricsShift(A.uri, 2);
+    showing.setTrack(B);
+    const before = states.length;
+    onChoice.mockClear();
+
+    showing.setCoverFor(A, true);
+    expect(store.getSongOptions(A.uri)?.options).toEqual({
+      cover: true,
+      lyrics: null,
+      lyricsShiftSeconds: 2,
+    });
+    // The song that is playing is another one: nothing to tell the window.
+    expect(states).toHaveLength(before);
+    expect(onChoice).not.toHaveBeenCalled();
+    showing.setTrack(A);
+    expect(showing.cover()).toBe(true);
+  });
+
+  it('for a song that is not playing, too, a choice that is what every song does is none', () => {
+    const { showing, store } = rig();
+    showing.setCoverFor(A, false);
+    expect(store.getSongOptions(A.uri)).toBeNull();
+    showing.setCoverFor(A, true);
+    showing.setCoverFor(A, null);
+    expect(store.getSongOptions(A.uri)).toBeNull();
+    showing.setCoverAlways(true);
+    showing.setCoverFor(A, true);
+    expect(store.getSongOptions(A.uri)).toBeNull();
+    showing.setCoverFor(A, false);
+    expect(store.getSongOptions(A.uri)?.options.cover).toBe(false);
+  });
+
+  it('for the song that is playing, the library’s choice is the window’s own', () => {
+    const { showing, onChoice } = rig();
+    showing.setTrack(A);
+    showing.setCoverFor(A, true);
+    expect(showing.current().song.cover).toBe(true);
+    expect(showing.cover()).toBe(true);
+    expect(onChoice).toHaveBeenCalledTimes(1);
+  });
+
   it('tells a choice from a change of song', () => {
     const { showing, states, onChoice } = rig();
     showing.setTrack(A);

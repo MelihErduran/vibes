@@ -77,7 +77,7 @@ const REASON_CODE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const MAX_REASON_CODE_LENGTH = 64;
 
 /** Text cut to what the UI accepts, so a long title is shortened rather than the snapshot dropped. */
-function cut(text: string | null): string | null {
+export function cut(text: string | null): string | null {
   return text === null || text.length <= MAX_MATCH_TEXT_LENGTH
     ? text
     : `${text.slice(0, MAX_MATCH_TEXT_LENGTH - 1)}…`;
@@ -149,9 +149,19 @@ export interface PickInput {
   keep: string | null;
 }
 
-/** The video a stored track shows, or why it shows none. */
-export function pickFromStored(input: PickInput): StoredPick {
-  const { stored, facts, now, keyAvailable, keep } = input;
+/** A stored track's videos as they stand at one moment, before one of them is chosen. */
+export interface StoredRanking {
+  /** The pinned video first, scored now; then the candidates still valid, best first. */
+  ranking: ScoredCandidate[];
+  sourcesOf: ReadonlyMap<string, readonly CandidateSource[]>;
+  /** Not to be shown: turned down by the user, or failed in the player. */
+  excluded: ReadonlySet<string>;
+  pinId: string | null;
+}
+
+/** The videos a stored track could show, in order, and the ones it may not. */
+export function rankStored(input: Omit<PickInput, 'keep'>): StoredRanking {
+  const { stored, facts, now, keyAvailable } = input;
   const valid = stored.candidates.filter((c) => isStillValid(c, now, keyAvailable));
   const sourcesOf = new Map<string, readonly CandidateSource[]>(
     valid.map((c) => [c.videoId, c.sources]),
@@ -181,6 +191,20 @@ export function pickFromStored(input: PickInput): StoredPick {
     ...stored.rejections.map((rejection) => rejection.videoId),
     ...input.unplayable,
   ]);
+  return { ranking, sourcesOf, excluded, pinId };
+}
+
+/** The video a stored track shows, or why it shows none. */
+export function pickFromStored(input: PickInput): StoredPick {
+  return pickFromRanking(rankStored(input), input.facts, input.keep);
+}
+
+/** The same, from a ranking already made (the library lists the ranking too). */
+export function pickFromRanking(
+  { ranking, sourcesOf, excluded, pinId }: StoredRanking,
+  facts: ReadonlyMap<string, VideoFacts>,
+  keep: string | null,
+): StoredPick {
   const choice = chooseVideo(ranking, { excluded, pinned: pinId });
   if (choice.status === 'none') return { status: 'none', reason: choice.reason };
 

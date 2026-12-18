@@ -31,6 +31,12 @@ export interface ShowingOwner {
   setCover(trackUri: string, cover: boolean | null): void;
   setLyricsShown(trackUri: string, shown: boolean | null): void;
   setLyricsShift(trackUri: string, seconds: number): void;
+  /**
+   * For any song, playing or not (the library): as `setCover` for the one that is playing. For
+   * another song the choice goes into the store and nothing else changes, so a store that
+   * fails throws: nothing else would hold the choice.
+   */
+  setCoverFor(track: TrackQuery, cover: boolean | null): void;
   /** For every song without a choice of its own. */
   setCoverAlways(always: boolean): void;
   /** The hotkey and the menu bar: the other of cover and video, for this song. */
@@ -102,6 +108,18 @@ export function createShowing(options: ShowingOwnerOptions): ShowingOwner {
     current: () => showing,
     cover: () => coverShows(showing),
     setCover,
+    setCoverFor(song, cover) {
+      if (track?.uri === song.uri) {
+        setCover(song.uri, cover);
+        return;
+      }
+      const chosen = store.getSongOptions(song.uri)?.options ?? NO_SONG_OPTIONS;
+      store.setSongOptions(
+        song,
+        { ...chosen, cover: cover === showing.coverAlways ? null : cover },
+        now(),
+      );
+    },
     setLyricsShown(trackUri, lyrics) {
       choose(trackUri, { lyrics });
     },
