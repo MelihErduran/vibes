@@ -13,12 +13,12 @@ Last updated: 2026-12-18.
 | M5: menu bar, hotkeys, settings, first-run setup, packaging | done                                             |
 | A round of improvements after first use (D-058 to D-064)    | done                                             |
 | M7: match manager, the Library window (D-066)               | done                                             |
-| Onboarding: terms, About, the key guide (D-068, D-069)      | built on `onboarding`, waiting for Melih's look  |
+| Onboarding: terms, About, the key guide (D-068, D-069)      | done, its words still drafts                     |
 | M8: demo mode                                               | next                                             |
 | M6: Spotify login                                           | blocked on a policy decision (D-017)             |
 | M9: other platforms                                         | the source is public (D-065), the rest is open   |
 
-**What last passed, on 2026-12-18:** `npm run check`, and `npm run smoke -- packaged` (on the `onboarding` branch, built before its last commit, which the smoke check does not run). Full screen (`--full`) last passed on 2026-12-16, before M7: the video plays on while it makes room for the strip, and three small nudges go by speed, with no seek.
+**What last passed, on 2026-12-18:** `npm run check`, and `npm run smoke -- packaged` (built before onboarding's last commit, which the smoke check does not run). Full screen (`--full`) last passed on 2026-12-16, before M7: the video plays on while it makes room for the strip, and three small nudges go by speed, with no seek.
 
 **Not passed since D-064 changed the sync engine:** `npm run live -- --lock` and `npm run live -- --plays`. The first was tried on 2026-12-16 and proved nothing: something other than the test paused Spotify 4 to 5 s after each of its three plays. The app sends Spotify nothing (D-020). The cause was not looked into, by Melih's decision, and the second was not run. If the sync ever seems off with the real Spotify, start with these two.
 
@@ -27,7 +27,7 @@ Last updated: 2026-12-18.
 ### Next
 
 - **M8, demo mode:** sample tracks that need no Spotify. The smoke check already runs on a made-up song (`src/main/now-playing/simulated.ts`, D-045).
-- **A release people can install** (D-067, `docs/RELEASE.md`): signed and notarized, installed with Homebrew, everyone with their own key. Its first two steps are built on the `onboarding` branch (D-068, D-069): the terms accepted in the setup, YouTube named as the source, an About window, version 0.1.0, and a guided key step with a check at once. Next, M8 as a new user's first screen. Still to do from section 5: a changelog, a security contact and a bug-report template. Waiting on Melih: the Apple Developer Program, and sending `docs/YOUTUBE-QUESTIONS.md`.
+- **A release people can install** (D-067, `docs/RELEASE.md`): signed and notarized, installed with Homebrew, everyone with their own key. Its first two steps are done (D-068, D-069): the terms accepted in the setup, YouTube named as the source, an About window, version 0.1.0, and a guided key step with a check at once. Next, M8 as a new user's first screen. Still to do from section 5: a changelog, a security contact and a bug-report template. Waiting on Melih: the Apple Developer Program, and sending `docs/YOUTUBE-QUESTIONS.md`.
 
 ### Later
 
@@ -56,7 +56,7 @@ Last updated: 2026-12-18.
 
 1. A muted YouTube video kept in time with another audio source, and what Spotify's policy says about M6 (D-017).
 2. Scoring and classifying YouTube's videos (D-031). Both this and the first question are for YouTube to answer.
-3. The duties in D-031, point 3, are met on the `onboarding` branch (D-068). Its privacy policy (`PRIVACY.md`) was written from the code, not by a lawyer.
+3. The duties in D-031, point 3, are met (D-068). Its privacy policy (`PRIVACY.md`) was written from the code, not by a lawyer.
 
 **Look and wording,** kept neutral until Melih settles them:
 
@@ -71,7 +71,7 @@ Last updated: 2026-12-18.
 - The channels trusted for live and studio clips (`SESSION_CHANNELS` in `src/main/resolver/core/vocabulary.ts`), Turkish ones above all.
 - The fixtures. The ten have no live version, no visualizer-only track, no English video with a long intro, and no song whose best clip is a live one. `npm run fixtures:capture` adds the track Spotify is playing; `npm run fixtures:record` then records it (two or three searches).
 
-## Onboarding (2026-12-18, branch `onboarding`)
+## Onboarding (2026-12-18)
 
 The first two steps of `docs/RELEASE.md`'s order (D-068, D-069). Nothing outside the app was needed.
 
@@ -130,9 +130,9 @@ Use the debug panel: "on screen" says whether the player may play, "spotify" say
    - Run `npm run package` again and open the app: macOS should **not** ask again, and the YouTube key should still be there (D-055). This needs the certificate `npm run signing:create` makes.
    - **The menu bar and the hotkeys:** the icon's menu names the song and its video. Press each hotkey with another app in front. Close the window and bring it back from the menu, the Dock and ⌃⌥⌘V: the video goes on where the song is.
    - **Open at login:** turn it on in Settings, log out and in: vibes is in the menu bar, without a window.
-2. **Onboarding** (D-068, D-069), in the packaged app on the `onboarding` branch:
+2. **Onboarding** (D-068, D-069), in the packaged app:
    - Open it as it is: the `terms` step shows once, and nothing plays before "Agree and continue". After it, the song and its video come as before.
-   - Each link opens the right page: the policy on GitHub (once the branch is merged), YouTube's terms, and the three Google Cloud pages of the key guide (signed in to Google).
+   - Each link opens the right page: the policy on GitHub (once `main` is pushed), YouTube's terms, and the three Google Cloud pages of the key guide (signed in to Google).
    - Paste a wrong key: "refused" with "YouTube does not know this key". A key whose project has the API turned off: "not enabled"; turn it on, wait, "Check again": accepted, without pasting again.
    - Settings: "N of today's 95 searches left" under the key, and "About vibes" at its foot.
    - To see the first run from the start: `VIBES_SETUP=show npm run dev`, or a fresh `--user-data-dir`.
