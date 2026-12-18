@@ -14,7 +14,7 @@ Last updated: 2026-12-18.
 | A round of improvements after first use (D-058 to D-064)    | done                                             |
 | M7: match manager, the Library window (D-066)               | done                                             |
 | Onboarding: terms, About, the key guide (D-068, D-069)      | done, its words still drafts                     |
-| M8: demo mode (D-070)                                       | done, its two offsets still 0 s                  |
+| M8: demo mode (D-070)                                       | done                                             |
 | M6: Spotify login                                           | blocked on a policy decision (D-017)             |
 | M9: other platforms                                         | the source is public (D-065), the rest is open   |
 
@@ -26,7 +26,7 @@ Last updated: 2026-12-18.
 
 ### Next
 
-- **The demo's offsets** (D-070): measured by ear with Spotify playing the real songs, then set in `src/main/demo/songs.ts` (see "Manual checks"). Then record the README's animation with `VIBES_DEMO=1`.
+- **The README's animation,** recorded with `VIBES_DEMO=1` (D-070).
 - **A release people can install** (D-067, `docs/RELEASE.md`): signed and notarized, installed with Homebrew, everyone with their own key. Its first three steps are done or nearly (D-068, D-069, D-070): the terms accepted in the setup, YouTube named as the source, an About window, version 0.1.0, a guided key step with a check at once, and the demo as a new user's first screen. Still to do from section 5: a changelog, a security contact and a bug-report template. Waiting on Melih: the Apple Developer Program, and sending `docs/YOUTUBE-QUESTIONS.md`.
 
 ### Later
@@ -80,7 +80,8 @@ Two songs that play with their videos and lyrics, with nobody's Spotify read (D-
 - **Silent:** the player is muted as always, and the songs' audio cannot be in a public repository. Melih chose no sound over 30-second previews or his own files.
 - **Where it starts:** "Agree and watch a demo" on the welcome step, which accepts the terms but asks nothing of Spotify yet, and the setup goes on when the demo ends ("Set up vibes"); Help > Demo at any time after; `VIBES_DEMO=1` for recordings.
 - **While it plays:** Spotify is not read, the real resolver hears of no demo song and makes no search, and nothing about the demo songs is written to the store, so they never appear in the Library. A tag beside the song's name says "demo, no sound"; "Next song" and the end button sit in the strip.
-- **Not done:** the offsets (both 0 s; Drake's video runs 35 s past the song, so it likely has an intro). "Wrong video" and the pin field show in the demo and do nothing there.
+- **Offsets:** Drake's song begins 29 s into its video (Melih's measure). PureSnow's is 0 s, not measured: its video is as long as the song.
+- **Not done:** "Wrong video" and the pin field show in the demo and do nothing there.
 
 ## Onboarding (2026-12-18)
 
@@ -160,7 +161,7 @@ Use the debug panel: "on screen" says whether the player may play, "spotify" say
 4. **A real mouse in full screen:** moving it over the player brings the strip back, and the pointer hides again when it rests. The smoke check moves a made-up one.
 5. **Sleep and wake with a song playing.** Close the lid or run `pmset sleepnow`, wait a minute, wake the Mac. The strip should show the right position within a second or two, and "event" should not show a seek. (The stand-in, freezing the app for 25 s, is part of the live check.)
 6. **Demo mode** (D-070), in `npm run dev` or the packaged app:
-   - **The offsets, first:** play each demo song in Spotify (the real ones), set its video with "Song starts now" and the nudges until the singing matches, and note the offset the sync row shows. Those two numbers go into `src/main/demo/songs.ts` as `offsetSeconds`.
+   - PureSnow's offset (0 s) is not measured: if the singing and the lyrics disagree, its number goes into `src/main/demo/songs.ts` as `offsetSeconds`.
    - From a fresh setup (`VIBES_SETUP=show npm run dev`, or a fresh `--user-data-dir`): "Agree and watch a demo" plays the first song with its video and lyrics, and macOS asks nothing. "Next song" moves on. "Set up vibes" ends it and shows the Spotify step, where macOS asks.
    - After the setup: Help > Demo starts it (checked), and again ends it; the song Spotify is playing comes back within a few seconds.
    - The Library shows no demo song afterwards.

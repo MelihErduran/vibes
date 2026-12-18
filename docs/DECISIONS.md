@@ -1042,6 +1042,6 @@ The privacy policy needs no change: the demo reads nothing of the user's, keeps 
 
 **Open:**
 
-- **The offsets.** Both are 0 s until measured. Drake's video runs 35 s past the song, so it probably has an intro, and its lyrics would run ahead of the singing. They have to be measured by ear, with Spotify playing the real songs, and set in `songs.ts`.
+- **The offsets.** Drake's song begins 29 s into its video, as Melih measured on 2026-12-18. PureSnow's is 0 s and not measured: its video is as long as the song.
 - **The words** are drafts: `demo/demo-text.ts`, and the setup's button and line (`setup-text.ts`).
 - **"Wrong video" and the pin field** show during the demo and do nothing there.

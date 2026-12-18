@@ -39,7 +39,8 @@ export const DEMO_SONGS: readonly DemoSong[] = [
       artworkUrl: 'https://i.scdn.co/image/ab67616d0000b273fe9d3ab9adb1d3b59835b81c',
     },
     videoId: 'Z8wKeg_nRVI',
-    offsetSeconds: 0,
+    // Melih's measure (2026-12-18): the song begins 29 s into the video.
+    offsetSeconds: 29,
   },
   {
     track: {
@@ -53,6 +54,7 @@ export const DEMO_SONGS: readonly DemoSong[] = [
       artworkUrl: 'https://i.scdn.co/image/ab67616d0000b2738f1ba7258f434ce2423c0cfc',
     },
     videoId: '1_PJiCgloqo',
+    // Not measured: the video is as long as the song (2:21.8 against 2:21).
     offsetSeconds: 0,
   },
 ];

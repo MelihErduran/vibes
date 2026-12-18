@@ -21,6 +21,7 @@ function track(uri: string): TrackQuery {
 const SPOTIFY_SONG = track('spotify:track:4ygJHbpMGwZknVFaRikdFr');
 const DEMO_SONG = track(first().uri);
 const DEMO_VIDEO = demoVideoFor(DEMO_SONG.uri)?.videoId ?? '';
+const DEMO_OFFSET = demoVideoFor(DEMO_SONG.uri)?.start.seconds ?? 0;
 
 /** The real resolver's snapshot, with a key and a quota a demo resolver does not have. */
 const REAL_SNAPSHOT: MatchSnapshot = {
@@ -124,7 +125,9 @@ describe('the match router', () => {
     expect(real.startBackground).toHaveBeenCalled();
 
     router.nudgeOffset(DEMO_SONG.uri, DEMO_VIDEO, 0.5);
-    expect(router.current().match).toMatchObject({ offset: { seconds: 0.5, origin: 'user' } });
+    expect(router.current().match).toMatchObject({
+      offset: { seconds: DEMO_OFFSET + 0.5, origin: 'user' },
+    });
   });
 
   it("tells the demo of the player's failure while it runs, and the real resolver after", () => {
