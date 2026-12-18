@@ -16,9 +16,13 @@
  * clock corrects it by itself about half a second later, with a new anchor and no event. The
  * sync lock must not chase that.
  *
- * The song is FIXED_TRACK_URI, the track the smoke run's fixed match names (resolver/fixed.ts).
- * It plays on repeat, as Spotify's "repeat one" does: past its end it starts again, which the
- * clock reports as a seek back to the start.
+ * The smoke check's song is FIXED_TRACK_URI, the track the smoke run's fixed match names
+ * (resolver/fixed.ts). It plays on repeat, as Spotify's "repeat one" does: past its end it starts
+ * again, which the clock reports as a seek back to the start.
+ *
+ * Demo mode (src/main/demo/) plays a list of real songs instead, nobody's Spotify being read:
+ * past the end of one the next starts from 0, which the clock reports as a new track, and after
+ * the last the first, as Spotify's "repeat all" does. `next` skips to the next one.
  *
  * Plain TypeScript, no Electron: the time and the timers are given, and every snapshot goes to
  * `onSnapshot` for the caller to send.
@@ -42,7 +46,7 @@ export const SIMULATED_TRACK: TrackInfo = {
   artworkUrl: null,
 };
 
-/** What the smoke check can do to the song. Each command is read out at once. */
+/** What the smoke check, and the demo, can do to the song. Each command is read out at once. */
 export interface SongControl {
   /** Plays on from where the song is. Nothing happens if it is playing. */
   play(): void;
@@ -50,6 +54,11 @@ export interface SongControl {
   pause(): void;
   /** Moves to `seconds` into the song (kept within it), playing or paused as before. */
   seek(seconds: number): void;
+  /**
+   * On to the start of the next song in the list, playing or paused as before; with one song,
+   * back to its start.
+   */
+  next(): void;
   /**
    * Where the song really is now, in seconds: what would be heard. With `stallMs` set, the
    * anchor the UI has is ahead of this for about half a second after play and after a seek.
@@ -67,7 +76,12 @@ export interface SongTimers {
 
 /** What the engine is given (where snapshots and events go), and the song's own settings. */
 export interface SimulatedSongOptions extends Omit<NowPlayingEngineOptions, 'source'> {
-  /** Seconds into the song it starts playing from. */
+  /**
+   * The songs, played in turn and from the first, round and round. SIMULATED_TRACK alone, the
+   * default, is the smoke check's song on repeat. Each must last longer than 0 s.
+   */
+  tracks?: readonly TrackInfo[];
+  /** Seconds into the first song it starts playing from. */
   startPosition: number;
   /**
    * How long the position stays put after play and after a seek while playing, while the song
@@ -81,34 +95,73 @@ export interface SimulatedSongOptions extends Omit<NowPlayingEngineOptions, 'sou
 }
 
 /**
- * Where the song is: at `position` from `at` on, advancing while `playing`. During a stall `at`
- * is still to come, and until then the song stays at `position`.
+ * Where the list is: at `position` into song number `index` from `at` on, advancing while
+ * `playing`. During a stall `at` is still to come, and until then the song stays at `position`.
  */
 interface SongState {
+  readonly index: number;
   readonly position: number;
   readonly at: number;
   readonly playing: boolean;
 }
 
-/** Where `song` is at `now`. Pure. */
-function positionOf(song: SongState, now: number): number {
-  if (!song.playing) return song.position;
-  const position = song.position + Math.max(0, now - song.at) / 1000;
-  // On repeat: past the end it starts again from 0.
-  const { durationSeconds } = SIMULATED_TRACK;
-  return position < durationSeconds ? position : position % durationSeconds;
+/** Where a list of songs is: which song, and how far into it. */
+interface Place {
+  readonly index: number;
+  readonly position: number;
 }
 
-/** A position the song has. A number that is not finite is a bug in the check, so it throws. */
-function within(seconds: number): number {
+/** Song number `index`, which the list has: every index here is kept within it. */
+function trackAt(tracks: readonly TrackInfo[], index: number): TrackInfo {
+  const track = tracks[index];
+  if (track === undefined) throw new RangeError(`No song ${index} in a list of ${tracks.length}`);
+  return track;
+}
+
+/**
+ * Where `song` is at `now`. Pure. Past the end of a song the next starts from 0, and after the
+ * last the first, however many ends were passed (a Mac asleep for an hour, say).
+ */
+function placeOf(tracks: readonly TrackInfo[], song: SongState, now: number): Place {
+  if (!song.playing) return { index: song.index, position: song.position };
+  let index = song.index;
+  let position = song.position + Math.max(0, now - song.at) / 1000;
+  const total = tracks.reduce((sum, track) => sum + track.durationSeconds, 0);
+  // Whole rounds of the list change nothing; what is left crosses each song at most once.
+  const elapsedPastFirst = position - trackAt(tracks, index).durationSeconds;
+  if (elapsedPastFirst >= total) position -= Math.floor(elapsedPastFirst / total) * total;
+  while (position >= trackAt(tracks, index).durationSeconds) {
+    position -= trackAt(tracks, index).durationSeconds;
+    index = (index + 1) % tracks.length;
+  }
+  return { index, position };
+}
+
+/** A position the song has. A number that is not finite is a bug in the caller, so it throws. */
+function within(track: TrackInfo, seconds: number): number {
   if (!Number.isFinite(seconds)) throw new RangeError(`Not a position in the song: ${seconds}`);
-  return Math.min(SIMULATED_TRACK.durationSeconds, Math.max(0, seconds));
+  return Math.min(track.durationSeconds, Math.max(0, seconds));
 }
 
-/** Starts the song playing from `startPosition`, and its engine with it. */
+/** Starts the first song playing from `startPosition`, and its engine with it. */
 export function createSimulatedSong(options: SimulatedSongOptions): SimulatedSong {
-  const { startPosition, stallMs = 0, now, timers, ...engineOptions } = options;
-  let song: SongState = { position: within(startPosition), at: now(), playing: true };
+  const {
+    tracks = [SIMULATED_TRACK],
+    startPosition,
+    stallMs = 0,
+    now,
+    timers,
+    ...engineOptions
+  } = options;
+  if (tracks.length === 0 || tracks.some((track) => !(track.durationSeconds > 0))) {
+    throw new RangeError('Every simulated song must last longer than 0 s');
+  }
+  let song: SongState = {
+    index: 0,
+    position: within(trackAt(tracks, 0), startPosition),
+    at: now(),
+    playing: true,
+  };
   /** Set while the source runs. */
   let onSample: ((sample: NowPlayingSample) => void) | null = null;
   let nextReading: unknown = null;
@@ -129,11 +182,12 @@ export function createSimulatedSong(options: SimulatedSongOptions): SimulatedSon
     cancelNextReading();
     const at = Math.max(now(), lastAt + 1);
     lastAt = at;
+    const { index, position } = placeOf(tracks, song, at);
     const sample: NowPlayingSample = {
       kind: 'track',
-      track: SIMULATED_TRACK,
+      track: trackAt(tracks, index),
       state: song.playing ? 'playing' : 'paused',
-      position: positionOf(song, at),
+      position,
       at,
     };
     // Scheduled before delivering, so that a listener that stops everything stops this too.
@@ -164,25 +218,38 @@ export function createSimulatedSong(options: SimulatedSongOptions): SimulatedSon
     read();
   };
 
+  /** Where the list is at `at`, as a state that starts there. */
+  const settled = (at: number): SongState => ({
+    ...placeOf(tracks, song, at),
+    at,
+    playing: song.playing,
+  });
+
   return {
     current: () => engine.current(),
     stop() {
       engine.stop();
     },
     play() {
-      change((at) =>
-        song.playing ? null : { position: song.position, at: at + stallMs, playing: true },
-      );
+      change((at) => (song.playing ? null : { ...settled(at), at: at + stallMs, playing: true }));
     },
     pause() {
-      change((at) =>
-        song.playing ? { position: positionOf(song, at), at, playing: false } : null,
-      );
+      change((at) => (song.playing ? { ...settled(at), playing: false } : null));
     },
     seek(seconds) {
-      const position = within(seconds);
-      change((at) => ({ position, at: song.playing ? at + stallMs : at, playing: song.playing }));
+      if (!Number.isFinite(seconds)) throw new RangeError(`Not a position in the song: ${seconds}`);
+      change((at) => {
+        const { index } = settled(at);
+        const position = within(trackAt(tracks, index), seconds);
+        return { index, position, at: song.playing ? at + stallMs : at, playing: song.playing };
+      });
     },
-    position: () => positionOf(song, now()),
+    next() {
+      change((at) => {
+        const index = (settled(at).index + 1) % tracks.length;
+        return { index, position: 0, at: song.playing ? at + stallMs : at, playing: song.playing };
+      });
+    },
+    position: () => placeOf(tracks, song, now()).position,
   };
 }

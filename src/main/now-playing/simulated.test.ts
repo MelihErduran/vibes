@@ -4,6 +4,7 @@ import {
   positionAt,
   type ClockAnchor,
   type NowPlayingSnapshot,
+  type TrackInfo,
 } from '@shared/now-playing';
 import { FIXED_TRACK_URI } from '../resolver/fixed';
 import { HELPER_CONFIG } from './macos/helper-protocol';
@@ -32,7 +33,9 @@ afterEach(() => {
 });
 
 /** A song on vitest's fake clock, with everything its engine reported. */
-function start(options: Partial<Pick<SimulatedSongOptions, 'startPosition' | 'stallMs'>> = {}) {
+function start(
+  options: Partial<Pick<SimulatedSongOptions, 'startPosition' | 'stallMs' | 'tracks'>> = {},
+) {
   const snapshots: NowPlayingSnapshot[] = [];
   const events: ClockEvent[] = [];
   const samples: NowPlayingSample[] = [];
@@ -60,11 +63,17 @@ function start(options: Partial<Pick<SimulatedSongOptions, 'startPosition' | 'st
     if (playback.status !== 'track') throw new Error('no track');
     return playback.anchor;
   };
+  const playing = (): string => {
+    const { playback } = song.current();
+    if (playback.status !== 'track') throw new Error('no track');
+    return playback.track.uri;
+  };
   return {
     song,
     snapshots,
     samples,
     anchor,
+    playing,
     types: () => events.map((event) => event.type),
     /** How far the anchor the UI has is from where the song really is, in ms. */
     aheadMs: () => Math.round((positionAt(anchor(), Date.now()) - song.position()) * 1000),
@@ -178,6 +187,85 @@ describe('the simulated song', () => {
     expect(types()).toEqual(['found', 'track', 'seek', 'seek']);
     expect(anchor().playing).toBe(true);
     expect(song.position()).toBeCloseTo(0.2, 9);
+  });
+
+  it('goes back to the start with next, when it has one song', () => {
+    const { song, types, anchor } = start();
+    vi.advanceTimersByTime(1_100);
+    song.next();
+    expect(anchor()).toEqual({ position: 0, at: T0 + 1_100, playing: true });
+    expect(types()).toEqual(['found', 'track', 'seek']);
+  });
+
+  describe('with a list of songs, as in demo mode', () => {
+    const song = (id: string, durationSeconds: number): TrackInfo => ({
+      ...SIMULATED_TRACK,
+      uri: `spotify:track:${id.padStart(22, '0')}`,
+      name: id,
+      durationSeconds,
+    });
+    const a = song('a', 5);
+    const b = song('b', 3);
+    const tracks = [a, b];
+
+    it('plays them in turn and round again, each new one a new track from 0', () => {
+      const { song: list, types, anchor, playing } = start({ tracks, startPosition: 4 });
+      expect(playing()).toBe(a.uri);
+      vi.advanceTimersByTime(1_100);
+      expect(playing()).toBe(b.uri);
+      expect(list.position()).toBeCloseTo(0.1, 9);
+      expect(anchor().position).toBeLessThan(0.5);
+      vi.advanceTimersByTime(3_000);
+      expect(playing()).toBe(a.uri);
+      expect(list.position()).toBeCloseTo(0.1, 9);
+      expect(types()).toEqual(['found', 'track', 'track', 'track']);
+    });
+
+    it('moves to the start of the next one with next, playing or paused as before', () => {
+      const { song: list, types, anchor, playing } = start({ tracks, startPosition: 1 });
+      vi.advanceTimersByTime(1_100);
+      list.next();
+      expect(playing()).toBe(b.uri);
+      expect(anchor()).toEqual({ position: 0, at: T0 + 1_100, playing: true });
+
+      vi.advanceTimersByTime(1_000);
+      list.pause();
+      list.next();
+      expect(playing()).toBe(a.uri);
+      // A millisecond or two later: commands are never dated at or before the last reading.
+      expect(anchor()).toMatchObject({ position: 0, playing: false });
+      vi.advanceTimersByTime(5_000);
+      expect(list.position()).toBe(0);
+      expect(types()).toEqual(['found', 'track', 'track', 'pause', 'track']);
+    });
+
+    it('keeps a seek within the song that is playing, and goes on from its end', () => {
+      const { song: list, playing, types } = start({ tracks, startPosition: 1 });
+      list.pause();
+      list.next();
+      list.seek(100);
+      expect(playing()).toBe(b.uri);
+      expect(list.position()).toBe(3);
+      list.play();
+      vi.advanceTimersByTime(1);
+      expect(playing()).toBe(a.uri);
+      expect(list.position()).toBeLessThan(0.1);
+      // Played from its very end, the song is read out as the next one playing.
+      expect(types()).toEqual(['found', 'track', 'pause', 'track', 'seek', 'track']);
+    });
+
+    it('knows where it is after many rounds without a reading', () => {
+      const { song: list } = start({ tracks, startPosition: 1 });
+      list.stop();
+      // 100 rounds of 8 s and 6 s more: from 1 s into a, 6 s on is 2 s into b.
+      vi.setSystemTime(T0 + 806_000);
+      expect(list.position()).toBeCloseTo(2, 6);
+    });
+
+    it('refuses an empty list, and a song with no length', () => {
+      expect(() => start({ tracks: [] })).toThrow(RangeError);
+      expect(() => start({ tracks: [song('c', 0)] })).toThrow(RangeError);
+    });
   });
 
   describe('with a stall, as Spotify does after play and seek', () => {
