@@ -24,7 +24,7 @@ import {
   type LibrarySongDetail,
   summaryOf,
 } from '@shared/library';
-import { isTrackUri, type MatchSnapshot } from '@shared/match';
+import { isKeyUsable, isTrackUri, type MatchSnapshot } from '@shared/match';
 import { isVideoId } from '@shared/player-protocol';
 import { NO_SONG_OPTIONS, type Showing } from '@shared/showing';
 import { isOffsetSeconds, roundToMs } from '@shared/sync';
@@ -91,7 +91,7 @@ export function createLibrary(options: LibraryOptions): LibraryOwner {
     const shown = snapshot.match;
     return {
       now: now(),
-      keyAvailable: snapshot.apiKey === 'present',
+      keyAvailable: isKeyUsable(snapshot.apiKey),
       coverAlways,
       playing: trackUri,
       onScreen:

@@ -24,9 +24,11 @@ import {
 } from '@shared/library';
 import { parseLyricsSnapshot, type LyricsSnapshot } from '@shared/lyrics';
 import {
+  parseApiKeyCheck,
   parseMatchSnapshot,
   parsePinResult,
   parseSetApiKeyResult,
+  type ApiKeyCheck,
   type MatchSnapshot,
   type PinResult,
   type SetApiKeyResult,
@@ -106,6 +108,8 @@ const bridge: VibesBridge = {
   },
   setApiKey: (key): Promise<SetApiKeyResult> =>
     request(parseSetApiKeyResult, 'answer to an API key request', IPC.setApiKey, key),
+  checkApiKey: (): Promise<ApiKeyCheck> =>
+    request(parseApiKeyCheck, 'answer to a key check', IPC.checkApiKey),
   clearApiKey: () => {
     ipcRenderer.send(IPC.clearApiKey);
   },

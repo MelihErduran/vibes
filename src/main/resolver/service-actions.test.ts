@@ -5,6 +5,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { FREE_HEAD_START_MS, START_WAIT_MS } from './decisions';
+import { PROBE_VIDEO_ID } from './youtube-gate';
 import {
   closeHarnesses,
   freeLink,
@@ -362,21 +363,63 @@ describe('the API key', () => {
       match: { status: 'no-match', reason: 'no-api-key' },
     });
 
-    expect(h.service.setApiKey('  a-new-key  ')).toEqual({ ok: true });
-    expect(h.service.current().apiKey).toBe('present');
+    expect(await h.service.setApiKey('  a-new-key  ')).toEqual({ ok: true, check: 'works' });
+    expect(h.service.current().apiKey).toBe('works');
+    expect(h.youtube.videoCalls[0]).toMatchObject({ key: 'a-new-key', videoIds: [PROBE_VIDEO_ID] });
     await h.clock.advance(1_000);
     expect(h.shown()).toBe(IDS.official);
     expect(h.youtube.searches[0]?.key).toBe('a-new-key');
   });
 
-  it("says why a key was not stored, in the store's words", () => {
+  it('says at once why YouTube refused a new key, and looks for nothing with it', async () => {
     const h = harness({ key: null });
-    expect(h.service.setApiKey('   ')).toEqual({ ok: false, reason: 'empty' });
+    h.service.setTrack(SOKAK);
+    await h.clock.advance(START_WAIT_MS + 1_000);
+    h.youtube.videoAnswers.push({ kind: 'key-rejected', why: 'api-disabled' });
+    expect(await h.service.setApiKey('a-key')).toEqual({ ok: true, check: 'refused' });
+    expect(h.service.current()).toMatchObject({
+      apiKey: 'rejected',
+      apiKeyRefusal: 'api-disabled',
+      match: { status: 'no-match', reason: 'no-api-key' },
+    });
+    await h.clock.advance(1_000);
+    expect(h.youtube.requests).toEqual({ searches: 0, units: 1 });
+
+    // The API is enabled meanwhile: checking again finds the video without pasting the key.
+    h.youtube.searchAnswers.push([IDS.official]);
+    expect(await h.service.checkApiKey()).toBe('works');
+    expect(h.service.current()).toMatchObject({ apiKey: 'works', apiKeyRefusal: null });
+    await h.clock.advance(1_000);
+    expect(h.shown()).toBe(IDS.official);
+  });
+
+  it('keeps a key it could not check, and tries it with the song', async () => {
+    const h = harness({ key: null });
+    h.youtube.videoAnswers.push({ kind: 'offline' });
+    expect(await h.service.setApiKey('a-key')).toEqual({ ok: true, check: 'offline' });
+    h.youtube.videoAnswers.push({ kind: 'busy', retryAfterMs: null });
+    expect(await h.service.checkApiKey()).toBe('not-checked');
+    expect(h.service.current()).toMatchObject({ apiKey: 'present', apiKeyRefusal: null });
+  });
+
+  it('checks no key when there is none', async () => {
+    const h = harness({ key: null });
+    expect(await h.service.checkApiKey()).toBe('not-checked');
+    expect(h.youtube.requests).toEqual({ searches: 0, units: 0 });
+  });
+
+  it("says why a key was not stored, in the store's words, and checks none", async () => {
+    const h = harness({ key: null });
+    expect(await h.service.setApiKey('   ')).toEqual({ ok: false, reason: 'empty' });
     h.keys.answerSetWith('encryption-unavailable');
-    expect(h.service.setApiKey('k')).toEqual({ ok: false, reason: 'encryption-unavailable' });
+    expect(await h.service.setApiKey('k')).toEqual({
+      ok: false,
+      reason: 'encryption-unavailable',
+    });
     h.keys.answerSetWith('write-failed');
-    expect(h.service.setApiKey('k')).toEqual({ ok: false, reason: 'write-failed' });
+    expect(await h.service.setApiKey('k')).toEqual({ ok: false, reason: 'write-failed' });
     expect(h.service.current().apiKey).toBe('missing');
+    expect(h.youtube.requests.units).toBe(0);
   });
 
   it('clears the key, falling back to the one from the environment', () => {

@@ -83,7 +83,7 @@ export function createYouTubeSource(http: Http): YouTubeSource {
 
   return {
     async search({ key, q, regionCode, signal }) {
-      if (!KEY_SHAPE.test(key)) return failed({ kind: 'key-rejected' });
+      if (!KEY_SHAPE.test(key)) return failed({ kind: 'key-rejected', why: 'invalid' });
       if (q.trim() === '') return unexpected('search.list: empty query');
       const region = regionCode === null ? null : normalRegion(regionCode);
       // A code that cannot be one is refused here: YouTube would refuse it for a search.
@@ -109,7 +109,7 @@ export function createYouTubeSource(http: Http): YouTubeSource {
     },
 
     async videos({ key, videoIds, regionCode, at, signal }) {
-      if (!KEY_SHAPE.test(key)) return failed({ kind: 'key-rejected' });
+      if (!KEY_SHAPE.test(key)) return failed({ kind: 'key-rejected', why: 'invalid' });
       const idsProblem = videoIdsProblem(videoIds);
       if (idsProblem !== null) return failed({ kind: 'unexpected', detail: idsProblem });
 
@@ -128,14 +128,20 @@ export function createYouTubeSource(http: Http): YouTubeSource {
 /** Stop spending from that bucket until the next Pacific midnight (D-030). */
 const QUOTA_REASONS: ReadonlySet<string> = new Set(['quotaExceeded', 'dailyLimitExceeded']);
 
-/** Only the user can fix these: the key or its project (D-030). */
-const KEY_REASONS: ReadonlySet<string> = new Set([
+/**
+ * Only the user can fix these: the key or its project (D-030). Told apart, because each is
+ * fixed in another place of the Google Cloud console (D-069).
+ */
+const INVALID_KEY_REASONS: ReadonlySet<string> = new Set([
   'keyInvalid',
   'keyExpired',
   'API_KEY_INVALID',
+]);
+const API_DISABLED_REASONS: ReadonlySet<string> = new Set([
   'accessNotConfigured',
   'SERVICE_DISABLED',
 ]);
+/** API_KEY_SERVICE_BLOCKED, API_KEY_HTTP_REFERRER_BLOCKED, API_KEY_IP_ADDRESS_BLOCKED and so on. */
 const KEY_BLOCKED = /^API_KEY_[A-Z_]+_BLOCKED$/u;
 
 /** Try again later (D-030). */
@@ -155,13 +161,14 @@ export function youTubeFailure(what: string, answer: HttpAnswer): SourceFailure 
   const has = (set: ReadonlySet<string>) => reasons.some((reason) => set.has(reason));
 
   if (has(QUOTA_REASONS)) return { kind: 'quota' };
+  if (has(INVALID_KEY_REASONS)) return { kind: 'key-rejected', why: 'invalid' };
+  if (has(API_DISABLED_REASONS)) return { kind: 'key-rejected', why: 'api-disabled' };
   if (
-    has(KEY_REASONS) ||
     reasons.some((reason) => KEY_BLOCKED.test(reason)) ||
     // Both methods are plain reads: refusing one is about the key's project.
     (answer.status === 403 && reasons.includes('forbidden'))
   ) {
-    return { kind: 'key-rejected' };
+    return { kind: 'key-rejected', why: 'restricted' };
   }
   if (has(BUSY_REASONS) || answer.status === 429 || answer.status >= 500) {
     return { kind: 'busy', retryAfterMs: answer.retryAfterMs };

@@ -84,8 +84,8 @@ export interface YouTubeGateOptions {
   trace: TraceFn;
   /** The day's count changed. */
   onQuotaChange: () => void;
-  /** YouTube refused the key. */
-  onKeyRejected: () => void;
+  /** What YouTube said of the key changed: it refused it, or answered a request made with it. */
+  onKeyChange: () => void;
 }
 
 type Bucket = 'search' | 'units';
@@ -172,6 +172,7 @@ export function createYouTubeGate(options: YouTubeGateOptions): YouTubeGate {
       if (result?.ok === true) {
         const value = clean(result.value);
         unreachable = false;
+        if (keys.confirm(key)) options.onKeyChange();
         if (value !== null) return { ok: true, value };
       }
       const failure: GateFailure = result === null || result.ok ? MALFORMED : result.failure;
@@ -180,8 +181,8 @@ export function createYouTubeGate(options: YouTubeGateOptions): YouTubeGate {
 
       if (failure.kind === 'quota') markSpent(bucket, request.trackUri);
       if (failure.kind === 'key-rejected') {
-        keys.reject(key);
-        options.onKeyRejected();
+        keys.reject(key, failure.why);
+        options.onKeyChange();
       }
       if (failure.kind === 'invalid-region' && region !== null && !regionRetried) {
         region = null;

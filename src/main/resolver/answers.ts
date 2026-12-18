@@ -7,6 +7,7 @@
  * Pure. Facts are checked with the store's own contract check, so nothing reaches the store
  * that it would refuse.
  */
+import { isApiKeyRefusal } from '@shared/match';
 import { isVideoId } from '@shared/player-protocol';
 import { conforms, VIDEO_FACTS } from '../store/decode';
 import type {
@@ -53,6 +54,9 @@ export function cleanFailure(value: unknown): SourceFailure | null {
     }
     case 'unexpected':
       return { kind: 'unexpected', detail: typeof value.detail === 'string' ? value.detail : '' };
+    case 'key-rejected':
+      // A refusal without a known reason is still a refusal; "invalid" asks for the key again.
+      return { kind: 'key-rejected', why: isApiKeyRefusal(value.why) ? value.why : 'invalid' };
     default:
       return { kind: value.kind } as SourceFailure;
   }

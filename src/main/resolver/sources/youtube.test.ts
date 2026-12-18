@@ -110,8 +110,12 @@ describe('search', () => {
   });
 
   it.each([
-    ['a key that cannot be one', { key: 'has spaces in it' }, { kind: 'key-rejected' }],
-    ['an empty key', { key: '' }, { kind: 'key-rejected' }],
+    [
+      'a key that cannot be one',
+      { key: 'has spaces in it' },
+      { kind: 'key-rejected', why: 'invalid' },
+    ],
+    ['an empty key', { key: '' }, { kind: 'key-rejected', why: 'invalid' }],
     ['a region that cannot be one', { regionCode: 'Türkiye' }, { kind: 'invalid-region' }],
     ['an empty query', { q: '  ' }, { kind: 'unexpected', detail: 'search.list: empty query' }],
   ])('refuses %s without asking', async (_name, change, expected) => {
@@ -224,7 +228,7 @@ describe('videos', () => {
       regionCode: null,
       at: AT,
     });
-    expect(failureOf(result)).toEqual({ kind: 'key-rejected' });
+    expect(failureOf(result)).toEqual({ kind: 'key-rejected', why: 'invalid' });
     expect(http.requests).toHaveLength(0);
   });
 
@@ -474,25 +478,38 @@ describe('youTubeFailure (D-030)', () => {
   it.each([
     ['quotaExceeded', error(403, ['quotaExceeded']), { kind: 'quota' }],
     ['dailyLimitExceeded', error(403, ['dailyLimitExceeded']), { kind: 'quota' }],
-    ['keyInvalid', error(400, ['keyInvalid']), { kind: 'key-rejected' }],
-    ['keyExpired', error(400, ['keyExpired']), { kind: 'key-rejected' }],
+    ['keyInvalid', error(400, ['keyInvalid']), { kind: 'key-rejected', why: 'invalid' }],
+    ['keyExpired', error(400, ['keyExpired']), { kind: 'key-rejected', why: 'invalid' }],
     [
       'a rejected key as the live API words it',
       error(400, ['badRequest'], [errorInfo('API_KEY_INVALID')]),
-      { kind: 'key-rejected' },
+      { kind: 'key-rejected', why: 'invalid' },
     ],
-    ['accessNotConfigured', error(403, ['accessNotConfigured']), { kind: 'key-rejected' }],
+    [
+      'accessNotConfigured',
+      error(403, ['accessNotConfigured']),
+      { kind: 'key-rejected', why: 'api-disabled' },
+    ],
     [
       'SERVICE_DISABLED',
       error(403, ['forbidden'], [errorInfo('SERVICE_DISABLED')]),
-      { kind: 'key-rejected' },
+      { kind: 'key-rejected', why: 'api-disabled' },
     ],
     [
-      'a blocked key',
+      'a key restricted to other APIs',
       error(403, ['forbidden'], [errorInfo('API_KEY_SERVICE_BLOCKED')]),
-      { kind: 'key-rejected' },
+      { kind: 'key-rejected', why: 'restricted' },
     ],
-    ['forbidden on a plain read', error(403, ['forbidden']), { kind: 'key-rejected' }],
+    [
+      'a key restricted to websites',
+      error(403, ['forbidden'], [errorInfo('API_KEY_HTTP_REFERRER_BLOCKED')]),
+      { kind: 'key-rejected', why: 'restricted' },
+    ],
+    [
+      'forbidden on a plain read',
+      error(403, ['forbidden']),
+      { kind: 'key-rejected', why: 'restricted' },
+    ],
     ['rateLimitExceeded', error(403, ['rateLimitExceeded']), { kind: 'busy', retryAfterMs: null }],
     [
       'userRateLimitExceeded',

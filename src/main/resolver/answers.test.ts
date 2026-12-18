@@ -22,6 +22,14 @@ describe('cleanResult and cleanFailure', () => {
       retryAfterMs: null,
     });
     expect(cleanFailure({ kind: 'unexpected' })).toEqual({ kind: 'unexpected', detail: '' });
+    expect(cleanFailure({ kind: 'key-rejected', why: 'api-disabled' })).toEqual({
+      kind: 'key-rejected',
+      why: 'api-disabled',
+    });
+    expect(cleanFailure({ kind: 'key-rejected', why: 'boom' })).toEqual({
+      kind: 'key-rejected',
+      why: 'invalid',
+    });
   });
 
   it('turns anything else away', () => {

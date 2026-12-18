@@ -8,7 +8,7 @@ import type { AppSettings, SetupStep } from './app-settings';
 import type { HotkeyCommand } from './hotkeys';
 import type { LibraryAnswer, LibraryChange, LibraryList } from './library';
 import type { LyricsSnapshot } from './lyrics';
-import type { MatchSnapshot, PinResult, SetApiKeyResult } from './match';
+import type { ApiKeyCheck, MatchSnapshot, PinResult, SetApiKeyResult } from './match';
 import type { NowPlayingSnapshot } from './now-playing';
 import type { HostStatus } from './player-protocol';
 import type { Showing } from './showing';
@@ -42,6 +42,8 @@ export const IPC = {
   retryMatch: 'match:retry',
   /** UI -> main, request/response: `(key)`, answered with a `SetApiKeyResult`. */
   setApiKey: 'match:set-api-key',
+  /** UI -> main, request/response, answered with an `ApiKeyCheck`. */
+  checkApiKey: 'match:check-api-key',
   /** UI -> main, one way. */
   clearApiKey: 'match:clear-api-key',
   /** UI -> main, one way: `(videoId, code)`, when the player could not play a video. */
@@ -236,6 +238,11 @@ export interface VibesBridge {
    * keeps no copy and can never read it back: the snapshot says only whether there is one.
    */
   setApiKey(key: string): Promise<SetApiKeyResult>;
+  /**
+   * Ask YouTube once more about the key there is, a refused one included: after the API was
+   * enabled for its project, say. What it says arrives in the snapshot too.
+   */
+  checkApiKey(): Promise<ApiKeyCheck>;
   clearApiKey(): void;
   /**
    * The player could not play `videoId` (an IFrame API error for which `isVideoUnplayable` is

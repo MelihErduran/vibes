@@ -84,6 +84,7 @@ export function createFixedMatchController(
       : { status: 'no-match', trackUri, reason: 'nothing-found', detail: null },
     quota: null,
     apiKey: 'missing',
+    apiKeyRefusal: null,
     queued: 0,
   });
   let snapshot = build();
@@ -110,7 +111,8 @@ export function createFixedMatchController(
     pinVideo: () => Promise.resolve({ ok: false, reason: 'track-changed' }),
     unpinVideo: () => undefined,
     retry: () => undefined,
-    setApiKey: () => ({ ok: false, reason: 'write-failed' }),
+    setApiKey: () => Promise.resolve({ ok: false, reason: 'write-failed' }),
+    checkApiKey: () => Promise.resolve('not-checked'),
     clearApiKey: () => undefined,
     playerFailed: () => undefined,
     nudgeOffset(trackUri, id, deltaSeconds) {
@@ -151,7 +153,8 @@ export function createIdleResolver(): ResolverService {
     pinVideo: () => Promise.resolve({ ok: false, reason: 'track-changed' }),
     unpinVideo: () => undefined,
     retry: () => undefined,
-    setApiKey: () => ({ ok: false, reason: 'write-failed' }),
+    setApiKey: () => Promise.resolve({ ok: false, reason: 'write-failed' }),
+    checkApiKey: () => Promise.resolve('not-checked'),
     clearApiKey: () => undefined,
     playerFailed: () => undefined,
     nudgeOffset: () => undefined,
@@ -206,6 +209,7 @@ export function createFixedResolver(
       playing.retry(trackUri);
     },
     setApiKey: (key) => playing.setApiKey(key),
+    checkApiKey: () => playing.checkApiKey(),
     clearApiKey: () => {
       playing.clearApiKey();
     },

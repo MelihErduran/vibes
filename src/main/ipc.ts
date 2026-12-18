@@ -31,7 +31,7 @@ import {
 } from '@shared/ipc';
 import type { LibraryAnswer, LibraryList } from '@shared/library';
 import type { LyricsSnapshot } from '@shared/lyrics';
-import { isTrackUri, type PinResult, type SetApiKeyResult } from '@shared/match';
+import { isTrackUri, type ApiKeyCheck, type PinResult, type SetApiKeyResult } from '@shared/match';
 import type { NowPlayingSnapshot } from '@shared/now-playing';
 import { isVideoId, isVideoUnplayable, parseHostStatus } from '@shared/player-protocol';
 import { isLyricsShiftSeconds } from '@shared/showing';
@@ -257,18 +257,40 @@ export function registerIpc({
     if (isTrackUri(trackUri)) match.retry(trackUri);
   });
 
-  ipcMain.handle(IPC.setApiKey, (event, key: unknown): SetApiKeyResult => {
+  ipcMain.handle(
+    IPC.setApiKey,
+    (event, key: unknown): SetApiKeyResult | Promise<SetApiKeyResult> => {
+      if (!isTrustedSender(event.senderFrame, uiOrigin)) throw new Error('untrusted sender');
+      const request = checkApiKey(key);
+      if (request === null) throw new Error('invalid API key request');
+      if (!request.ok) return request.refusal;
+      // Electron logs whatever a handler throws, and an error from storing or checking the key
+      // could quote it, so it is replaced by one that cannot.
+      const failed = (): never => {
+        throw new Error('storing the API key failed');
+      };
+      let answer: Promise<SetApiKeyResult>;
+      try {
+        answer = match.setApiKey(request.key);
+      } catch {
+        return failed();
+      }
+      return answer.catch(failed);
+    },
+  );
+
+  ipcMain.handle(IPC.checkApiKey, (event): Promise<ApiKeyCheck> => {
     if (!isTrustedSender(event.senderFrame, uiOrigin)) throw new Error('untrusted sender');
-    const request = checkApiKey(key);
-    if (request === null) throw new Error('invalid API key request');
-    if (!request.ok) return request.refusal;
+    const failed = (): never => {
+      throw new Error('checking the API key failed');
+    };
+    let answer: Promise<ApiKeyCheck>;
     try {
-      return match.setApiKey(request.key);
+      answer = match.checkApiKey();
     } catch {
-      // Electron logs whatever a handler throws, and an error from storing the key could quote
-      // it, so it is replaced by one that cannot.
-      throw new Error('storing the API key failed');
+      return failed();
     }
+    return answer.catch(failed);
   });
 
   ipcMain.on(IPC.clearApiKey, (event) => {

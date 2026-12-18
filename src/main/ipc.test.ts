@@ -237,7 +237,10 @@ describe('registerIpc', () => {
     pinVideo: vi.fn<MatchController['pinVideo']>(() => Promise.resolve({ ok: true })),
     unpinVideo: vi.fn(),
     retry: vi.fn(),
-    setApiKey: vi.fn<MatchController['setApiKey']>(() => ({ ok: true })),
+    setApiKey: vi.fn<MatchController['setApiKey']>(() =>
+      Promise.resolve({ ok: true, check: 'works' }),
+    ),
+    checkApiKey: vi.fn<MatchController['checkApiKey']>(() => Promise.resolve('works')),
     clearApiKey: vi.fn(),
     playerFailed: vi.fn(),
     nudgeOffset: vi.fn(),
@@ -343,6 +346,7 @@ describe('registerIpc', () => {
     match.unpinVideo,
     match.retry,
     match.setApiKey,
+    match.checkApiKey,
     match.clearApiKey,
     match.playerFailed,
     match.nudgeOffset,
@@ -554,13 +558,22 @@ describe('registerIpc', () => {
     });
   });
 
-  it('hands a valid API key to the controller exactly as given, and answers with its result', () => {
-    match.setApiKey.mockReturnValueOnce({ ok: false, reason: 'encryption-unavailable' });
-    expect(call(IPC.setApiKey, fromUi, KEY)).toEqual({
+  it('hands a valid API key to the controller exactly as given, and answers with its result', async () => {
+    match.setApiKey.mockResolvedValueOnce({ ok: false, reason: 'encryption-unavailable' });
+    await expect(call(IPC.setApiKey, fromUi, KEY)).resolves.toEqual({
       ok: false,
       reason: 'encryption-unavailable',
     });
     expect(match.setApiKey).toHaveBeenCalledExactlyOnceWith(KEY);
+  });
+
+  it('checks the key again when the UI asks, and never quotes an error doing so', async () => {
+    match.checkApiKey.mockResolvedValueOnce('refused');
+    await expect(call(IPC.checkApiKey, fromUi)).resolves.toBe('refused');
+    match.checkApiKey.mockRejectedValueOnce(new Error(`could not send ${KEY}`));
+    const answer = call(IPC.checkApiKey, fromUi) as Promise<unknown>;
+    await expect(answer).rejects.toThrow(/^checking the API key failed$/);
+    expect(() => call(IPC.checkApiKey, fromPlayerHost)).toThrow('untrusted sender');
   });
 
   it('refuses a blank key as empty without handing it on', () => {
@@ -583,7 +596,7 @@ describe('registerIpc', () => {
     expectNoAction();
   });
 
-  it('never lets an error from storing the key quote it', () => {
+  it('never lets an error from storing the key quote it', async () => {
     match.setApiKey.mockImplementationOnce((key: string) => {
       throw new Error(`could not encrypt ${key}`);
     });
@@ -595,6 +608,12 @@ describe('registerIpc', () => {
     }
     expect(String(thrown)).toContain('storing the API key failed');
     expect(String(thrown)).not.toContain(KEY);
+
+    match.setApiKey.mockImplementationOnce((key: string) =>
+      Promise.reject(new Error(`could not check ${key}`)),
+    );
+    const answer = call(IPC.setApiKey, fromUi, KEY) as Promise<unknown>;
+    await expect(answer).rejects.toThrow(/^storing the API key failed$/);
   });
 
   it('clears the API key when the UI asks', () => {

@@ -15,6 +15,7 @@
  *
  * Types only: no I/O, no clock.
  */
+import type { ApiKeyRefusal } from '@shared/match';
 import type { OfficialChannel, TrackQuery, VideoFacts } from '../types';
 
 // ---- Results ----------------------------------------------------------------------------------
@@ -30,8 +31,8 @@ export type SourceFailure =
   | { kind: 'busy'; retryAfterMs: number | null }
   /** YouTube says the day's quota is used up, whatever our own count says. */
   | { kind: 'quota' }
-  /** YouTube refused the key or its project: only the user can fix that. */
-  | { kind: 'key-rejected' }
+  /** YouTube refused the key or its project, for `why`: only the user can fix that. */
+  | { kind: 'key-rejected'; why: ApiKeyRefusal }
   /** YouTube refused the region code. Asking again without one is worth one more request. */
   | { kind: 'invalid-region' }
   /** Anything else: a refusal we did not expect, or a body that is not what the API documents. */

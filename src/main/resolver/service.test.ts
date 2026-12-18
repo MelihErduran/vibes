@@ -637,7 +637,7 @@ describe('what the service says about itself', () => {
     h.service.playerFailed(IDS.label, 150);
     await h.service.pinVideo(SOKAK.uri, `https://www.youtube.com/watch?v=${IDS.pasted}`);
     h.service.unpinVideo(SOKAK.uri);
-    h.service.setApiKey('another-secret-key-123');
+    await h.service.setApiKey('another-secret-key-123');
     h.service.setTrack(OTHER);
     await h.clock.advance(START_WAIT_MS + 10_000);
 

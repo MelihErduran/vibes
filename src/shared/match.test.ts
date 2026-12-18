@@ -60,6 +60,7 @@ const matched: MatchSnapshot = {
   match: matchedMatch,
   quota,
   apiKey: 'present',
+  apiKeyRefusal: null,
   queued: 2,
 };
 
@@ -95,7 +96,10 @@ describe('parseMatchSnapshot', () => {
       INITIAL_MATCH_SNAPSHOT,
       matched,
       { ...matched, apiKey: 'missing', quota: null, queued: 0 },
-      { ...matched, apiKey: 'rejected' },
+      { ...matched, apiKey: 'works' },
+      { ...matched, apiKey: 'rejected', apiKeyRefusal: 'invalid' },
+      { ...matched, apiKey: 'rejected', apiKeyRefusal: 'api-disabled' },
+      { ...matched, apiKey: 'rejected', apiKeyRefusal: 'restricted' },
       {
         ...matched,
         match: {
@@ -308,6 +312,9 @@ describe('parseMatchSnapshot', () => {
     ['a source listed twice', withVideo({ sources: ['pasted', 'pasted'] })],
     ['an unknown key status', { ...matched, apiKey: 'valid' }],
     ['a missing key status', { ...matched, apiKey: undefined }],
+    ['a refused key without its reason', { ...matched, apiKey: 'rejected' }],
+    ['a reason for a key not refused', { ...matched, apiKeyRefusal: 'invalid' }],
+    ['an unknown refusal', { ...matched, apiKey: 'rejected', apiKeyRefusal: 'other' }],
     ['a negative queue', { ...matched, queued: -1 }],
     ['a fractional queue', { ...matched, queued: 1.5 }],
     ['quota that is not an object', { ...matched, quota: 'full' }],
@@ -360,7 +367,9 @@ describe('parsePinResult', () => {
 
 describe('parseSetApiKeyResult', () => {
   it('accepts every well-formed answer', () => {
-    expect(parseSetApiKeyResult({ ok: true })).toEqual({ ok: true });
+    for (const check of ['works', 'refused', 'offline', 'not-checked'] as const) {
+      expect(parseSetApiKeyResult({ ok: true, check })).toEqual({ ok: true, check });
+    }
     for (const reason of ['empty', 'encryption-unavailable', 'write-failed'] as const) {
       expect(parseSetApiKeyResult({ ok: false, reason })).toEqual({ ok: false, reason });
     }
@@ -372,6 +381,8 @@ describe('parseSetApiKeyResult', () => {
       'ok',
       {},
       { ok: 'false', reason: 'empty' },
+      { ok: true },
+      { ok: true, check: 'maybe' },
       { ok: false },
       { ok: false, reason: 'not-a-video' },
       { ok: false, reason: 'hasOwnProperty' },

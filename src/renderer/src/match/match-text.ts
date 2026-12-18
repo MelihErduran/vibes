@@ -1,6 +1,7 @@
 /**
  * What the window says about the video for the song: the message on the stage when there is
- * no video, the API key's status, and the answers to "pin this video" and "use this key".
+ * no video, the API key's status, why YouTube refused it, today's searches, and the answers to
+ * "pin this video", "use this key" and "check it again".
  *
  * One message per state the main process can report (src/shared/match.ts), kept in tables keyed
  * by every value, so a new state does not compile until it has words. Pure, so every state is
@@ -8,10 +9,13 @@
  * messages say what is going on and, where the user can do something about it, what.
  */
 import type {
+  ApiKeyCheck,
+  ApiKeyRefusal,
   ApiKeyStatus,
   MatchSnapshot,
   NoMatchReason,
   PinResult,
+  QuotaStatus,
   ResolveStage,
   SetApiKeyResult,
 } from '@shared/match';
@@ -111,6 +115,7 @@ export const VIDEO_SOURCE = 'Video from YouTube';
 const API_KEY_STATUS: Readonly<Record<ApiKeyStatus, string>> = {
   missing: 'none',
   present: 'set',
+  works: 'works',
   rejected: 'refused by YouTube',
 };
 
@@ -150,9 +155,61 @@ const KEY_ANSWERS: Readonly<Record<SetApiKeyRefusal | ApiKeyInputProblem | 'fail
   failed: 'Not saved: something went wrong.',
 };
 
+const SAVED_AND: Readonly<Record<ApiKeyCheck, string>> = {
+  works: 'Saved. YouTube accepted it.',
+  refused: 'Saved, but YouTube refused it.',
+  offline: 'Saved. YouTube could not be reached to check it, so it is tried with the next song.',
+  'not-checked':
+    'Saved. YouTube gave no answer to check it with, so it is tried with the next song.',
+};
+
 /** The answer to "use this API key", in words. `failed`: the request itself went wrong. */
 export function describeApiKeyAnswer(
   answer: SetApiKeyResult | { ok: false; reason: ApiKeyInputProblem | 'failed' },
 ): string {
-  return answer.ok ? 'Saved.' : KEY_ANSWERS[answer.reason];
+  return answer.ok ? SAVED_AND[answer.check] : KEY_ANSWERS[answer.reason];
+}
+
+const CHECKED: Readonly<Record<ApiKeyCheck | 'failed', string>> = {
+  works: 'YouTube accepted the key.',
+  refused: 'YouTube still refuses it.',
+  offline: 'YouTube could not be reached.',
+  'not-checked': 'YouTube gave no answer. The key is tried with the next song.',
+  failed: 'The key could not be checked.',
+};
+
+/** The answer to "check again". `failed`: the request itself went wrong. */
+export function describeKeyCheck(check: ApiKeyCheck | 'failed'): string {
+  return CHECKED[check];
+}
+
+const REFUSALS: Readonly<Record<ApiKeyRefusal, string>> = {
+  invalid:
+    'YouTube does not know this key, or it has expired. Copy it again from the Credentials ' +
+    'page, or make a new one.',
+  'api-disabled':
+    'The YouTube Data API is not enabled for the key’s project. Enable it, wait a minute, and ' +
+    'check again.',
+  restricted:
+    'The key’s restrictions do not let it use the YouTube Data API. On the Credentials page, ' +
+    'let it use YouTube Data API v3, and remove any website or IP address restriction.',
+};
+
+/** Why YouTube refused the key, and what fixes it (D-069). */
+export function describeApiKeyRefusal(refusal: ApiKeyRefusal): string {
+  return REFUSALS[refusal];
+}
+
+/**
+ * Today's searches, under the key: how many are left of the day's, and when they start again.
+ * Null until the store has been read.
+ */
+export function describeSearchesLeft(quota: QuotaStatus | null): string | null {
+  if (quota === null) return null;
+  const left = Math.max(0, quota.searchLimit - quota.searchesUsed);
+  const when = formatHourMinute(quota.resetsAt);
+  return left === 0
+    ? `Today’s searches are used up. They start again at ${when}.`
+    : `${String(left)} of today’s ${String(quota.searchLimit)} searches left. A new song takes one ` +
+        `or two. They start again at ${when}.`;
 }

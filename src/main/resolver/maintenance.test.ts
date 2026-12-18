@@ -57,7 +57,7 @@ function setup(key: string | null = TEST_KEY) {
     now: () => clock.now,
     trace: () => undefined,
     onQuotaChange: () => undefined,
-    onKeyRejected: () => undefined,
+    onKeyChange: () => undefined,
   });
   const env: MaintenanceEnv = {
     store,

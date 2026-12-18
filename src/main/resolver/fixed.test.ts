@@ -40,7 +40,11 @@ describe('createFixedMatchController', () => {
       ok: false,
       reason: 'track-changed',
     });
-    expect(controller.setApiKey('made-up-key')).toEqual({ ok: false, reason: 'write-failed' });
+    expect(await controller.setApiKey('made-up-key')).toEqual({
+      ok: false,
+      reason: 'write-failed',
+    });
+    expect(await controller.checkApiKey()).toBe('not-checked');
     expect(controller.current()).toBe(snapshot);
   });
 
@@ -212,7 +216,8 @@ describe('createFixedResolver', () => {
       ok: false,
       reason: 'track-changed',
     });
-    expect(resolver.setApiKey('made-up-key')).toEqual({ ok: false, reason: 'write-failed' });
+    expect(await resolver.setApiKey('made-up-key')).toEqual({ ok: false, reason: 'write-failed' });
+    expect(await resolver.checkApiKey()).toBe('not-checked');
     expect(resolver.current()).toBe(before);
     expect(pushed).toHaveLength(1);
   });

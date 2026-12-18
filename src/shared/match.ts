@@ -117,8 +117,22 @@ export interface QuotaStatus {
   resetsAt: number;
 }
 
-/** `rejected`: there is a key and YouTube refused it. The key itself never reaches the UI. */
-export type ApiKeyStatus = 'missing' | 'present' | 'rejected';
+/**
+ * The YouTube API key, as far as YouTube has said: `present` until a request has been made with
+ * it, then `works` or `rejected`. The key itself never reaches the UI.
+ */
+export type ApiKeyStatus = 'missing' | 'present' | 'works' | 'rejected';
+
+/** A key YouTube's searches can be made with, as far as is known. */
+export function isKeyUsable(status: ApiKeyStatus): boolean {
+  return status === 'present' || status === 'works';
+}
+
+/**
+ * Why YouTube refused a key, by its answer (D-069): the key is not one, or has expired; the
+ * YouTube Data API is not enabled for its project; or the key's restrictions do not allow it.
+ */
+export type ApiKeyRefusal = 'invalid' | 'api-disabled' | 'restricted';
 
 /** The whole state the UI gets: sent once on request, then whenever it changes. */
 export interface MatchSnapshot {
@@ -126,6 +140,8 @@ export interface MatchSnapshot {
   /** Null until the store has been read. */
   quota: QuotaStatus | null;
   apiKey: ApiKeyStatus;
+  /** Why YouTube refused the key: set exactly when `apiKey` is `rejected`. */
+  apiKeyRefusal: ApiKeyRefusal | null;
   /** Tracks waiting for tomorrow's quota. */
   queued: number;
 }
@@ -152,11 +168,19 @@ export type PinResult =
     };
 
 /**
- * The answer to "use this YouTube API key". `ok` means it was stored, encrypted; whether
- * YouTube accepts it shows up afterwards as `apiKey` in the snapshot.
+ * What one request to YouTube made of a key, to check it (D-069): YouTube answered it; refused
+ * the key, and the snapshot's `apiKeyRefusal` says why; could not be reached; or could not be
+ * asked, or gave no clear answer (today's quota, a busy service, no key). In the last two the
+ * key is tried again with the next song.
+ */
+export type ApiKeyCheck = 'works' | 'refused' | 'offline' | 'not-checked';
+
+/**
+ * The answer to "use this YouTube API key". `ok` means it was stored, encrypted, and `check`
+ * says what YouTube made of it at once.
  */
 export type SetApiKeyResult =
-  | { ok: true }
+  | { ok: true; check: ApiKeyCheck }
   | {
       ok: false;
       reason:
@@ -171,6 +195,7 @@ export const INITIAL_MATCH_SNAPSHOT: MatchSnapshot = {
   match: { status: 'none' },
   quota: null,
   apiKey: 'missing',
+  apiKeyRefusal: null,
   queued: 0,
 };
 
@@ -249,8 +274,30 @@ const RESOLVE_STAGES: Readonly<Record<ResolveStage, true>> = {
 const API_KEY_STATUSES: Readonly<Record<ApiKeyStatus, true>> = {
   missing: true,
   present: true,
+  works: true,
   rejected: true,
 };
+const API_KEY_REFUSALS: Readonly<Record<ApiKeyRefusal, true>> = {
+  invalid: true,
+  'api-disabled': true,
+  restricted: true,
+};
+const API_KEY_CHECKS: Readonly<Record<ApiKeyCheck, true>> = {
+  works: true,
+  refused: true,
+  offline: true,
+  'not-checked': true,
+};
+
+/** Checks the main process's answer to "check the key again". */
+export function parseApiKeyCheck(value: unknown): ApiKeyCheck | null {
+  return isOneOf(API_KEY_CHECKS, value) ? value : null;
+}
+
+/** Is `value` one of the reasons YouTube can refuse a key for? */
+export function isApiKeyRefusal(value: unknown): value is ApiKeyRefusal {
+  return isOneOf(API_KEY_REFUSALS, value);
+}
 const PIN_REFUSALS: Readonly<Record<PinRefusal, true>> = {
   'not-a-video': true,
   'track-changed': true,
@@ -433,9 +480,14 @@ export function parseMatchSnapshot(value: unknown): MatchSnapshot | null {
   const match = parseMatch(value.match);
   if (!match || !isOneOf(API_KEY_STATUSES, value.apiKey) || !isCount(value.queued)) return null;
   const { apiKey, queued } = value;
-  if (value.quota === null) return { match, quota: null, apiKey, queued };
+  const apiKeyRefusal = value.apiKeyRefusal;
+  if (apiKey === 'rejected' ? !isOneOf(API_KEY_REFUSALS, apiKeyRefusal) : apiKeyRefusal !== null) {
+    return null;
+  }
+  const key = { apiKey, apiKeyRefusal: apiKeyRefusal as ApiKeyRefusal | null };
+  if (value.quota === null) return { match, quota: null, ...key, queued };
   const quota = parseQuota(value.quota);
-  return quota ? { match, quota, apiKey, queued } : null;
+  return quota ? { match, quota, ...key, queued } : null;
 }
 
 /** Checks the main process's answer to "pin this video". */
@@ -450,7 +502,10 @@ export function parsePinResult(value: unknown): PinResult | null {
 /** Checks the main process's answer to "use this API key". */
 export function parseSetApiKeyResult(value: unknown): SetApiKeyResult | null {
   if (!isRecord(value)) return null;
-  if (value.ok === true) return { ok: true };
+  if (value.ok === true) {
+    const check = parseApiKeyCheck(value.check);
+    return check === null ? null : { ok: true, check };
+  }
   return value.ok === false && isOneOf(SET_API_KEY_REFUSALS, value.reason)
     ? { ok: false, reason: value.reason }
     : null;

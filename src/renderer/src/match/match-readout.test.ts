@@ -44,6 +44,7 @@ const matched: MatchSnapshot = {
     resetsAt,
   },
   apiKey: 'present',
+  apiKeyRefusal: null,
   queued: 3,
 };
 

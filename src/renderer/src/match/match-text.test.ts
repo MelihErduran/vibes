@@ -8,9 +8,12 @@ import {
 } from '@shared/match';
 import {
   describeApiKeyAnswer,
+  describeApiKeyRefusal,
   describeApiKeyStatus,
+  describeKeyCheck,
   describeMatch,
   describePinRefusal,
+  describeSearchesLeft,
 } from './match-text';
 
 // A made-up track.
@@ -112,7 +115,9 @@ describe('describeMatch', () => {
 
   it('asks for an API key, and says so differently when YouTube refused the one there is', () => {
     const missing = describeMatch(noMatch('no-api-key', { apiKey: 'missing' }));
-    const rejected = describeMatch(noMatch('no-api-key', { apiKey: 'rejected' }));
+    const rejected = describeMatch(
+      noMatch('no-api-key', { apiKey: 'rejected', apiKeyRefusal: 'invalid' }),
+    );
     expect(missing?.needsAction).toBe(true);
     expect(rejected?.needsAction).toBe(true);
     expect(missing?.detail).toContain('enter one in Settings');
@@ -134,7 +139,7 @@ describe('describeMatch', () => {
     const all = [
       ...STAGES.map(resolving),
       ...REASONS.map((reason) => noMatch(reason)),
-      noMatch('no-api-key', { apiKey: 'rejected' }),
+      noMatch('no-api-key', { apiKey: 'rejected', apiKeyRefusal: 'invalid' }),
     ];
     for (const snapshot of all) {
       const text = describeMatch(snapshot);
@@ -171,7 +176,10 @@ describe('describePinRefusal', () => {
 describe('describeApiKeyAnswer', () => {
   it('has distinct words for success, every refusal, and every problem found before sending', () => {
     const answers = [
-      { ok: true },
+      { ok: true, check: 'works' },
+      { ok: true, check: 'refused' },
+      { ok: true, check: 'offline' },
+      { ok: true, check: 'not-checked' },
       { ok: false, reason: 'empty' },
       { ok: false, reason: 'encryption-unavailable' },
       { ok: false, reason: 'write-failed' },
@@ -180,7 +188,35 @@ describe('describeApiKeyAnswer', () => {
     ] as const;
     const words = answers.map(describeApiKeyAnswer);
     expect(new Set(words).size).toBe(answers.length);
-    expect(words[0]).toBe('Saved.');
-    for (const text of words.slice(2)) expect(text).toMatch(/^Not saved/);
+    for (const text of words.slice(0, 4)) expect(text).toMatch(/^Saved/);
+    for (const text of words.slice(5)) expect(text).toMatch(/^Not saved/);
+  });
+});
+
+describe('the key’s check, its refusal and today’s searches', () => {
+  it('has distinct words for every answer to a check, and every refusal', () => {
+    const checks = ['works', 'refused', 'offline', 'not-checked', 'failed'] as const;
+    expect(new Set(checks.map(describeKeyCheck)).size).toBe(checks.length);
+    const refusals = ['invalid', 'api-disabled', 'restricted'] as const;
+    expect(new Set(refusals.map(describeApiKeyRefusal)).size).toBe(refusals.length);
+    expect(describeApiKeyRefusal('api-disabled')).toContain('not enabled');
+  });
+
+  it('says how many searches are left today, and when more come', () => {
+    const resetsAt = new Date(2026, 11, 18, 9, 0).getTime();
+    const quota = {
+      day: '2026-12-18',
+      searchesUsed: 12,
+      searchLimit: 95,
+      unitsUsed: 30,
+      unitLimit: 9_800,
+      resetsAt,
+    };
+    expect(describeSearchesLeft(null)).toBeNull();
+    expect(describeSearchesLeft(quota)).toMatch(/^83 of today’s 95 searches left\./);
+    expect(describeSearchesLeft({ ...quota, searchesUsed: 95 })).toMatch(
+      /^Today’s searches are used up\./,
+    );
+    expect(describeSearchesLeft({ ...quota, searchesUsed: 99 })).toMatch(/used up/);
   });
 });

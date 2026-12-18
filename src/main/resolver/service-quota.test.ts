@@ -258,7 +258,7 @@ describe('the API key', () => {
     fallback.youtube.searchAnswers.push([IDS.official]);
     await play(fallback);
     expect(fallback.youtube.searches[0]?.key).toBe('env-key');
-    expect(fallback.service.current().apiKey).toBe('present');
+    expect(fallback.service.current().apiKey).toBe('works');
 
     const stored = harness({ fallback: 'env-key' });
     stored.youtube.searchAnswers.push([IDS.official]);
@@ -277,7 +277,7 @@ describe('the API key', () => {
 
   it('stops using a key YouTube refused, until a new one is set', async () => {
     const h = harness();
-    h.youtube.searchAnswers.push({ kind: 'key-rejected' });
+    h.youtube.searchAnswers.push({ kind: 'key-rejected', why: 'invalid' });
     await play(h);
     expect(h.service.current()).toMatchObject({
       apiKey: 'rejected',
@@ -289,8 +289,8 @@ describe('the API key', () => {
     expect(h.match()).toMatchObject({ status: 'no-match', reason: 'no-api-key' });
 
     h.youtube.searchAnswers.push([IDS.otherSong]);
-    expect(h.service.setApiKey('a-better-key')).toEqual({ ok: true });
-    expect(h.service.current().apiKey).toBe('present');
+    expect(await h.service.setApiKey('a-better-key')).toEqual({ ok: true, check: 'works' });
+    expect(h.service.current().apiKey).toBe('works');
     await h.clock.advance(FREE_HEAD_START_MS);
     expect(h.shown()).toBe(IDS.otherSong);
     expect(h.youtube.searches.at(-1)?.key).toBe('a-better-key');

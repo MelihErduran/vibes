@@ -14,7 +14,7 @@
  * one the match shows. They change the offset in the match and nothing else: not which video
  * is shown, not a resolution under way, and not whether a later answer may change the pick.
  */
-import type { MatchSnapshot, PinResult, SetApiKeyResult } from '@shared/match';
+import type { ApiKeyCheck, MatchSnapshot, PinResult, SetApiKeyResult } from '@shared/match';
 import type { ApiKeyStore } from '../store/api-key';
 import type { Store } from '../store/store';
 import type { FreeSources, YouTubeSource } from './sources/types';
@@ -57,8 +57,13 @@ export interface MatchController {
   unpinVideo(trackUri: string): void;
   /** Look for a video again now, for a track that has none (after a failure, say). */
   retry(trackUri: string): void;
-  /** Store the user's YouTube API key. It goes no further than the main process. */
-  setApiKey(key: string): SetApiKeyResult;
+  /**
+   * Store the user's YouTube API key, and check it at once with one request to YouTube. The key
+   * goes no further than the main process and YouTube.
+   */
+  setApiKey(key: string): Promise<SetApiKeyResult>;
+  /** Check the key in use again, a refused one included (D-069). */
+  checkApiKey(): Promise<ApiKeyCheck>;
   clearApiKey(): void;
   /**
    * The embedded player could not play this video: an IFrame API error for which

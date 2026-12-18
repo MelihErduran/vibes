@@ -33,6 +33,7 @@
  */
 import {
   isTrackUri,
+  type ApiKeyCheck,
   type Match,
   type MatchSnapshot,
   type PinResult,
@@ -93,7 +94,7 @@ import {
 import { pinInStore, TAKEN_ON_TRUST, videoCheck } from './pinning';
 import { Aborted, createTimerSet, waitFor, type TimerSet } from './timing';
 import type { TrackQuery, VideoFacts } from './types';
-import { createYouTubeGate, type TraceFn } from './youtube-gate';
+import { createYouTubeGate, PROBE_VIDEO_ID, type TraceFn } from './youtube-gate';
 
 /**
  * The day watcher wakes at least this often, as well as just after each midnight Pacific. A
@@ -189,7 +190,7 @@ export function createResolverService(options: ResolverServiceOptions): Resolver
     onQuotaChange: () => {
       refreshQuota();
     },
-    onKeyRejected: () => {
+    onKeyChange: () => {
       publish();
     },
   });
@@ -200,6 +201,7 @@ export function createResolverService(options: ResolverServiceOptions): Resolver
     match: { status: 'none' },
     quota,
     apiKey: keys.status(),
+    apiKeyRefusal: keys.refusal(),
     queued,
   };
   let current: Current | null = null;
@@ -234,10 +236,55 @@ export function createResolverService(options: ResolverServiceOptions): Resolver
   /** Sends a new snapshot, if anything in it changed. */
   function publish(match: Match = snapshot.match): void {
     if (stopped) return;
-    const next: MatchSnapshot = { match, quota, apiKey: keys.status(), queued };
+    const next: MatchSnapshot = {
+      match,
+      quota,
+      apiKey: keys.status(),
+      apiKeyRefusal: keys.refusal(),
+      queued,
+    };
     if (sameJson(next, snapshot)) return;
     snapshot = next;
     options.onSnapshot(snapshot);
+  }
+
+  /**
+   * Asks YouTube about one public video with the key in use, a refused one included: one unit of
+   * the day's 10,000, never a search (D-069). What YouTube says is kept by the gate. A song left
+   * without a video for want of a key is looked up again unless the key was refused.
+   */
+  async function checkKey(): Promise<ApiKeyCheck> {
+    if (stopped || keys.status() === 'missing') return 'not-checked';
+    keys.forgetRefusal();
+    const answer = await gate.videos({
+      videoIds: [PROBE_VIDEO_ID],
+      trackUri: null,
+      signal: life.signal,
+    });
+    const check: ApiKeyCheck = answer.ok
+      ? 'works'
+      : answer.failure.kind === 'key-rejected'
+        ? 'refused'
+        : answer.failure.kind === 'offline'
+          ? 'offline'
+          : 'not-checked';
+    trace('api-key-check', null, { check });
+    publish();
+    const cur = current;
+    const { match } = snapshot;
+    if (
+      check !== 'refused' &&
+      !isStopped() &&
+      cur !== null &&
+      !cur.resolving &&
+      match.status === 'no-match' &&
+      match.reason === 'no-api-key' &&
+      keys.available()
+    ) {
+      cur.retries = 0;
+      startResolution(cur, false, 'fresh');
+    }
+    return check;
   }
 
   function refreshQuota(): void {
@@ -1067,7 +1114,7 @@ export function createResolverService(options: ResolverServiceOptions): Resolver
       startResolution(cur, false, isTransient(match.reason) ? 'resume' : 'fresh');
     },
 
-    setApiKey(key) {
+    async setApiKey(key) {
       const result = keys.set(typeof key === 'string' ? key : '');
       trace(
         'api-key',
@@ -1075,18 +1122,12 @@ export function createResolverService(options: ResolverServiceOptions): Resolver
         result.ok ? { stored: true } : { stored: false, reason: result.reason },
       );
       publish();
-      const cur = current;
-      const { match } = snapshot;
-      if (
-        result.ok &&
-        cur !== null &&
-        match.status === 'no-match' &&
-        match.reason === 'no-api-key'
-      ) {
-        cur.retries = 0;
-        startResolution(cur, false, 'fresh');
-      }
-      return result;
+      if (!result.ok) return result;
+      return { ok: true, check: await checkKey() };
+    },
+
+    checkApiKey() {
+      return checkKey();
     },
 
     clearApiKey() {

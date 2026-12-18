@@ -6,23 +6,33 @@
  * only: on macOS decrypting can involve the Keychain, which is not something to do per request.
  * Until then the service knows only whether a key is stored (`ApiKeyStore.has`, no decrypting).
  * A stored key wins over the fallback from the environment (D-029). When YouTube refuses the
- * key, that key is not used again; a new key, or clearing the stored one, ends that.
+ * key, that key is not used again; a new key, clearing the stored one, or the user's "check
+ * again" ends that. When YouTube answers a request made with it, the key `works` (D-069).
  *
  * Nothing here puts the key into a return value other than `key()`'s, an error or a log line.
  */
-import type { ApiKeyStatus, SetApiKeyResult } from '@shared/match';
+import type { ApiKeyRefusal, ApiKeyStatus, SetApiKeyResult } from '@shared/match';
 import type { ApiKeyStore } from '../store/api-key';
+
+/** Storing a key: done, or why not. What YouTube makes of it is the service's to ask. */
+export type StoreKeyResult = { ok: true } | Extract<SetApiKeyResult, { ok: false }>;
 
 export interface KeyHolder {
   /** What the UI is told. Never decrypts. */
   status(): ApiKeyStatus;
+  /** Why YouTube refused the key: set exactly when `status()` is `rejected`. */
+  refusal(): ApiKeyRefusal | null;
   /** Whether a request could be sent: there is a key YouTube has not refused. Never decrypts. */
   available(): boolean;
   /** The key for a request, or null when there is none or it was refused. */
   key(): string | null;
-  /** YouTube refused `key`. */
-  reject(key: string): void;
-  set(key: string): SetApiKeyResult;
+  /** YouTube refused `key`, for `why`. */
+  reject(key: string, why: ApiKeyRefusal): void;
+  /** YouTube answered a request made with `key`. True if that is news. */
+  confirm(key: string): boolean;
+  /** Forget that YouTube refused the key in use, so that it may be tried once more. */
+  forgetRefusal(): void;
+  set(key: string): StoreKeyResult;
   clear(): void;
 }
 
@@ -33,7 +43,8 @@ export function createKeyHolder(apiKeys: ApiKeyStore, fallbackApiKey: string | n
   const fallback = fallbackApiKey?.trim() ?? '';
   const fallbackKey = fallback === '' ? null : fallback;
   let stored: Stored = { read: false, exists: hasKey(apiKeys) };
-  let refused: string | null = null;
+  let refused: { key: string; why: ApiKeyRefusal } | null = null;
+  let confirmed: string | null = null;
 
   const effective = (): string | null => {
     if (!stored.read) {
@@ -53,20 +64,35 @@ export function createKeyHolder(apiKeys: ApiKeyStore, fallbackApiKey: string | n
     if (!stored.read) return stored.exists || fallbackKey !== null ? 'present' : 'missing';
     const key = stored.key ?? fallbackKey;
     if (key === null) return 'missing';
-    return key === refused ? 'rejected' : 'present';
+    if (key === refused?.key) return 'rejected';
+    return key === confirmed ? 'works' : 'present';
   };
 
   return {
     status,
-    available: () => status() === 'present',
+    refusal: () => (status() === 'rejected' ? (refused?.why ?? null) : null),
+    available: () => {
+      const now = status();
+      return now === 'present' || now === 'works';
+    },
     key() {
       const key = effective();
-      return key === null || key === refused ? null : key;
+      return key === null || key === refused?.key ? null : key;
     },
-    reject(key) {
-      refused = key;
+    reject(key, why) {
+      refused = { key, why };
+      if (confirmed === key) confirmed = null;
     },
-    set(key) {
+    confirm(key) {
+      if (confirmed === key) return false;
+      confirmed = key;
+      if (refused?.key === key) refused = null;
+      return true;
+    },
+    forgetRefusal() {
+      refused = null;
+    },
+    set(key): StoreKeyResult {
       let result: ReturnType<ApiKeyStore['set']>;
       try {
         result = apiKeys.set(key);

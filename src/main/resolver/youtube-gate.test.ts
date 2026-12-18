@@ -24,7 +24,7 @@ function setup(options: { key?: string | null; wrapStore?: (store: Store) => Sto
   const youtube = new FakeYouTube(clock);
   const keyStore = memoryKeyStore(options.key === undefined ? TEST_KEY : options.key);
   const keys = createKeyHolder(keyStore.store, null);
-  const told = { quota: 0, rejected: 0 };
+  const told = { quota: 0, key: 0 };
   const gate: YouTubeGate = createYouTubeGate({
     store: options.wrapStore?.(store) ?? store,
     keys,
@@ -35,8 +35,8 @@ function setup(options: { key?: string | null; wrapStore?: (store: Store) => Sto
     onQuotaChange: () => {
       told.quota += 1;
     },
-    onKeyRejected: () => {
-      told.rejected += 1;
+    onKeyChange: () => {
+      told.key += 1;
     },
   });
   const signal = new AbortController().signal;
@@ -80,10 +80,11 @@ describe('the YouTube gate', () => {
 
   it('does not send a refused key again', async () => {
     const { youtube, gate, keys, signal, told } = setup();
-    youtube.searchAnswers.push({ kind: 'key-rejected' });
+    youtube.searchAnswers.push({ kind: 'key-rejected', why: 'api-disabled' });
     await gate.search({ q: 'q', signal, trackUri: null });
-    expect(told.rejected).toBe(1);
+    expect(told.key).toBe(1);
     expect(keys.status()).toBe('rejected');
+    expect(keys.refusal()).toBe('api-disabled');
     expect(gate.usable()).toBe(false);
     expect(await gate.search({ q: 'q', signal, trackUri: null })).toEqual({
       ok: false,
@@ -95,6 +96,28 @@ describe('the YouTube gate', () => {
     expect(keys.status()).toBe('present');
     await gate.search({ q: 'q', signal, trackUri: null });
     expect(youtube.searches.at(-1)?.key).toBe('new-key');
+  });
+
+  it('says a key works once YouTube has answered a request made with it', async () => {
+    const { gate, keys, signal, told } = setup();
+    expect(keys.status()).toBe('present');
+    await gate.videos({ videoIds: [IDS.official], signal, trackUri: null });
+    await gate.videos({ videoIds: [IDS.official], signal, trackUri: null });
+    expect(keys.status()).toBe('works');
+    expect(keys.refusal()).toBeNull();
+    expect(told.key).toBe(1);
+  });
+
+  it('tries a refused key once more when asked to, and keeps what YouTube says then', async () => {
+    const { youtube, gate, keys, signal } = setup();
+    youtube.videoAnswers.push({ kind: 'key-rejected', why: 'restricted' });
+    await gate.videos({ videoIds: [IDS.official], signal, trackUri: null });
+    expect(keys.refusal()).toBe('restricted');
+    keys.forgetRefusal();
+    expect(keys.status()).toBe('present');
+    await gate.videos({ videoIds: [IDS.official], signal, trackUri: null });
+    expect(keys.status()).toBe('works');
+    expect(youtube.requests.units).toBe(2);
   });
 
   it('asks once more without a refused region, and never sends it again', async () => {
