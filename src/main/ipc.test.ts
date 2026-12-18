@@ -300,6 +300,7 @@ describe('registerIpc', () => {
   };
   const openLibrary = vi.fn();
   const openOnYouTube = vi.fn();
+  const openAbout = vi.fn();
   registerIpc({
     uiOrigin,
     onPlayerReport,
@@ -317,6 +318,7 @@ describe('registerIpc', () => {
     library,
     openLibrary,
     openOnYouTube,
+    openAbout,
   });
 
   beforeEach(() => {
@@ -359,6 +361,7 @@ describe('registerIpc', () => {
     ...Object.values(library),
     openLibrary,
     openOnYouTube,
+    openAbout,
   ];
   const expectNoAction = (): void => {
     for (const action of actions) expect(action).not.toHaveBeenCalled();
@@ -827,6 +830,8 @@ describe('registerIpc', () => {
     });
 
     it('opens the window, and a video’s page on YouTube for a video id only', () => {
+      call(IPC.openAbout, fromUi);
+      expect(openAbout).toHaveBeenCalledTimes(1);
       call(IPC.openLibrary, fromUi);
       call(IPC.openOnYouTube, fromUi, VIDEO);
       for (const bad of ['https://example.com/', `${VIDEO}&list=1`, '', 5, null, undefined]) {
@@ -838,6 +843,7 @@ describe('registerIpc', () => {
 
     it('ignores the one-way messages from anything but the top-level UI frame', () => {
       for (const event of [fromPlayerHost, fromElsewhere]) {
+        call(IPC.openAbout, event);
         call(IPC.openLibrary, event);
         call(IPC.openOnYouTube, event, VIDEO);
       }

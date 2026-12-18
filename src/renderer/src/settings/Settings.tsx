@@ -157,6 +157,26 @@ export function Settings() {
           </button>
         </p>
       </section>
+      <section className="settings-footer">
+        <button
+          type="button"
+          className="link"
+          onClick={() => {
+            window.vibes.openAbout();
+          }}
+        >
+          About vibes
+        </button>
+        <button
+          type="button"
+          className="link"
+          onClick={() => {
+            window.vibes.openHelp('privacy-policy');
+          }}
+        >
+          Privacy policy and terms of use
+        </button>
+      </section>
     </main>
   );
 }

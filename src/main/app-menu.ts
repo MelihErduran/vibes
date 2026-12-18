@@ -1,11 +1,14 @@
 /**
  * The app's own menu, at the left of the menu bar while vibes is in front. Electron's default one
  * offers "Reload" and the developer tools, which are kept for development only. The Edit menu
- * has to be there: without it ⌘V does not paste, and a key and links are pasted here.
+ * has to be there: without it ⌘V does not paste, and a key and links are pasted here. "About"
+ * opens vibes's own window rather than macOS's panel, which cannot hold links; the Help menu
+ * keeps the privacy policy and YouTube's terms one click away at all times (D-068).
  */
 import { Menu, type MenuItemConstructorOptions } from 'electron';
 import { APP_NAME } from '@shared/app-identity';
 import type { HotkeyCommand } from '@shared/hotkeys';
+import type { HelpTopic } from '@shared/ipc';
 
 export interface AppMenuOptions {
   development: boolean;
@@ -13,10 +16,12 @@ export interface AppMenuOptions {
   show: () => void;
   openSettings: () => void;
   openLibrary: () => void;
+  openAbout: () => void;
+  openHelp: (topic: HelpTopic) => void;
 }
 
 export function installAppMenu(options: AppMenuOptions): void {
-  const { development, run, show, openSettings, openLibrary } = options;
+  const { development, run, show, openSettings, openLibrary, openAbout, openHelp } = options;
   const separator: MenuItemConstructorOptions = { type: 'separator' };
   const command = (label: string, id: HotkeyCommand): MenuItemConstructorOptions => ({
     label,
@@ -24,12 +29,18 @@ export function installAppMenu(options: AppMenuOptions): void {
       run(id);
     },
   });
+  const help = (label: string, topic: HelpTopic): MenuItemConstructorOptions => ({
+    label,
+    click: () => {
+      openHelp(topic);
+    },
+  });
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       {
         label: APP_NAME,
         submenu: [
-          { role: 'about' },
+          { label: `About ${APP_NAME}`, click: openAbout },
           separator,
           { label: 'Settings…', accelerator: 'Command+,', click: openSettings },
           separator,
@@ -61,6 +72,16 @@ export function installAppMenu(options: AppMenuOptions): void {
           separator,
           { role: 'minimize' },
           { role: 'close' },
+        ],
+      },
+      {
+        role: 'help',
+        submenu: [
+          help(`${APP_NAME} Privacy Policy and Terms`, 'privacy-policy'),
+          help('YouTube Terms of Service', 'youtube-terms'),
+          help('Google Privacy Policy', 'google-privacy'),
+          separator,
+          help(`${APP_NAME} on GitHub`, 'source-code'),
         ],
       },
     ]),

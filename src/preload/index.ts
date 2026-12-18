@@ -236,6 +236,9 @@ const bridge: VibesBridge = {
   openOnYouTube: (videoId) => {
     ipcRenderer.send(IPC.openOnYouTube, videoId);
   },
+  openAbout: () => {
+    ipcRenderer.send(IPC.openAbout);
+  },
 };
 
 contextBridge.exposeInMainWorld('vibes', bridge);

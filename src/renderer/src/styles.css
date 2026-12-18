@@ -848,6 +848,34 @@ body {
   outline: 1px solid var(--dim);
 }
 
+.settings-footer {
+  display: flex;
+  gap: 16px;
+  font-size: 12px;
+}
+
+/* The About window: the settings' look, with its name larger and its links in a row. */
+.about h1 {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 28px;
+}
+
+.about p {
+  margin: 0 0 6px;
+}
+
+.about-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .field-wide {
   flex: 0 1 32ch;
   min-width: 0;

@@ -134,13 +134,34 @@ export const IPC = {
   openLibrary: 'library:open',
   /** UI -> main, one way: `(videoId)`. */
   openOnYouTube: 'library:open-on-youtube',
+  /** UI -> main, one way. */
+  openAbout: 'about:open',
 } as const;
 
 /**
  * Pages outside the app that vibes can open, by name: the addresses are the main process's
  * (src/main/help.ts), so that the UI can never name one.
  */
-export const HELP_TOPICS = ['automation-settings', 'youtube-key'] as const;
+export const HELP_TOPICS = [
+  'automation-settings',
+  'youtube-key',
+  /** The three steps to a key, each on its page of the Google Cloud console. */
+  'cloud-project',
+  'cloud-enable-api',
+  'cloud-credentials',
+  /** What YouTube's and Google's policies ask every client to link to (D-031, D-068). */
+  'youtube-terms',
+  'google-privacy',
+  'google-security',
+  /** vibes's own terms of use and privacy policy (PRIVACY.md). */
+  'privacy-policy',
+  'source-code',
+  'license',
+  'theaudiodb',
+  'musicbrainz',
+  'wikidata',
+  'lrclib',
+] as const;
 export type HelpTopic = (typeof HELP_TOPICS)[number];
 
 /**
@@ -344,4 +365,6 @@ export interface VibesBridge {
   openLibrary(): void;
   /** Opens the video's page on youtube.com in the browser: the address is the main process's. */
   openOnYouTube(videoId: string): void;
+  /** The About window: the version, the license, the credits and the policies. */
+  openAbout(): void;
 }

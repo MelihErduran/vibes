@@ -34,6 +34,12 @@ export function appReferer(bundleId: string = APP_BUNDLE_ID): string {
 export const APP_CONTACT_URL = 'https://github.com/MelihErduran';
 
 /**
+ * The public repository: the source, the license and the privacy policy (PRIVACY.md) are read
+ * there, from the About window and the setup. A fork changes it with the two above.
+ */
+export const APP_REPOSITORY_URL = 'https://github.com/MelihErduran/vibes';
+
+/**
  * The User-Agent for the app's own requests to those services: name, version, contact. Never
  * sent to YouTube's player, which gets the browser's own.
  */

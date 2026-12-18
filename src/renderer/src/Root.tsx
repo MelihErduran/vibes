@@ -1,11 +1,13 @@
 /**
- * Which page this is: the settings window's or the library's, by its address, or the main
+ * Which page this is: the settings window's, the library's or the About window's, by its address, or the main
  * window's, which shows the first-run setup until that is done. The app, and with it the player's frame, is only there
  * afterwards, and then stays, except that it starts again when YouTube's own controls are switched
  * on or off: the player has them, or not, from its creation.
  */
+import { ABOUT_HASH } from '@shared/about';
 import { SETTINGS_HASH, type AppSettings, type SetupStep } from '@shared/app-settings';
 import { LIBRARY_HASH } from '@shared/library';
+import { About } from './about/About';
 import { App } from './App';
 import { Library } from './library/Library';
 import { Settings } from './settings/Settings';
@@ -23,6 +25,7 @@ const onSettings = (listener: (settings: AppSettings) => void): (() => void) =>
 export function Root() {
   if (location.hash === `#${SETTINGS_HASH}`) return <Settings />;
   if (location.hash === `#${LIBRARY_HASH}`) return <Library />;
+  if (location.hash === `#${ABOUT_HASH}`) return <About />;
   return <MainWindow />;
 }
 

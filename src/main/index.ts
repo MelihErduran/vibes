@@ -12,10 +12,11 @@ import {
   type Tray,
 } from 'electron';
 import { APP_NAME, APP_UI_ORIGIN, appUserAgent, originOf } from '@shared/app-identity';
-import { IPC } from '@shared/ipc';
+import { IPC, type HelpTopic } from '@shared/ipc';
 import { INITIAL_LYRICS } from '@shared/lyrics';
 import type { MatchSnapshot } from '@shared/match';
 import { INITIAL_SNAPSHOT, type TrackInfo } from '@shared/now-playing';
+import { createAboutWindow } from './about-window';
 import { installAppMenu } from './app-menu';
 import { registerAppScheme, serveAppProtocol } from './app-protocol';
 import { createAppSettings, type LoginItem } from './app-settings';
@@ -521,6 +522,13 @@ if (!app.requestSingleInstanceLock()) {
       preload: join(__dirname, '../preload/index.js'),
       url: uiUrl,
     });
+    const aboutWindow = createAboutWindow({
+      preload: join(__dirname, '../preload/index.js'),
+      url: uiUrl,
+    });
+    const openHelp = (topic: HelpTopic): void => {
+      void shell.openExternal(HELP_URLS[topic]);
+    };
 
     installAppMenu({
       development: !app.isPackaged,
@@ -528,6 +536,8 @@ if (!app.requestSingleInstanceLock()) {
       show: keeper.show,
       openSettings: settingsWindow.open,
       openLibrary: libraryWindow.open,
+      openAbout: aboutWindow.open,
+      openHelp,
     });
     if (smoke === undefined) {
       menuBar = createMenuBar({
@@ -571,15 +581,14 @@ if (!app.requestSingleInstanceLock()) {
       settings,
       openSettings: settingsWindow.open,
       setup,
-      openHelp: (topic) => {
-        void shell.openExternal(HELP_URLS[topic]);
-      },
+      openHelp,
       library: libraryOwner,
       openLibrary: libraryWindow.open,
       openOnYouTube: (videoId) => {
         const url = youtubeWatchUrl(videoId);
         if (url !== null) void shell.openExternal(url);
       },
+      openAbout: aboutWindow.open,
     });
     // Opened by macOS at login, vibes waits in the menu bar; opened by hand, it shows itself.
     if (!app.isPackaged || !app.getLoginItemSettings().wasOpenedAtLogin) keeper.show();

@@ -128,6 +128,7 @@ export interface IpcOptions {
   openLibrary: () => void;
   /** Opens a video's page on YouTube; the id has been checked. */
   openOnYouTube: (videoId: string) => void;
+  openAbout: () => void;
 }
 
 /** Text the user typed or pasted: a string of at most `MAX_UI_TEXT_LENGTH` characters. */
@@ -195,6 +196,7 @@ export function registerIpc({
   library,
   openLibrary,
   openOnYouTube,
+  openAbout,
 }: IpcOptions): void {
   ipcMain.handle(IPC.getAppInfo, (event) => {
     if (!isTrustedSender(event.senderFrame, uiOrigin)) throw new Error('untrusted sender');
@@ -531,5 +533,10 @@ export function registerIpc({
   ipcMain.on(IPC.openOnYouTube, (event, videoId: unknown) => {
     if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
     if (isVideoId(videoId)) openOnYouTube(videoId);
+  });
+
+  ipcMain.on(IPC.openAbout, (event) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    openAbout();
   });
 }
