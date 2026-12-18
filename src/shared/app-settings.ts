@@ -22,11 +22,13 @@ export function parseAppSettings(value: unknown): AppSettings | null {
 }
 
 /**
- * The first-run setup: `welcome` until the user presses Continue, and until then nothing is sent
- * to Spotify, so that macOS's question comes after vibes has explained it. Then `spotify`, while
- * macOS asks; then `key`, the YouTube API key; then `done`, for good.
+ * The first-run setup: `welcome` until the user presses Continue, which also accepts the privacy
+ * policy and terms of use, and until then nothing is sent to Spotify, so that macOS's question
+ * comes after vibes has explained it. Then `spotify`, while macOS asks; then `key`, the YouTube
+ * API key; then `done`, for good. `terms` is the setup of one step for someone who finished it
+ * before the terms they accepted last changed (D-068).
  */
-export const SETUP_STEPS = ['welcome', 'spotify', 'key', 'done'] as const;
+export const SETUP_STEPS = ['welcome', 'spotify', 'key', 'terms', 'done'] as const;
 export type SetupStep = (typeof SETUP_STEPS)[number];
 
 export function parseSetupStep(value: unknown): SetupStep | null {

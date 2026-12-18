@@ -1018,6 +1018,15 @@ body {
   line-height: 20px;
 }
 
+/* What the user agrees to: smaller, beside each other, under the sentence that names them. */
+.setup-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: -8px;
+  font-size: 13px;
+}
+
 @keyframes setup-in {
   from {
     opacity: 0;

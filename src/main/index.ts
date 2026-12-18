@@ -529,13 +529,21 @@ if (!app.requestSingleInstanceLock()) {
     const openHelp = (topic: HelpTopic): void => {
       void shell.openExternal(HELP_URLS[topic]);
     };
+    // Both can reach outside services (the key's check, a pinned link): not before the terms
+    // are accepted (D-068). The About window holds the terms, so it always opens.
+    const openSettings = (): void => {
+      if (setup.accepted()) settingsWindow.open();
+    };
+    const openLibrary = (): void => {
+      if (setup.accepted()) libraryWindow.open();
+    };
 
     installAppMenu({
       development: !app.isPackaged,
       run: commands.run,
       show: keeper.show,
-      openSettings: settingsWindow.open,
-      openLibrary: libraryWindow.open,
+      openSettings,
+      openLibrary,
       openAbout: aboutWindow.open,
       openHelp,
     });
@@ -556,8 +564,8 @@ if (!app.requestSingleInstanceLock()) {
         run: commands.run,
         show: keeper.show,
         hide: keeper.hide,
-        openSettings: settingsWindow.open,
-        openLibrary: libraryWindow.open,
+        openSettings,
+        openLibrary,
         quit: () => {
           app.quit();
         },
@@ -579,11 +587,11 @@ if (!app.requestSingleInstanceLock()) {
       showing,
       view: viewOwner,
       settings,
-      openSettings: settingsWindow.open,
+      openSettings,
       setup,
       openHelp,
       library: libraryOwner,
-      openLibrary: libraryWindow.open,
+      openLibrary,
       openOnYouTube: (videoId) => {
         const url = youtubeWatchUrl(videoId);
         if (url !== null) void shell.openExternal(url);

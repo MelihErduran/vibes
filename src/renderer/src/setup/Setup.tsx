@@ -1,7 +1,8 @@
 /**
- * The first-run setup, in the main window in place of the app (Root.tsx): what vibes does, then
- * the permission to read Spotify, then the YouTube key. Where it stands is the main process's
- * (src/main/setup.ts), which asks Spotify nothing before the first Continue.
+ * The first-run setup, in the main window in place of the app (Root.tsx): what vibes does and
+ * the terms it is used on, then the permission to read Spotify, then the YouTube key. Where it
+ * stands is the main process's (src/main/setup.ts), which asks Spotify nothing before the first
+ * Continue, and does nothing at all before the terms are accepted.
  */
 import { useEffect, useState } from 'react';
 import type { SetupStep } from '@shared/app-settings';
@@ -48,7 +49,18 @@ export function Setup({ step }: { step: Exclude<SetupStep, 'done'> }) {
             <h1>vibes</h1>
             <p>{SETUP_TEXT.welcome}</p>
             <p>{SETUP_TEXT.spotify}</p>
-            {finish('Continue')}
+            <p>{SETUP_TEXT.terms}</p>
+            <TermsLinks />
+            {finish(SETUP_TEXT.agree)}
+          </>
+        )}
+        {step === 'terms' && (
+          <>
+            <h1>vibes</h1>
+            <p>{SETUP_TEXT.termsChanged}</p>
+            <p>{SETUP_TEXT.terms}</p>
+            <TermsLinks />
+            {finish(SETUP_TEXT.agree)}
           </>
         )}
         {step === 'spotify' && (
@@ -101,5 +113,31 @@ export function Setup({ step }: { step: Exclude<SetupStep, 'done'> }) {
         )}
       </main>
     </div>
+  );
+}
+
+/** What the user agrees to, each opened in the browser by name (src/main/help.ts). */
+function TermsLinks() {
+  return (
+    <p className="setup-links">
+      <button
+        type="button"
+        className="link"
+        onClick={() => {
+          window.vibes.openHelp('privacy-policy');
+        }}
+      >
+        {SETUP_TEXT.privacyLink}
+      </button>
+      <button
+        type="button"
+        className="link"
+        onClick={() => {
+          window.vibes.openHelp('youtube-terms');
+        }}
+      >
+        {SETUP_TEXT.youtubeTermsLink}
+      </button>
+    </p>
   );
 }

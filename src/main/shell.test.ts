@@ -5,7 +5,14 @@ import { INITIAL_SHOWING } from '@shared/showing';
 import { INITIAL_VIEW, type ViewMode } from '@shared/view';
 import { createCommands } from './commands';
 import { createMainWindowKeeper, type HideableWindow } from './main-window';
-import { createSetup, SETUP_SETTINGS_KEY, setupModeFrom, type SetupOptions } from './setup';
+import {
+  createSetup,
+  SETUP_SETTINGS_KEY,
+  setupModeFrom,
+  TERMS_SETTINGS_KEY,
+  type SetupOptions,
+} from './setup';
+import type { JsonValue } from './store/store';
 import { createTrackGate } from './track-gate';
 
 const TRACK = 'spotify:track:0TestTrack000000000000a';
@@ -338,13 +345,15 @@ describe('the track gate', () => {
 });
 
 describe('the first-run setup', () => {
-  function rig(stored: unknown, mode: SetupOptions['mode'] = 'stored') {
+  /** `terms`: what is stored as the terms accepted, or null for nothing. */
+  function rig(stored: unknown, mode: SetupOptions['mode'] = 'stored', terms: unknown = 1) {
     const store = new Map<string, unknown>([[SETUP_SETTINGS_KEY, stored]]);
+    if (terms !== null) store.set(TERMS_SETTINGS_KEY, terms);
     const startSpotify = vi.fn();
     const steps: string[] = [];
     const setup = createSetup({
       store: {
-        getSetting: (key) => store.get(key) as string | undefined,
+        getSetting: (key) => store.get(key) as JsonValue | undefined,
         setSetting: (key, value) => store.set(key, value),
       },
       mode,
@@ -355,10 +364,13 @@ describe('the first-run setup', () => {
   }
 
   it('asks Spotify nothing until Continue, and is done once', () => {
-    const { setup, startSpotify, steps, store } = rig(undefined);
+    const { setup, startSpotify, steps, store } = rig(undefined, 'stored', null);
     expect(setup.current()).toBe('welcome');
+    expect(setup.accepted()).toBe(false);
     expect(startSpotify).not.toHaveBeenCalled();
     setup.next('welcome');
+    expect(store.get(TERMS_SETTINGS_KEY)).toBe(1);
+    expect(setup.accepted()).toBe(true);
     setup.next('welcome'); // a double click
     expect(setup.current()).toBe('spotify');
     expect(startSpotify).toHaveBeenCalledOnce();
@@ -376,6 +388,46 @@ describe('the first-run setup', () => {
     expect(rig('done').setup.current()).toBe('done');
     expect(rig('done', 'show').setup.current()).toBe('welcome');
     expect(rig(undefined, 'skip').startSpotify).toHaveBeenCalledOnce();
+  });
+
+  it('asks someone who is done to accept terms they have not accepted, and nothing else', () => {
+    for (const terms of [null, 0, '1']) {
+      const { setup, startSpotify, steps, store } = rig('done', 'stored', terms);
+      expect(setup.current()).toBe('terms');
+      expect(setup.accepted()).toBe(false);
+      expect(startSpotify).not.toHaveBeenCalled();
+      setup.next('welcome'); // a step it does not show
+      expect(setup.current()).toBe('terms');
+      setup.next('terms');
+      setup.next('terms');
+      expect(steps).toEqual(['done']);
+      expect(store.get(TERMS_SETTINGS_KEY)).toBe(1);
+      expect(startSpotify).toHaveBeenCalledOnce();
+      expect(setup.accepted()).toBe(true);
+    }
+  });
+
+  it('starts over when the terms were accepted but the setup was left halfway', () => {
+    expect(rig(undefined, 'stored', 1).setup.current()).toBe('welcome');
+  });
+
+  it('asks again when it cannot read what was stored', () => {
+    const setup = createSetup({
+      store: {
+        getSetting: () => {
+          throw new Error('locked');
+        },
+        setSetting: () => {
+          throw new Error('locked');
+        },
+      },
+      mode: 'stored',
+      startSpotify: vi.fn(),
+      onChange: vi.fn(),
+    });
+    expect(setup.current()).toBe('welcome');
+    setup.next('welcome');
+    expect(setup.current()).toBe('spotify');
   });
 
   it('stays out of the way of the checks', () => {

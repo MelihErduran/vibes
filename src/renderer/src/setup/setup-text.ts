@@ -1,6 +1,7 @@
 /**
- * The words of the first-run setup. The three paragraphs are Melih's (D-054). Pure, so that what
- * is said for each state of Spotify is covered by a test.
+ * The words of the first-run setup. The first three paragraphs are Melih's (D-054); the rest are
+ * drafts for him to change (D-068, D-069). Pure, so that what is said for each state of Spotify
+ * is covered by a test.
  */
 import type { Playback } from '@shared/now-playing';
 import { describeEmptyState } from '../now-playing/empty-state';
@@ -12,6 +13,16 @@ export const SETUP_TEXT = {
     'macOS will ask if vibes may control Spotify. vibes only reads the song and its position. ' +
     'It never plays, pauses or skips.',
   key: 'Paste your YouTube API key. It is stored encrypted on this Mac. You can also add it later.',
+  /** Under the welcome: accepting the terms is what its button does (D-068). */
+  terms:
+    'The videos come from YouTube, in its own player. By going on you agree to YouTube’s ' +
+    'Terms of Service and to the privacy policy and terms of use of vibes.',
+  /** For someone who finished the setup before these terms, or older ones. */
+  termsChanged:
+    'vibes has a new privacy policy and terms of use. Read them, and agree to them to go on.',
+  agree: 'Agree and continue',
+  privacyLink: 'Privacy policy and terms of use',
+  youtubeTermsLink: 'YouTube Terms of Service',
 } as const;
 
 export interface SpotifyStepText {

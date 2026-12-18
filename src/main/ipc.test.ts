@@ -285,7 +285,11 @@ describe('registerIpc', () => {
     resetHotkeys: vi.fn(),
     recordHotkey: vi.fn(),
   };
-  const setup = { current: vi.fn(() => 'done' as const), next: vi.fn() };
+  const setup = {
+    current: vi.fn(() => 'done' as const),
+    accepted: vi.fn(() => true),
+    next: vi.fn(),
+  };
   const openSettings = vi.fn();
   const openHelp = vi.fn();
   const SONG: LibraryAnswer = { ok: false, reason: 'unknown-song' };

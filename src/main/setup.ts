@@ -1,27 +1,34 @@
 /**
- * The first-run setup (src/shared/app-settings.ts): where it stands, and that Spotify is not
- * asked anything before it has been explained. macOS puts its "control Spotify" question at the
+ * The first-run setup (src/shared/app-settings.ts): where it stands, that Spotify is not asked
+ * anything before it has been explained, and that nothing at all happens before the privacy
+ * policy and terms of use are accepted (D-068). macOS puts its "control Spotify" question at the
  * first Apple event, so the now-playing helper starts with the step after the explanation.
  *
- * Only "done" is stored: leaving halfway starts over, which costs two clicks.
+ * Stored: "done", and the version of the terms accepted. Leaving halfway starts over, which costs
+ * two clicks. Someone who is done but accepted older terms, or none, gets the `terms` step alone.
  */
+import { TERMS_VERSION } from '@shared/about';
 import type { SetupStep } from '@shared/app-settings';
-import type { Store } from './store/store';
+import type { JsonValue, Store } from './store/store';
 
 /** The key in the store's `settings` table. */
 export const SETUP_SETTINGS_KEY = 'setup';
+/** The version of the terms the user accepted: a number, `TERMS_VERSION` of its day. */
+export const TERMS_SETTINGS_KEY = 'terms';
 
 export interface SetupOptions {
   store: Pick<Store, 'getSetting' | 'setSetting'>;
   /** `skip` for runs that test something else, `show` to see it again, or by what is stored. */
   mode: 'skip' | 'show' | 'stored';
-  /** Called once: now if setup is done, or when the user has pressed Continue. */
+  /** Called once: now if setup is done, or when the user has accepted the terms. */
   startSpotify: () => void;
   onChange: (step: SetupStep) => void;
 }
 
 export interface SetupOwner {
   current(): SetupStep;
+  /** The terms are accepted: the app may do what they describe. */
+  accepted(): boolean;
   /** On to the next step. `from` is the step the user saw, so a double click moves one step. */
   next(from: SetupStep): void;
 }
@@ -30,8 +37,12 @@ const NEXT: Readonly<Record<SetupStep, SetupStep>> = {
   welcome: 'spotify',
   spotify: 'key',
   key: 'done',
+  terms: 'done',
   done: 'done',
 };
+
+/** The steps that accept the terms when the user goes on from them. */
+const ACCEPTING: ReadonlySet<SetupStep> = new Set(['welcome', 'terms']);
 
 export function setupModeFrom(
   env: Record<string, string | undefined>,
@@ -44,31 +55,47 @@ export function setupModeFrom(
 }
 
 export function createSetup({ store, mode, startSpotify, onChange }: SetupOptions): SetupOwner {
-  let step: SetupStep = isDone() ? 'done' : 'welcome';
-  if (step === 'done') startSpotify();
+  let step = firstStep();
+  let started = false;
+  const start = (): void => {
+    if (started) return;
+    started = true;
+    startSpotify();
+  };
+  if (step === 'done') start();
 
-  function isDone(): boolean {
-    if (mode !== 'stored') return mode === 'skip';
+  function firstStep(): SetupStep {
+    if (mode === 'skip') return 'done';
+    if (mode === 'show') return 'welcome';
+    if (read(SETUP_SETTINGS_KEY) !== 'done') return 'welcome';
+    return read(TERMS_SETTINGS_KEY) === TERMS_VERSION ? 'done' : 'terms';
+  }
+
+  function read(key: string): JsonValue | undefined {
     try {
-      return store.getSetting(SETUP_SETTINGS_KEY) === 'done';
+      return store.getSetting(key);
     } catch {
-      return false;
+      return undefined;
+    }
+  }
+
+  function write(key: string, value: JsonValue): void {
+    try {
+      store.setSetting(key, value);
+    } catch {
+      // Asked again at the next start.
     }
   }
 
   return {
     current: () => step,
+    accepted: () => !ACCEPTING.has(step),
     next(from) {
       if (from !== step || step === 'done') return;
+      if (ACCEPTING.has(step)) write(TERMS_SETTINGS_KEY, TERMS_VERSION);
       step = NEXT[step];
-      if (step === 'spotify') startSpotify();
-      if (step === 'done') {
-        try {
-          store.setSetting(SETUP_SETTINGS_KEY, 'done');
-        } catch {
-          // Asked again at the next start.
-        }
-      }
+      if (step === 'spotify' || step === 'done') start();
+      if (step === 'done') write(SETUP_SETTINGS_KEY, 'done');
       onChange(step);
     },
   };
