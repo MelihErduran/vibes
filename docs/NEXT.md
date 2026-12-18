@@ -6,18 +6,18 @@ Last updated: 2026-12-17.
 
 ## Status
 
-| Milestone                                                   | State                                              |
-| ----------------------------------------------------------- | -------------------------------------------------- |
-| M0 to M3: spikes, now playing, resolver, sync lock          | done                                               |
-| M4: lyrics, album art, live and studio clips, layouts       | done, without the artist photo slideshow (D-047)   |
-| M5: menu bar, hotkeys, settings, first-run setup, packaging | done                                               |
-| A round of improvements after first use (D-058 to D-064)    | done                                               |
-| M7: match manager, the Library window (D-066)               | built on the branch `m7-library`, for Melih to see |
-| M8: demo mode                                               | next                                               |
-| M6: Spotify login                                           | blocked on a policy decision (D-017)               |
-| M9: other platforms                                         | the source is public (D-065), the rest is open     |
+| Milestone                                                   | State                                            |
+| ----------------------------------------------------------- | ------------------------------------------------ |
+| M0 to M3: spikes, now playing, resolver, sync lock          | done                                             |
+| M4: lyrics, album art, live and studio clips, layouts       | done, without the artist photo slideshow (D-047) |
+| M5: menu bar, hotkeys, settings, first-run setup, packaging | done                                             |
+| A round of improvements after first use (D-058 to D-064)    | done                                             |
+| M7: match manager, the Library window (D-066)               | done                                             |
+| M8: demo mode                                               | next                                             |
+| M6: Spotify login                                           | blocked on a policy decision (D-017)             |
+| M9: other platforms                                         | the source is public (D-065), the rest is open   |
 
-**What last passed, on 2026-12-17, on `m7-library`:** `npm run check`, and `npm run smoke -- packaged`. Full screen (`--full`) last passed on 2026-12-16, before M7: the video plays on while it makes room for the strip, and three small nudges go by speed, with no seek.
+**What last passed, on 2026-12-17:** `npm run check`, and `npm run smoke -- packaged`. Full screen (`--full`) last passed on 2026-12-16, before M7: the video plays on while it makes room for the strip, and three small nudges go by speed, with no seek.
 
 **Not passed since D-064 changed the sync engine:** `npm run live -- --lock` and `npm run live -- --plays`. The first was tried on 2026-12-16 and proved nothing: something other than the test paused Spotify 4 to 5 s after each of its three plays. The app sends Spotify nothing (D-020). The cause was not looked into, by Melih's decision, and the second was not run. If the sync ever seems off with the real Spotify, start with these two.
 
@@ -25,7 +25,6 @@ Last updated: 2026-12-17.
 
 ### Next
 
-- **M7 is waiting for Melih's look** (see "M7, the Library" below). It is on the branch `m7-library` and not merged.
 - **M8, demo mode:** sample tracks that need no Spotify. The smoke check already runs on a made-up song (`src/main/now-playing/simulated.ts`, D-045).
 
 ### Later
@@ -134,7 +133,7 @@ Use the debug panel: "on screen" says whether the player may play, "spotify" say
 
 ## Starting a session
 
-Everything but M7 is on `main`; M7 is on `m7-library` until Melih approves it. Start the next piece on a branch of its own, and merge it when Melih approves (D-039).
+Everything is on `main`. Start the next piece on a branch of its own, and merge it when Melih approves (D-039).
 
 ```sh
 npm install      # only if node_modules is missing
