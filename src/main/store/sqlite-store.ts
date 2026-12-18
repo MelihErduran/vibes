@@ -64,6 +64,7 @@ import type {
   Resolution,
   Store,
   StoredCandidate,
+  StoredOffset,
   StoredTrack,
   UserChoice,
   VideosForgotten,
@@ -169,6 +170,13 @@ export function createSqliteStore(
         album = excluded.album, album_artist = excluded.album_artist,
         duration_seconds = excluded.duration_seconds`),
     getTrack: db.prepare<[string], Row>(`SELECT * FROM tracks WHERE uri = ?`),
+    allTracks: db.prepare<[], Row>(`SELECT * FROM tracks ORDER BY uri`),
+    allCandidates: db.prepare<[], Row>(
+      `SELECT * FROM candidates ORDER BY track_uri, rank, video_id`,
+    ),
+    allRejections: db.prepare<[], Row>(`
+      SELECT track_uri, video_id, rejected_at FROM rejections
+      ORDER BY track_uri, rejected_at, video_id`),
     candidatesOf: db.prepare<[string], Row>(
       `SELECT * FROM candidates WHERE track_uri = ? ORDER BY rank, video_id`,
     ),
@@ -236,6 +244,9 @@ export function createSqliteStore(
         seconds = excluded.seconds, set_at = excluded.set_at`),
     clearOffset: db.prepare<[string, string]>(
       `DELETE FROM offsets WHERE track_uri = ? AND video_id = ?`,
+    ),
+    offsetsOf: db.prepare<[string], Row>(
+      `SELECT video_id, seconds, set_at FROM offsets WHERE track_uri = ? ORDER BY video_id`,
     ),
     getSongOptions: db.prepare<[string], Row>(
       `SELECT cover, lyrics, lyrics_shift, set_at FROM song_options WHERE track_uri = ?`,
@@ -373,9 +384,9 @@ export function createSqliteStore(
     statements.upsertTrack.run(trackParams(track));
   }
 
-  function rejectionsOf(uri: string): UserChoice[] {
+  function rejectionsFrom(rows: readonly Row[]): UserChoice[] {
     const rejections: UserChoice[] = [];
-    for (const rejection of statements.rejectionsOf.all(uri)) {
+    for (const rejection of rows) {
       const videoId = idOrNull(rejection.video_id);
       const at = timeOrNull(rejection.rejected_at);
       if (videoId !== null && at !== null) rejections.push({ videoId, at });
@@ -384,14 +395,57 @@ export function createSqliteStore(
     return rejections;
   }
 
-  function candidatesOf(uri: string): StoredCandidate[] {
+  function candidatesFrom(rows: readonly Row[]): StoredCandidate[] {
     const candidates: StoredCandidate[] = [];
-    for (const candidate of statements.candidatesOf.all(uri)) {
+    for (const candidate of rows) {
       const decoded = candidateFromRow(candidate);
       if (decoded.ok) candidates.push(decoded.value);
       else damaged('candidates', decoded.field);
     }
     return candidates;
+  }
+
+  /** A `tracks` row with its candidates' and its rejections' rows; null when it is damaged. */
+  function storedTrackFrom(
+    found: Row,
+    candidates: readonly Row[],
+    rejections: readonly Row[],
+  ): StoredTrack | null {
+    const track = trackQueryFromRow(found);
+    if (!track.ok) {
+      damaged('tracks', track.field);
+      return null;
+    }
+    const noMatch = noMatchFromRow(found);
+    if (noMatch === null && found.no_match_reason !== null) damaged('tracks', 'noMatch');
+    // Evidence for scoring, not the track itself: a damaged value reads as none.
+    const officialChannels = officialChannelsFromRow(found);
+    if (officialChannels === null) damaged('tracks', 'officialChannels');
+    const queriesRun = queriesRunFromRow(found);
+    if (queriesRun === null) damaged('tracks', 'queriesRun');
+    return {
+      track: track.value,
+      candidates: candidatesFrom(candidates),
+      chosenVideoId: idOrNull(found.chosen_video_id),
+      pin: pinFromRow(found),
+      rejections: rejectionsFrom(rejections),
+      resolvedAt: timeOrNull(found.resolved_at),
+      validatedAt: timeOrNull(found.validated_at),
+      noMatch,
+      officialChannels: officialChannels ?? [],
+      queriesRun: queriesRun ?? 0,
+    };
+  }
+
+  /** Rows by the track they belong to, in the order they came. */
+  function byTrack(rows: readonly Row[]): Map<unknown, Row[]> {
+    const groups = new Map<unknown, Row[]>();
+    for (const row of rows) {
+      const group = groups.get(row.track_uri);
+      if (group === undefined) groups.set(row.track_uri, [row]);
+      else group.push(row);
+    }
+    return groups;
   }
 
   function idList(videoIds: readonly string[]): string {
@@ -404,31 +458,28 @@ export function createSqliteStore(
       requireValue(uri, isId, 'uri');
       const found = statements.getTrack.get(uri);
       if (found === undefined) return null;
-      const track = trackQueryFromRow(found);
-      if (!track.ok) {
-        damaged('tracks', track.field);
-        return null;
-      }
-      const noMatch = noMatchFromRow(found);
-      if (noMatch === null && found.no_match_reason !== null) damaged('tracks', 'noMatch');
-      // Evidence for scoring, not the track itself: a damaged value reads as none.
-      const officialChannels = officialChannelsFromRow(found);
-      if (officialChannels === null) damaged('tracks', 'officialChannels');
-      const queriesRun = queriesRunFromRow(found);
-      if (queriesRun === null) damaged('tracks', 'queriesRun');
-      const result: StoredTrack = {
-        track: track.value,
-        candidates: candidatesOf(uri),
-        chosenVideoId: idOrNull(found.chosen_video_id),
-        pin: pinFromRow(found),
-        rejections: rejectionsOf(uri),
-        resolvedAt: timeOrNull(found.resolved_at),
-        validatedAt: timeOrNull(found.validated_at),
-        noMatch,
-        officialChannels: officialChannels ?? [],
-        queriesRun: queriesRun ?? 0,
-      };
-      return result;
+      return storedTrackFrom(
+        found,
+        statements.candidatesOf.all(uri),
+        statements.rejectionsOf.all(uri),
+      );
+    },
+
+    listTracks() {
+      return transaction(() => {
+        const candidates = byTrack(statements.allCandidates.all());
+        const rejections = byTrack(statements.allRejections.all());
+        const tracks: StoredTrack[] = [];
+        for (const found of statements.allTracks.all()) {
+          const track = storedTrackFrom(
+            found,
+            candidates.get(found.uri) ?? [],
+            rejections.get(found.uri) ?? [],
+          );
+          if (track !== null) tracks.push(track);
+        }
+        return tracks;
+      });
     },
 
     saveResolution(resolution: Resolution) {
@@ -559,6 +610,18 @@ export function createSqliteStore(
       requireValue(uri, isId, 'uri');
       requireValue(videoId, isId, 'videoId');
       return statements.clearOffset.run(uri, videoId).changes > 0;
+    },
+
+    getOffsets(uri) {
+      requireValue(uri, isId, 'uri');
+      const offsets = new Map<string, StoredOffset>();
+      for (const found of statements.offsetsOf.all(uri)) {
+        const videoId = idOrNull(found.video_id);
+        const decoded = offsetFromRow(found);
+        if (videoId !== null && decoded.ok) offsets.set(videoId, decoded.value);
+        else damaged('offsets', decoded.ok ? 'videoId' : decoded.field);
+      }
+      return offsets;
     },
 
     getSongOptions(uri) {

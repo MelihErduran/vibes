@@ -268,6 +268,12 @@ export interface Store {
   /** Null when the track is unknown, or its row is damaged. */
   getTrack(uri: string): StoredTrack | null;
   /**
+   * Every track there is a row for, each as `getTrack` gives it, in the order of their URIs: the
+   * ones resolved, and the ones only pinned, turned down, queued or chosen for. Read in one go,
+   * so the list is the store at one moment. A track whose row is damaged is left out.
+   */
+  listTracks(): StoredTrack[];
+  /**
    * Saves the resolver's verdict: replaces the track's candidates and sets the chosen video. A
    * found resolution, or one with a chosen video, clears any negative entry; a re-scoring with
    * no chosen video leaves it. The pin and the rejections are left alone.
@@ -298,6 +304,8 @@ export interface Store {
   setOffset(track: TrackQuery, videoId: string, seconds: number, at: number): void;
   /** False if there was no offset for the video and track. */
   clearOffset(uri: string, videoId: string): boolean;
+  /** The user's sync offsets for the videos of this track, by video id; damaged rows are absent. */
+  getOffsets(uri: string): Map<string, StoredOffset>;
   /** What the user chose to show with this track; null when nothing, or its row is damaged. */
   getSongOptions(uri: string): StoredSongOptions | null;
   /** Replaces them all. Options with no choice in them (`isNoChoice`) are not kept. */

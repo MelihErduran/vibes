@@ -323,6 +323,40 @@ describe('tracks and matches', () => {
     expect(store.getTrack(testTrack(2).uri)?.rejections).toEqual([{ videoId: videoId(1), at: 2 }]);
   });
 
+  it('lists every track it has a row for, each as it reads alone, in the order of their URIs', () => {
+    const { store } = memoryStore();
+    expect(store.listTracks()).toEqual([]);
+
+    // Resolved, only pinned, only turned down, only queued, only chosen for, and without a video.
+    store.saveResolution(resolution({ track: testTrack(3) }));
+    store.rejectVideo(testTrack(3), videoId(2), 50);
+    store.pinVideo(testTrack(1), videoId(7), 20);
+    store.rejectVideo(LOCAL_TRACK, videoId(8), 30);
+    store.enqueue(testTrack(5), 40);
+    store.setSongOptions(testTrack(4), { ...NO_SONG_OPTIONS, cover: true }, 60);
+    store.recordNoMatch(testTrack(2), { reason: 'nothing-found', detail: null, at: 70 });
+
+    const listed = store.listTracks();
+    expect(listed.map(({ track }) => track.uri)).toEqual([
+      LOCAL_TRACK.uri,
+      testTrack(1).uri,
+      testTrack(2).uri,
+      testTrack(3).uri,
+      testTrack(4).uri,
+      testTrack(5).uri,
+    ]);
+    for (const track of listed) expect(track).toEqual(store.getTrack(track.track.uri));
+    // Not one track's rows under another: the resolved one has its two candidates and its
+    // rejection, the others have none of them.
+    expect(listed[3]?.candidates.map((candidate) => candidate.videoId)).toEqual([
+      videoId(1),
+      videoId(2),
+    ]);
+    expect(listed[3]?.rejections).toEqual([{ videoId: videoId(2), at: 50 }]);
+    expect(listed[0]?.rejections).toEqual([{ videoId: videoId(8), at: 30 }]);
+    expect(listed[1]?.candidates).toEqual([]);
+  });
+
   it('lists the tracks scored with old facts, oldest first', () => {
     const { store } = memoryStore();
     const scored = (n: number, factsFetchedAt: number | null) => {
@@ -411,6 +445,23 @@ describe('sync offsets', () => {
     expect(store.clearOffset(testTrack(99).uri, videoId(1))).toBe(false);
     expect(store.getOffset(testTrack(1).uri, videoId(1))).toBeNull();
     expect(store.getOffset(testTrack(1).uri, videoId(2))).toEqual({ seconds: 2, at: 2 });
+  });
+
+  it('reads all of a track’s offsets at once, by video', () => {
+    const { store } = memoryStore();
+    expect(store.getOffsets(testTrack(1).uri)).toEqual(new Map());
+    store.setOffset(testTrack(1), videoId(2), 2, 2);
+    store.setOffset(testTrack(1), videoId(1), -1.5, 1);
+    store.setOffset(testTrack(2), videoId(3), 3, 3);
+    expect(store.getOffsets(testTrack(1).uri)).toEqual(
+      new Map([
+        [videoId(1), { seconds: -1.5, at: 1 }],
+        [videoId(2), { seconds: 2, at: 2 }],
+      ]),
+    );
+    expect(store.getOffsets(testTrack(2).uri)).toEqual(
+      new Map([[videoId(3), { seconds: 3, at: 3 }]]),
+    );
   });
 
   it('outlives every resolution, the pin coming and going, and "wrong video"', () => {
@@ -1137,6 +1188,33 @@ describe('damaged rows', () => {
     expect(reported).toEqual([
       { table: 'offsets', field: 'seconds' },
       { table: 'offsets', field: 'at' },
+    ]);
+    reported.length = 0;
+    expect(store.getOffsets(testTrack(1).uri)).toEqual(
+      new Map([[videoId(3), { seconds: 3, at: 3 }]]),
+    );
+    expect(reported).toEqual([
+      { table: 'offsets', field: 'seconds' },
+      { table: 'offsets', field: 'at' },
+    ]);
+  });
+
+  it('leaves a damaged track out of the list, and keeps the others whole', () => {
+    const { db, store, damage: reported } = withTrack();
+    store.saveResolution(resolution({ track: testTrack(2) }));
+    damage(db, `UPDATE tracks SET kind = 'podcast' WHERE uri = ?`, testTrack(1).uri);
+    damage(
+      db,
+      `UPDATE candidates SET kind = 'short' WHERE track_uri = ? AND video_id = ?`,
+      testTrack(2).uri,
+      videoId(2),
+    );
+    const listed = store.listTracks();
+    expect(listed.map(({ track }) => track.uri)).toEqual([testTrack(2).uri]);
+    expect(listed[0]?.candidates.map((candidate) => candidate.videoId)).toEqual([videoId(1)]);
+    expect(reported).toEqual([
+      { table: 'tracks', field: 'kind' },
+      { table: 'candidates', field: 'kind' },
     ]);
   });
 
