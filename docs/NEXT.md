@@ -14,11 +14,11 @@ Last updated: 2026-12-18.
 | A round of improvements after first use (D-058 to D-064)    | done                                             |
 | M7: match manager, the Library window (D-066)               | done                                             |
 | Onboarding: terms, About, the key guide (D-068, D-069)      | done, its words still drafts                     |
-| M8: demo mode (D-070)                                       | built on `m8-demo`, two offsets to measure       |
+| M8: demo mode (D-070)                                       | done, its two offsets still 0 s                  |
 | M6: Spotify login                                           | blocked on a policy decision (D-017)             |
 | M9: other platforms                                         | the source is public (D-065), the rest is open   |
 
-**What last passed, on 2026-12-18:** `npm run check`, and `npm run smoke -- packaged` on a build of `m8-demo` with demo mode in it (the smoke check plays its own song, not the demo). Full screen (`--full`) last passed on 2026-12-16, before M7: the video plays on while it makes room for the strip, and three small nudges go by speed, with no seek.
+**What last passed, on 2026-12-18:** `npm run check`, and `npm run smoke -- packaged` on a build with demo mode in it (the smoke check plays its own song, not the demo). Full screen (`--full`) last passed on 2026-12-16, before M7: the video plays on while it makes room for the strip, and three small nudges go by speed, with no seek.
 
 **Not passed since D-064 changed the sync engine:** `npm run live -- --lock` and `npm run live -- --plays`. The first was tried on 2026-12-16 and proved nothing: something other than the test paused Spotify 4 to 5 s after each of its three plays. The app sends Spotify nothing (D-020). The cause was not looked into, by Melih's decision, and the second was not run. If the sync ever seems off with the real Spotify, start with these two.
 
@@ -26,7 +26,7 @@ Last updated: 2026-12-18.
 
 ### Next
 
-- **Finish M8** (D-070): measure the two demo songs' offsets by ear and set them in `src/main/demo/songs.ts` (see "Manual checks"), Melih's look at the demo and its words, then merge `m8-demo`. Then record the README's animation with `VIBES_DEMO=1`.
+- **The demo's offsets** (D-070): measured by ear with Spotify playing the real songs, then set in `src/main/demo/songs.ts` (see "Manual checks"). Then record the README's animation with `VIBES_DEMO=1`.
 - **A release people can install** (D-067, `docs/RELEASE.md`): signed and notarized, installed with Homebrew, everyone with their own key. Its first three steps are done or nearly (D-068, D-069, D-070): the terms accepted in the setup, YouTube named as the source, an About window, version 0.1.0, a guided key step with a check at once, and the demo as a new user's first screen. Still to do from section 5: a changelog, a security contact and a bug-report template. Waiting on Melih: the Apple Developer Program, and sending `docs/YOUTUBE-QUESTIONS.md`.
 
 ### Later
@@ -74,7 +74,7 @@ Last updated: 2026-12-18.
 
 ## M8, demo mode (2026-12-18)
 
-Two songs that play with their videos and lyrics, with nobody's Spotify read (D-070). On the branch `m8-demo`, not merged yet.
+Two songs that play with their videos and lyrics, with nobody's Spotify read (D-070). Merged into `main` on 2026-12-18, at Melih's word.
 
 - **The songs:** Drake, "B's On The Table (feat. 21 Savage)", and PureSnow, "I Wanna Be Honest", two of the fixtures, with the videos Melih confirmed. Melih's choice, after turning down free CC BY songs.
 - **Silent:** the player is muted as always, and the songs' audio cannot be in a public repository. Melih chose no sound over 30-second previews or his own files.
