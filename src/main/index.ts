@@ -38,6 +38,7 @@ import {
   createFixedMatchController,
   createFixedResolver,
   createIdleResolver,
+  FIXED_GUESS,
   isResolverFixed,
   isResolverOff,
   SMOKE_VIDEO_ID,
@@ -213,7 +214,7 @@ function startResolver(store: AppStore['store']): ResolverService {
 function chooseResolver(store: AppStore['store']): ResolverService {
   if (isResolverOff(process.env)) return createIdleResolver();
   if (isResolverFixed(process.env)) {
-    return createFixedResolver(SMOKE_VIDEO_ID, sendMatch);
+    return createFixedResolver(() => ({ videoId: SMOKE_VIDEO_ID, start: FIXED_GUESS }), sendMatch);
   }
   return startResolver(store);
 }

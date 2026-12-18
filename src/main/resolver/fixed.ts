@@ -13,11 +13,12 @@
  * - `createIdleResolver` never has a video. For runs with `VIBES_RESOLVER=off`, such as the live
  *   check (scripts/live-check.mjs): it plays whatever is in the owner's Spotify, and what he
  *   listens to goes into no request made during development (docs/DECISIONS.md, D-029).
- * - `createFixedResolver` gives every track it is told of that one known video, under the
- *   track's own URI, with an offset of its own that really changes, in memory only. For runs
- *   with `VIBES_RESOLVER=fixed`: measuring the sync lock against the owner's Spotify needs a
- *   video, and what he listens to may still go into no request. The track goes no further than
- *   the match the UI is sent; the player asks YouTube for the known video, nothing else.
+ * - `createFixedResolver` gives every track it is told of a known video, under the track's own
+ *   URI, with an offset of its own that really changes, in memory only. For runs with
+ *   `VIBES_RESOLVER=fixed`, one video for every track: measuring the sync lock against the
+ *   owner's Spotify needs a video, and what he listens to may still go into no request. The
+ *   track goes no further than the match the UI is sent; the player asks YouTube for the known
+ *   video, nothing else. Demo mode (src/main/demo/) gives each of its songs its own video.
  *
  * Any other value of VIBES_RESOLVER, or none, means the real resolver (src/main/index.ts).
  */
@@ -37,7 +38,13 @@ export const SMOKE_VIDEO_ID = 'M7lc1UVf-VE';
 export const FIXED_TRACK_URI = 'spotify:track:0000000000000000000000';
 
 /** Nothing is known about the fixed video, so its first guess is 0 s and unconfirmed. */
-const FIXED_GUESS: VideoOffset = { seconds: 0, origin: 'guess' };
+export const FIXED_GUESS: VideoOffset = { seconds: 0, origin: 'guess' };
+
+/** The video a fixed resolver gives a track, and the offset it starts from and resets to. */
+export interface FixedVideo {
+  videoId: string;
+  start: VideoOffset;
+}
 
 /** The fixed controller, and the one switch the smoke check has on it. */
 export interface FixedMatchController extends MatchController {
@@ -47,12 +54,14 @@ export interface FixedMatchController extends MatchController {
 
 /**
  * The one video, for one track: the smoke run's made-up song unless `trackUri` says otherwise
- * (`createFixedResolver` makes one for each track).
+ * (`createFixedResolver` makes one for each track). Its offset starts from `start`, and "reset"
+ * goes back to it.
  */
 export function createFixedMatchController(
   videoId: string,
   onSnapshot: (snapshot: MatchSnapshot) => void = () => undefined,
   trackUri: string = FIXED_TRACK_URI,
+  start: VideoOffset = FIXED_GUESS,
 ): FixedMatchController {
   const video: MatchedVideo = {
     videoId,
@@ -67,7 +76,7 @@ export function createFixedMatchController(
   };
   let hasVideo = true;
   /** Kept while the video is away: it belongs to the video, as a stored one would. */
-  let offset = FIXED_GUESS;
+  let offset = start;
 
   const build = (): MatchSnapshot => ({
     match: hasVideo
@@ -92,7 +101,7 @@ export function createFixedMatchController(
   const changeOffset = (uri: string, id: string, action: OffsetAction): void => {
     if (!hasVideo || uri !== trackUri || id !== videoId || !isOffsetAction(action)) return;
     const seconds = userOffsetAfter(offset, action);
-    const next: VideoOffset = seconds === null ? FIXED_GUESS : { seconds, origin: 'user' };
+    const next: VideoOffset = seconds === null ? start : { seconds, origin: 'user' };
     if (next.seconds === offset.seconds && next.origin === offset.origin) return;
     offset = next;
     snapshot = build();
@@ -169,13 +178,13 @@ export function createIdleResolver(): ResolverService {
 }
 
 /**
- * Hears about every track and gives each the one video, under its own URI. Each track keeps
- * its fixed match, and so its offset, for as long as the app runs. With no track it is the
- * idle resolver. Actions go to the track that is playing, whose match ignores any that name
- * another track or video.
+ * Hears about every track and gives each the video `videoFor` names, under its own URI. Each
+ * track keeps its fixed match, and so its offset, for as long as the resolver runs. With no
+ * track, or none that `videoFor` knows, it is the idle resolver. Actions go to the track that is
+ * playing, whose match ignores any that name another track or video.
  */
 export function createFixedResolver(
-  videoId: string,
+  videoFor: (trackUri: string) => FixedVideo | null,
   onSnapshot: (snapshot: MatchSnapshot) => void = () => undefined,
 ): ResolverService {
   const idle = createIdleResolver();
@@ -192,8 +201,11 @@ export function createFixedResolver(
     setTrack(track) {
       if (stopped) return;
       let next: MatchController = idle;
-      if (track !== null) {
-        next = matches.get(track.uri) ?? createFixedMatchController(videoId, send, track.uri);
+      const video = track === null ? null : videoFor(track.uri);
+      if (track !== null && video !== null) {
+        next =
+          matches.get(track.uri) ??
+          createFixedMatchController(video.videoId, send, track.uri, video.start);
         matches.set(track.uri, next);
       }
       if (next === playing) return;

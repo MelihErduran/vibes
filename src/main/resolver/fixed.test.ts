@@ -5,6 +5,7 @@ import {
   createFixedMatchController,
   createFixedResolver,
   createIdleResolver,
+  FIXED_GUESS,
   FIXED_TRACK_URI,
   isResolverFixed,
   isResolverOff,
@@ -141,10 +142,13 @@ describe('createFixedResolver', () => {
   /** A fixed resolver, with every snapshot it pushed (each checked as the preload would). */
   function setup() {
     const pushed: MatchSnapshot[] = [];
-    const resolver = createFixedResolver(SMOKE_VIDEO_ID, (snapshot) => {
-      expect(parseMatchSnapshot(snapshot)).toEqual(snapshot);
-      pushed.push(snapshot);
-    });
+    const resolver = createFixedResolver(
+      () => ({ videoId: SMOKE_VIDEO_ID, start: FIXED_GUESS }),
+      (snapshot) => {
+        expect(parseMatchSnapshot(snapshot)).toEqual(snapshot);
+        pushed.push(snapshot);
+      },
+    );
     const offset = () => {
       const { match } = resolver.current();
       return match.status === 'matched' ? match.offset : null;
@@ -174,6 +178,35 @@ describe('createFixedResolver', () => {
     resolver.setTrack(null);
 
     expect(pushed.map((snapshot) => snapshot.match.status)).toEqual(['matched', 'matched', 'none']);
+  });
+
+  it('gives each track the video it is told of, from its own start, and none to the others', () => {
+    const own = 'M7lc1UVf-VF';
+    const pushed: MatchSnapshot[] = [];
+    const resolver = createFixedResolver(
+      (uri) => (uri === A.uri ? { videoId: own, start: { seconds: 3, origin: 'expected' } } : null),
+      (snapshot) => pushed.push(snapshot),
+    );
+    resolver.setTrack(A);
+    expect(resolver.current().match).toMatchObject({
+      status: 'matched',
+      trackUri: A.uri,
+      video: { videoId: own },
+      offset: { seconds: 3, origin: 'expected' },
+    });
+    resolver.nudgeOffset(A.uri, own, 0.5);
+    expect(resolver.current().match).toMatchObject({ offset: { seconds: 3.5, origin: 'user' } });
+    resolver.resetOffset(A.uri, own);
+    expect(resolver.current().match).toMatchObject({ offset: { seconds: 3, origin: 'expected' } });
+
+    resolver.setTrack(B);
+    expect(resolver.current()).toBe(INITIAL_MATCH_SNAPSHOT);
+    expect(pushed.map((snapshot) => snapshot.match.status)).toEqual([
+      'matched',
+      'matched',
+      'matched',
+      'none',
+    ]);
   });
 
   it("keeps each track's offset in memory, and changes it as the service does", () => {
