@@ -633,6 +633,12 @@ body {
   margin: 0;
 }
 
+/* Where the video is from, before what can be done to it. */
+.controls-source {
+  flex: none;
+  color: var(--dim);
+}
+
 /* "Settings…" keeps to the far end of its row. */
 .controls-end {
   margin-left: auto;
@@ -1117,6 +1123,10 @@ body {
 }
 
 .library-list,
+.library-source {
+  margin: 0 0 2px;
+}
+
 .library-videos {
   margin: 0;
   padding: 0;

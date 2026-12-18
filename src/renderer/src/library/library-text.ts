@@ -25,6 +25,8 @@ export const LIBRARY_TEXT = {
   noneListed: 'No song fits.',
   playing: 'playing',
   noVideos: 'No video is known for this song yet.',
+  /** Above a song's videos: YouTube is named as their source (D-068). */
+  videosSource: 'Videos from YouTube',
   pin: {
     placeholder: 'Paste a YouTube link to pin it to this song',
     label: 'YouTube link to pin to this song',

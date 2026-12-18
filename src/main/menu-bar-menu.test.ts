@@ -70,7 +70,7 @@ function head(patch: Partial<MenuBarState>): string[] {
 
 describe('what the menu says', () => {
   it('is the song and its video', () => {
-    expect(head({})).toEqual(['Song', 'Artist', 'Music video, pinned']);
+    expect(head({})).toEqual(['Song', 'Artist', 'Music video from YouTube, pinned']);
     expect(head({ nowPlaying: playing('Song', false) })[0]).toBe('Song (paused)');
   });
 

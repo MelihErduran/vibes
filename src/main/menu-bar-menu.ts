@@ -117,7 +117,8 @@ function videoLine({ match, held, hasSong, cover }: MenuBarState): string | null
       return NO_MATCH[match.match.reason];
     case 'matched': {
       const { video, pinned } = match.match;
-      return `${KINDS[video.kind]}${pinned ? ', pinned' : ''}`;
+      // YouTube named as the video's source (D-068).
+      return `${KINDS[video.kind]} from YouTube${pinned ? ', pinned' : ''}`;
     }
   }
 }

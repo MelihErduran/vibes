@@ -204,11 +204,20 @@ function SongPanel({ song, act }: SongPanelProps) {
       {song.videos.length === 0 ? (
         <p className="field-note">{LIBRARY_TEXT.noVideos}</p>
       ) : (
-        <ul className="library-videos">
-          {song.videos.map((video) => (
-            <VideoRow key={video.videoId} trackUri={trackUri} video={video} busy={busy} run={run} />
-          ))}
-        </ul>
+        <>
+          <p className="field-note library-source">{LIBRARY_TEXT.videosSource}</p>
+          <ul className="library-videos">
+            {song.videos.map((video) => (
+              <VideoRow
+                key={video.videoId}
+                trackUri={trackUri}
+                video={video}
+                busy={busy}
+                run={run}
+              />
+            ))}
+          </ul>
+        </>
       )}
       <PinForm trackUri={trackUri} busy={busy} run={run} />
       <p className="field-row">
