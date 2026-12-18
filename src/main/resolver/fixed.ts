@@ -149,6 +149,7 @@ export function createIdleResolver(): ResolverService {
   return {
     current: () => INITIAL_MATCH_SNAPSHOT,
     setTrack: () => undefined,
+    startBackground: () => undefined,
     wrongVideo: () => undefined,
     pinVideo: () => Promise.resolve({ ok: false, reason: 'track-changed' }),
     unpinVideo: () => undefined,
@@ -187,6 +188,7 @@ export function createFixedResolver(
 
   return {
     current: () => playing.current(),
+    startBackground: () => undefined,
     setTrack(track) {
       if (stopped) return;
       let next: MatchController = idle;

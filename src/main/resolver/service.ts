@@ -207,6 +207,7 @@ export function createResolverService(options: ResolverServiceOptions): Resolver
   let current: Current | null = null;
   let day = pacificDay(now());
   let maintaining = false;
+  let backgroundStarted = false;
   let draining = false;
   let queueItem: QueueItem | null = null;
   /** Lookups running for tracks no longer playing, oldest first. */
@@ -829,9 +830,11 @@ export function createResolverService(options: ResolverServiceOptions): Resolver
     if (today === day) return;
     day = today;
     trace('new-day', null);
-    timers.after(QUEUE_AFTER_MIDNIGHT_MS, () => {
-      inBackground(workThroughQueue);
-    });
+    if (backgroundStarted) {
+      timers.after(QUEUE_AFTER_MIDNIGHT_MS, () => {
+        inBackground(workThroughQueue);
+      });
+    }
     // The track on screen waited for today's searches: it need not wait for the queue.
     const cur = current;
     const { match } = snapshot;
@@ -1021,18 +1024,26 @@ export function createResolverService(options: ResolverServiceOptions): Resolver
     return { ok: true };
   }
 
+  /** The work with no song asking for it: not before the terms are accepted (D-068). */
+  function startBackground(): void {
+    if (backgroundStarted || stopped) return;
+    backgroundStarted = true;
+    timers.after(MAINTENANCE_START_DELAY_MS, () => {
+      inBackground(maintain);
+    });
+    timers.after(QUEUE_START_DELAY_MS, () => {
+      inBackground(workThroughQueue);
+    });
+  }
+
   scheduleDayCheck();
-  timers.after(MAINTENANCE_START_DELAY_MS, () => {
-    inBackground(maintain);
-  });
-  timers.after(QUEUE_START_DELAY_MS, () => {
-    inBackground(workThroughQueue);
-  });
+  if (options.waitToStart !== true) startBackground();
 
   // ---- The controller -------------------------------------------------------------------------
 
   return {
     current: () => snapshot,
+    startBackground,
 
     setTrack(track) {
       if (stopped) return;

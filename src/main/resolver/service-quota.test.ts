@@ -452,6 +452,21 @@ describe('the queue for tomorrow', () => {
     expect(h.service.current().match).toEqual({ status: 'none' });
   });
 
+  it('does nothing in the background before it is started, as before the terms are accepted', async () => {
+    const h = harness({ prepare: queuedYesterday, waitToStart: true });
+    h.youtube.searchAnswers.push([IDS.otherSong], [IDS.lyricsFan], []);
+    await h.clock.advance(DAY);
+    expect(h.youtube.requests).toEqual({ searches: 0, units: 0 });
+    expect(h.free.lookups).toHaveLength(0);
+    expect(h.service.current().queued).toBe(2);
+
+    h.service.startBackground();
+    h.service.startBackground();
+    await h.clock.advance(QUEUE_START_DELAY_MS + 5 * MINUTE);
+    expect(h.youtube.requests.searches).toBeGreaterThan(0);
+    expect(h.service.current().queued).toBe(0);
+  });
+
   it("leaves a reserve of the day's searches for what is being played", async () => {
     const h = harness({
       prepare: (store) => {

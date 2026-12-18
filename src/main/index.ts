@@ -200,6 +200,8 @@ function startResolver(store: AppStore['store']): ResolverService {
     trace: (event) => {
       tracer.resolver(event);
     },
+    // Not before the terms are accepted: `startSpotify` below starts it (D-068).
+    waitToStart: true,
   });
 }
 
@@ -404,6 +406,7 @@ if (!app.requestSingleInstanceLock()) {
       matchOwner = resolver;
       lyrics = chooseLyrics(appStore.store);
       startSpotify = () => {
+        resolver.startBackground();
         nowPlaying = startNowPlaying(tracer, {
           onTrack: (track) => {
             const query = track === null ? null : trackQueryOf(track);

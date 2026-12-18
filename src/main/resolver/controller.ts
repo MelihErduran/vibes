@@ -107,6 +107,12 @@ export interface ResolverService extends MatchController {
    * not a change.
    */
   setTrack(track: TrackQuery | null): void;
+  /**
+   * The work it does by itself, with no song asking: refreshing stored YouTube data, and the
+   * songs queued for tomorrow's searches. Started at once unless `waitToStart` was given; then
+   * not before this, which comes once the user has accepted the terms (D-068). Once is enough.
+   */
+  startBackground(): void;
 }
 
 /** What the resolver's trace may say: steps, counts and times, never a name, a title or an id. */
@@ -144,4 +150,6 @@ export interface ResolverServiceOptions {
   /** Called with every new snapshot, and only when something in it changed. */
   onSnapshot: (snapshot: MatchSnapshot) => void;
   trace?: (event: ResolverTraceEvent) => void;
+  /** No background work until `startBackground()`. */
+  waitToStart?: boolean;
 }

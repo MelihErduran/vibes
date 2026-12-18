@@ -363,6 +363,8 @@ export interface HarnessOptions {
   prepare?: (store: OpenedStore, clock: ManualClock) => void;
   /** The free sources the service asks instead of `free`, which then sees no lookups. */
   freeSources?: (clock: ManualClock, store: OpenedStore) => FreeSources;
+  /** No background work until `startBackground()`, as in the app. */
+  waitToStart?: boolean;
 }
 
 export interface Harness {
@@ -414,6 +416,7 @@ export function harness(options: HarnessOptions = {}): Harness {
       snapshots.push(snapshot);
     },
     trace: (event) => events.push(event),
+    waitToStart: options.waitToStart === true,
   });
   const match = (): MatchSnapshot['match'] => service.current().match;
   return {
