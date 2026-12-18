@@ -68,9 +68,14 @@ open release/mac-arm64/vibes.app
 
 ### YouTube API key
 
-1. Create a project in the [Google Cloud console](https://console.cloud.google.com/) and enable "YouTube Data API v3" for it. Google's [getting started page](https://developers.google.com/youtube/v3/getting-started) explains the steps.
-2. Create an API key, and restrict it to that API.
-3. Paste it into the first-run setup, or later in Settings. It is stored encrypted on your Mac with Electron's `safeStorage`.
+The first-run setup walks you through these steps, with a button for each page; Settings has them too.
+
+1. Create a project in the [Google Cloud console](https://console.cloud.google.com/projectcreate).
+2. [Enable "YouTube Data API v3"](https://console.cloud.google.com/apis/library/youtube.googleapis.com) for it.
+3. Under [Credentials](https://console.cloud.google.com/apis/credentials), create an API key and restrict it to that API.
+4. Paste it into the setup, or later in Settings. It is stored encrypted on your Mac with Electron's `safeStorage`.
+
+vibes checks a key as soon as you paste it, with one request that costs none of the day's searches. If YouTube refuses it, vibes says whether the key is wrong, the API is not enabled for its project, or the key's restrictions do not allow it. Fix that, then press "Check again". Settings shows how many of the day's searches are left. Google's [getting started page](https://developers.google.com/youtube/v3/getting-started) explains the steps in more detail.
 
 For development you can put it in `.env.local` at the top of the repository instead, which git ignores:
 
@@ -86,11 +91,15 @@ The first-run setup explains this step, and then macOS asks whether vibes may co
 
 macOS ties the permission to the app's signature, which changes with every build. `npm run signing:create` makes a self-signed certificate in your login keychain, so that the permission outlasts a rebuild. The first time it signs, macOS asks for your login password.
 
+### Privacy and terms
+
+The first-run setup asks you to accept vibes's [privacy policy and terms of use](PRIVACY.md), which also bind you to YouTube's Terms of Service. Until you do, vibes reads nothing from Spotify and asks no service anything. The About window, the Help menu and Settings link to the policy at any time.
+
 ### What is sent where
 
-There is no server behind vibes. Your Mac sends the artist and title of the song to the YouTube Data API (with your key), TheAudioDB, MusicBrainz and LRCLIB, and asks Wikidata for the artist's channel. Covers come from Spotify's image server. The videos are YouTube's, under [YouTube's Terms of Service](https://www.youtube.com/t/terms) and [Google's Privacy Policy](https://policies.google.com/privacy).
+There is no server behind vibes. Your Mac sends the artist and title of the song to the YouTube Data API (with your key), TheAudioDB, MusicBrainz and LRCLIB, and asks Wikidata for the artist's channel. Covers come from Spotify's image server. The videos are YouTube's, under [YouTube's Terms of Service](https://www.youtube.com/t/terms) and [Google's Privacy Policy](https://policies.google.com/privacy). [`PRIVACY.md`](PRIVACY.md) has the details.
 
-If you pass on a fork, change the bundle ID and the contact address in [`app-identity.ts`](src/shared/app-identity.ts): they tell these services who is asking.
+If you pass on a fork, change the bundle ID, the contact address and the repository address in [`app-identity.ts`](src/shared/app-identity.ts): they tell these services who is asking, and the app links to the privacy policy there.
 
 ## Limitations
 

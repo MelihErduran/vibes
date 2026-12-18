@@ -2,7 +2,7 @@
 
 Where vibes stands, what is planned, what is still open, and which checks need a person at the screen. Read it at the start of a session and update it whenever work stops: at the end of a milestone, or midway if a session ends early. The milestones come from `docs/BRIEF.md`; "D-0xx" is an entry in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-17.
+Last updated: 2026-12-18.
 
 ## Status
 
@@ -13,11 +13,12 @@ Last updated: 2026-12-17.
 | M5: menu bar, hotkeys, settings, first-run setup, packaging | done                                             |
 | A round of improvements after first use (D-058 to D-064)    | done                                             |
 | M7: match manager, the Library window (D-066)               | done                                             |
+| Onboarding: terms, About, the key guide (D-068, D-069)      | built on `onboarding`, waiting for Melih's look  |
 | M8: demo mode                                               | next                                             |
 | M6: Spotify login                                           | blocked on a policy decision (D-017)             |
 | M9: other platforms                                         | the source is public (D-065), the rest is open   |
 
-**What last passed, on 2026-12-17:** `npm run check`, and `npm run smoke -- packaged`. Full screen (`--full`) last passed on 2026-12-16, before M7: the video plays on while it makes room for the strip, and three small nudges go by speed, with no seek.
+**What last passed, on 2026-12-18:** `npm run check`, and `npm run smoke -- packaged` (on the `onboarding` branch, built before its last commit, which the smoke check does not run). Full screen (`--full`) last passed on 2026-12-16, before M7: the video plays on while it makes room for the strip, and three small nudges go by speed, with no seek.
 
 **Not passed since D-064 changed the sync engine:** `npm run live -- --lock` and `npm run live -- --plays`. The first was tried on 2026-12-16 and proved nothing: something other than the test paused Spotify 4 to 5 s after each of its three plays. The app sends Spotify nothing (D-020). The cause was not looked into, by Melih's decision, and the second was not run. If the sync ever seems off with the real Spotify, start with these two.
 
@@ -26,7 +27,7 @@ Last updated: 2026-12-17.
 ### Next
 
 - **M8, demo mode:** sample tracks that need no Spotify. The smoke check already runs on a made-up song (`src/main/now-playing/simulated.ts`, D-045).
-- **A release people can install** (D-067, `docs/RELEASE.md`): signed and notarized, installed with Homebrew, everyone with their own key. Its first steps need nothing from outside: the duties toward YouTube that the app does not meet yet and an About window, a guided key step in the setup, and M8 as a new user's first screen. Waiting on Melih: the Apple Developer Program, and sending `docs/YOUTUBE-QUESTIONS.md`.
+- **A release people can install** (D-067, `docs/RELEASE.md`): signed and notarized, installed with Homebrew, everyone with their own key. Its first two steps are built on the `onboarding` branch (D-068, D-069): the terms accepted in the setup, YouTube named as the source, an About window, version 0.1.0, and a guided key step with a check at once. Next, M8 as a new user's first screen. Still to do from section 5: a changelog, a security contact and a bug-report template. Waiting on Melih: the Apple Developer Program, and sending `docs/YOUTUBE-QUESTIONS.md`.
 
 ### Later
 
@@ -55,7 +56,7 @@ Last updated: 2026-12-17.
 
 1. A muted YouTube video kept in time with another audio source, and what Spotify's policy says about M6 (D-017).
 2. Scoring and classifying YouTube's videos (D-031). Both this and the first question are for YouTube to answer.
-3. The duties in D-031, point 3, that the app does not meet yet: a link to YouTube's Terms of Service, a privacy policy the user accepts, and saying that YouTube is the source of what is shown. The README has the links; the app has none of it.
+3. The duties in D-031, point 3, are met on the `onboarding` branch (D-068). Its privacy policy (`PRIVACY.md`) was written from the code, not by a lawyer.
 
 **Look and wording,** kept neutral until Melih settles them:
 
@@ -63,11 +64,21 @@ Last updated: 2026-12-17.
 - The size and weight of the lyrics, how dark the backdrop is and how fast it drifts (`styles.css`), and the buttons' words (`src/renderer/src/layout/ViewButtons.tsx`).
 - Everything in `src/renderer/src/sync/sync-text.ts` (D-044) and `src/renderer/src/match/match-text.ts` (D-037), and the debug panel's fields (D-025).
 - The Library (D-066): every word in `src/renderer/src/library/library-text.ts`, the ⌘L shortcut, the three columns of a row and the look of an open one (`styles.css`).
+- Onboarding (D-068, D-069): `PRIVACY.md`; the welcome step's new paragraph, its "Agree and continue" and the `terms` step (`setup-text.ts`); the About window (`about-text.ts`); "Video from YouTube" under the player, "Videos from YouTube" in the Library and "from YouTube" in the menu bar; the key guide and every answer to a key (`settings-text.ts`, `match-text.ts`); the Help menu's items (`app-menu.ts`).
 
 **Data that could grow:**
 
 - The channels trusted for live and studio clips (`SESSION_CHANNELS` in `src/main/resolver/core/vocabulary.ts`), Turkish ones above all.
 - The fixtures. The ten have no live version, no visualizer-only track, no English video with a long intro, and no song whose best clip is a live one. `npm run fixtures:capture` adds the track Spotify is playing; `npm run fixtures:record` then records it (two or three searches).
+
+## Onboarding (2026-12-18, branch `onboarding`)
+
+The first two steps of `docs/RELEASE.md`'s order (D-068, D-069). Nothing outside the app was needed.
+
+- **Terms:** `PRIVACY.md` is the privacy policy and terms of use. The welcome step's button accepts them. Someone who finished the setup before sees a `terms` step once, and again whenever `TERMS_VERSION` is raised. Before that, vibes reads nothing from Spotify and asks no service anything; Settings and the Library do not open.
+- **YouTube named** under the player, in the Library and in the menu bar's menu.
+- **About vibes** (app menu): the version, the sources, the credits, the policies, the license. A Help menu links the policy and YouTube's terms. Version 0.1.0.
+- **The key step:** what vibes does without a key, three steps with a button each, and a check of the key at once (one unit, no search). A refused key says why and can be checked again. Settings has the same guide, and today's searches.
 
 ## M7, the Library (2026-12-17)
 
@@ -119,7 +130,13 @@ Use the debug panel: "on screen" says whether the player may play, "spotify" say
    - Run `npm run package` again and open the app: macOS should **not** ask again, and the YouTube key should still be there (D-055). This needs the certificate `npm run signing:create` makes.
    - **The menu bar and the hotkeys:** the icon's menu names the song and its video. Press each hotkey with another app in front. Close the window and bring it back from the menu, the Dock and ⌃⌥⌘V: the video goes on where the song is.
    - **Open at login:** turn it on in Settings, log out and in: vibes is in the menu bar, without a window.
-2. **The on-screen rule** (D-026), in the packaged app or `npm run dev`. The failure to look for is the window plainly in view while "on screen" says no for more than a second. Before each resume "no" for about 0.2 s is normal.
+2. **Onboarding** (D-068, D-069), in the packaged app on the `onboarding` branch:
+   - Open it as it is: the `terms` step shows once, and nothing plays before "Agree and continue". After it, the song and its video come as before.
+   - Each link opens the right page: the policy on GitHub (once the branch is merged), YouTube's terms, and the three Google Cloud pages of the key guide (signed in to Google).
+   - Paste a wrong key: "refused" with "YouTube does not know this key". A key whose project has the API turned off: "not enabled"; turn it on, wait, "Check again": accepted, without pasting again.
+   - Settings: "N of today's 95 searches left" under the key, and "About vibes" at its foot.
+   - To see the first run from the start: `VIBES_SETUP=show npm run dev`, or a fresh `--user-data-dir`.
+3. **The on-screen rule** (D-026), in the packaged app or `npm run dev`. The failure to look for is the window plainly in view while "on screen" says no for more than a second. Before each resume "no" for about 0.2 s is normal.
    - Launch on a normal desktop: "yes" within about a second, and the video plays. (Seen in dev, 0.4 to 0.9 s.)
    - Launch behind a full-screen app: put an app in full screen, run `sleep 5; open -g release/mac-arm64/vibes.app` from a terminal, switch to the full-screen app within 5 s, wait 15 s, then switch to vibes. The video should start within about a second, where the song is, and not have played before (the lock's reports in the trace say when it loaded).
    - Another Space: switch Space for 10 s, come back. It should resume within about a second, where the song is by then.
@@ -128,9 +145,9 @@ Use the debug panel: "on screen" says whether the player may play, "spotify" say
    - The app's own full screen (the green button), in and out: "yes" and playing in both.
    - Cover the window completely with another app's window and uncover it; Cmd+H and click the Dock icon; Cmd+M and restore: each should end in "yes" and playing. (Covered by one of the app's own windows is part of the smoke check.)
    - If any of these fails, the useful evidence is the trace: `VIBES_TRACE=1 npm run dev` prints a `window` line for every change.
-3. **A real mouse in full screen:** moving it over the player brings the strip back, and the pointer hides again when it rests. The smoke check moves a made-up one.
-4. **Sleep and wake with a song playing.** Close the lid or run `pmset sleepnow`, wait a minute, wake the Mac. The strip should show the right position within a second or two, and "event" should not show a seek. (The stand-in, freezing the app for 25 s, is part of the live check.)
-5. **A podcast episode and a local file.** An episode should show "A podcast episode is playing". A local file should show its name and artist with a "local file" tag. Ads have unit tests only: they need a Spotify account that gets them.
+4. **A real mouse in full screen:** moving it over the player brings the strip back, and the pointer hides again when it rests. The smoke check moves a made-up one.
+5. **Sleep and wake with a song playing.** Close the lid or run `pmset sleepnow`, wait a minute, wake the Mac. The strip should show the right position within a second or two, and "event" should not show a seek. (The stand-in, freezing the app for 25 s, is part of the live check.)
+6. **A podcast episode and a local file.** An episode should show "A podcast episode is playing". A local file should show its name and artist with a "local file" tag. Ads have unit tests only: they need a Spotify account that gets them.
 
 ## Starting a session
 

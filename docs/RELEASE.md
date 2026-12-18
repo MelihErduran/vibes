@@ -1,6 +1,6 @@
 # What a public release would take
 
-vibes is public as source only (D-065): whoever wants it clones the repository and builds it. This page lists what stands between that and an app a stranger installs in a minute and trusts, and what Melih has decided about it (D-067). Nothing in it is built yet, and until it is, "source only" stays the rule.
+vibes is public as source only (D-065): whoever wants it clones the repository and builds it. This page lists what stands between that and an app a stranger installs in a minute and trusts, and what Melih has decided about it (D-067). Its first two steps are built (D-068, D-069, 2026-12-18); the rest is not, and until it is, "source only" stays the rule.
 
 Written on 2026-12-17. Homebrew's rule about Gatekeeper and YouTube's audit forms were looked up that day. The Apple Developer Program's price, and what macOS does with an app that is not notarized, are from memory. All of it must be checked again before acting on it. "D-0xx" is an entry in `docs/DECISIONS.md`.
 
@@ -82,12 +82,12 @@ The notice and Homebrew are enough to start with.
 
 ## 5. Saying who made it and what it does: before any build is shared
 
-- **The three duties the app does not meet yet** (D-031, point 3): a link to YouTube's Terms of Service, a privacy policy the user accepts, and YouTube named as the source of what is shown. They fit a step of the first-run setup and the About window. The README already says what is sent where.
+- **The three duties of D-031, point 3,** are met since D-068: a link to YouTube's Terms of Service, a privacy policy the user accepts (`PRIVACY.md`, on the welcome step), and YouTube named as the source of what is shown.
 - **The two open policy questions** (D-017, D-031 point 1). Sharing builds raises what is at stake compared with sharing source. They are for YouTube to answer.
 - **The bundle ID** is `io.github.meliherduran.vibes`, and YouTube and macOS know the app by it. D-028 says not to change it lightly once a build has left the Mac, so the first shared build is the last easy moment.
 - **TheAudioDB's terms** read again: the app uses its free public key (D-032), which may not be meant for an app many people install.
 - **Names and logos:** no Spotify or YouTube logo in the icon or on a page, and the "not affiliated" line wherever the app is described.
-- **An About window** with the version, the license, the credits the data sources ask for, and the links above.
+- **An About window** with the version, the license, the credits the data sources ask for, and the links above. Done (D-068).
 - **For the repository:** a changelog, where to report a security problem, and a template for bug reports that asks for the trace, which never names a track.
 
 ## 6. The page people land on
@@ -107,8 +107,8 @@ Builds are for Apple Silicon only, and the app was tested on macOS 27 only. A un
 
 ## The order of the work
 
-1. **The duties of section 5,** the About window, and real version numbers.
-2. **The key step of the setup,** as in section 3.
+1. **The duties of section 5,** the About window, and real version numbers. Done (D-068): the three duties, the About window and version 0.1.0. The changelog, the security contact and the bug-report template are still to do.
+2. **The key step of the setup,** as in section 3. Done (D-069).
 3. **M8, demo mode,** as the first thing a new user sees.
 4. **Signing and notarization.**
 5. **A first release, and the tap:** `brew install --cask <user>/tap/vibes`.

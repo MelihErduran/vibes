@@ -973,3 +973,42 @@ What follows from it:
 - **A third question went into the draft** that no earlier entry has: whether each user's own API key and Google Cloud project is acceptable for one open-source client. It is marked optional, and the wording of the policy on it was not read again for this entry.
 
 Looked up on 2026-12-17: Homebrew's rule that a cask must pass Gatekeeper (casks that do not were reported as disabled from 2026-09-01), and YouTube's audit and quota extension forms. From memory, not looked up: the Apple Developer Program's price, and what macOS does with an app that is not notarized. All of it is to be checked again before acting.
+
+## D-068 · 2026-12-18 · YouTube's duties in the app: terms accepted, YouTube named, an About window (open)
+
+The first step of the order in D-067: the duties of D-031, point 3, the About window and a real version number. YouTube's Developer Policies were read again on 2026-12-18, with their wording quoted from the page: III.A.1, III.A.2 with its items a to i, III.D.2.c.ii, III.E.3.c and III.F.2. The page shows no date of its last change.
+
+**What the policies ask, and where the app does it:**
+
+- **A link to YouTube's Terms of Service, and own terms that bind the user to them** (III.A.1). `PRIVACY.md` begins with terms of use that say so. The link is on the welcome step, in the About window and in the Help menu.
+- **A privacy policy the user agrees to "before users can access the API Client's features"** (III.A.2). The welcome step's button is now "Agree and continue". Before it, vibes reads nothing from Spotify and asks no service anything: the resolver's work of its own (refreshing stored YouTube data, the songs queued for tomorrow) waits for it too, where it used to start five minutes after launch. Settings and the Library do not open, because both can reach YouTube (the key's check, a pinned link). The About window opens, because it holds the policy.
+- **What the policy must contain** (III.A.2.b to g): that vibes uses YouTube API Services, a link to the Google Privacy Policy (at the address the policy gives), what vibes reads, keeps and sends where, that YouTube's player can show ads, and that it can set cookies on the user's Mac. Items h and i are for clients that use a user's Google account, which vibes does not. The policy has a contact (GitHub issues) and the link to Google's security settings page anyway, because III.D.2.c.ii asks it of every client.
+- **"Prominently displayed and easily accessible to users at all times"** (III.A.2.a): the Help menu, the About window and the foot of Settings.
+- **Accepting again when the policy grows** (III.E.3.c): `TERMS_VERSION` (`src/shared/about.ts`) is stored when the user agrees. Raising it brings back a one-step setup (`terms`) for everyone, before vibes reads or sends anything. Someone who finished the setup before today, Melih included, sees that step once.
+- **YouTube named as the source of its content** (III.F.2): "Video from YouTube" begins the row under the player while a video shows, "Videos from YouTube" heads a song's videos in the Library, and the menu bar's menu says "Music video from YouTube". Text only, no logo: RELEASE.md keeps YouTube's logo off vibes's own pages, and YouTube's player shows its own name and logo after every load (D-062), which nothing covers.
+
+**Where the policy lives:** `PRIVACY.md` in the repository, opened on GitHub by every link. One text, public, at an address that can go into YouTube's forms later. The cost is that reading it needs the network, and that a build links to the newest version, not its own. Showing it inside the app, from the same file, would need a Markdown renderer, a dependency the architecture rules ask about first.
+
+**The About window** is a fourth window with the same page (`src/main/about-window.ts`), not macOS's panel, which cannot hold links. It shows the version, where the videos, facts, lyrics and covers come from, the credits, the policies, "not affiliated", the license and the source. The app menu's "About vibes" opens it.
+
+**The version is 0.1.0.** `package.json` says it, the About window and the User-Agent show it. Nothing is released under it (D-065).
+
+**Checked:** `npm run check`; `npm run smoke -- packaged` passed on the packaged app (built before the background work waited for the terms, which the smoke check does not run); and in the dev build on a throwaway store (`VIBES_RESOLVER=off`, `VIBES_SETUP=show`, `--user-data-dir`): the welcome step, Settings and the Library not opening before it, the About window, the key step and Settings. Not seen: the `terms` step (it needs the real resolver behind it), and the links' pages.
+
+**Open:** the words. The welcome step's new paragraph and button, the `terms` step, the About window, the three source labels, and the policy's own wording are drafts for Melih (`setup-text.ts`, `about-text.ts`, `match-text.ts`, `library-text.ts`, `PRIVACY.md`). The policy is not a lawyer's work: it describes what the code does, and was checked against it on 2026-12-18.
+
+## D-069 · 2026-12-18 · The YouTube key: a guide in three steps, and a check at once (open)
+
+The second step of the order in D-067, for the step RELEASE.md calls the one "where most new users would stop".
+
+- **The setup says first what a key adds** and that vibes works without one: covers, lyrics, and a video where MusicBrainz or TheAudioDB link one. "Later" stays.
+- **Three steps, each with a button** that opens its page of the Google Cloud console: a new project, the YouTube Data API v3 in its library, and Credentials. The addresses are in `src/main/help.ts`, opened by name like every link of the app. They were not opened on 2026-12-18 (they need a Google sign-in): to be tried by hand. Google's own guide stays linked under them. Settings has the same guide, unfolded while there is no key.
+- **A key is checked as soon as it is stored:** one `videos.list` for the public video the gate already uses as its probe, through the quota gate. One unit of the day's 10,000, never one of the 100 searches. The answer is "accepted", "refused", "could not reach YouTube" or "no answer" (today's units spent, a busy service). In the last two the key is kept and tried with the next song.
+- **Why YouTube refused a key is told apart** (`youTubeFailure`), because each is fixed elsewhere in the console: the key is not one or has expired (`keyInvalid`, `keyExpired`, `API_KEY_INVALID`), the API is not enabled for its project (`accessNotConfigured`, `SERVICE_DISABLED`), or the key's restrictions forbid it (`API_KEY_*_BLOCKED`, or a bare `forbidden`). The reason travels in the snapshot (`apiKeyRefusal`) and Settings says what to do about it. These reason codes are the ones D-030 classified, from the live API on 2026-12-14; only the first group was seen live.
+- **"Check again"** for a refused key, so that after enabling the API the key need not be pasted again. A refused key was never sent again before (D-030); now the user can ask for one more try.
+- **A key YouTube has answered for is shown as working** (`works`), until the app quits. `present` now means "not tried yet".
+- **Settings shows today's searches:** how many of the 95 are left, that a new song takes one or two, and when they start again.
+
+Not done: RELEASE.md's "answer at once" is, for a key pasted while offline, "tried with the next song"; and a key that worked yesterday shows `present` again after a restart.
+
+**Open:** the words of the guide and of every answer (`settings-text.ts`, `match-text.ts`) are drafts for Melih.
