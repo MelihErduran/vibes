@@ -2,22 +2,22 @@
 
 Where vibes stands, what is planned, what is still open, and which checks need a person at the screen. Read it at the start of a session and update it whenever work stops: at the end of a milestone, or midway if a session ends early. The milestones come from `docs/BRIEF.md`; "D-0xx" is an entry in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-16.
+Last updated: 2026-12-17.
 
 ## Status
 
-| Milestone                                                   | State                                            |
-| ----------------------------------------------------------- | ------------------------------------------------ |
-| M0 to M3: spikes, now playing, resolver, sync lock          | done                                             |
-| M4: lyrics, album art, live and studio clips, layouts       | done, without the artist photo slideshow (D-047) |
-| M5: menu bar, hotkeys, settings, first-run setup, packaging | done                                             |
-| A round of improvements after first use (D-058 to D-064)    | done                                             |
-| M7: match manager                                           | next                                             |
-| M8: demo mode                                               | planned                                          |
-| M6: Spotify login                                           | blocked on a policy decision (D-017)             |
-| M9: other platforms                                         | the source is public (D-065), the rest is open   |
+| Milestone                                                   | State                                              |
+| ----------------------------------------------------------- | -------------------------------------------------- |
+| M0 to M3: spikes, now playing, resolver, sync lock          | done                                               |
+| M4: lyrics, album art, live and studio clips, layouts       | done, without the artist photo slideshow (D-047)   |
+| M5: menu bar, hotkeys, settings, first-run setup, packaging | done                                               |
+| A round of improvements after first use (D-058 to D-064)    | done                                               |
+| M7: match manager, the Library window (D-066)               | built on the branch `m7-library`, for Melih to see |
+| M8: demo mode                                               | next                                               |
+| M6: Spotify login                                           | blocked on a policy decision (D-017)               |
+| M9: other platforms                                         | the source is public (D-065), the rest is open     |
 
-**What last passed, on 2026-12-16:** `npm run check`, and `npm run smoke -- packaged --full`, full screen included: the video plays on while it makes room for the strip, and three small nudges go by speed, with no seek.
+**What last passed, on 2026-12-17, on `m7-library`:** `npm run check`, and `npm run smoke -- packaged`. Full screen (`--full`) last passed on 2026-12-16, before M7: the video plays on while it makes room for the strip, and three small nudges go by speed, with no seek.
 
 **Not passed since D-064 changed the sync engine:** `npm run live -- --lock` and `npm run live -- --plays`. The first was tried on 2026-12-16 and proved nothing: something other than the test paused Spotify 4 to 5 s after each of its three plays. The app sends Spotify nothing (D-020). The cause was not looked into, by Melih's decision, and the second was not run. If the sync ever seems off with the real Spotify, start with these two.
 
@@ -25,8 +25,8 @@ Last updated: 2026-12-16.
 
 ### Next
 
-- **M7, match manager:** a view of every song with a match, to swap, pin, paste links and edit offsets. Pins, rejections and offsets are already stored per song; the store has no way yet to list every song.
-- **M8, demo mode:** sample tracks that need no Spotify. The smoke check already runs on a made-up song (`src/main/now-playing/simulated.ts`, D-045). The order of M7 and M8 is not settled.
+- **M7 is waiting for Melih's look** (see "M7, the Library" below). It is on the branch `m7-library` and not merged.
+- **M8, demo mode:** sample tracks that need no Spotify. The smoke check already runs on a made-up song (`src/main/now-playing/simulated.ts`, D-045).
 
 ### Later
 
@@ -62,11 +62,22 @@ Last updated: 2026-12-16.
 - "Cover", the settings' sections, the lyrics' field at the end of the sync row, and how long the strip stays in full screen (`STRIP_MS` in `src/renderer/src/layout/strip-presence.ts`).
 - The size and weight of the lyrics, how dark the backdrop is and how fast it drifts (`styles.css`), and the buttons' words (`src/renderer/src/layout/ViewButtons.tsx`).
 - Everything in `src/renderer/src/sync/sync-text.ts` (D-044) and `src/renderer/src/match/match-text.ts` (D-037), and the debug panel's fields (D-025).
+- The Library (D-066): every word in `src/renderer/src/library/library-text.ts`, the ⌘L shortcut, the three columns of a row and the look of an open one (`styles.css`).
 
 **Data that could grow:**
 
 - The channels trusted for live and studio clips (`SESSION_CHANNELS` in `src/main/resolver/core/vocabulary.ts`), Turkish ones above all.
 - The fixtures. The ten have no live version, no visualizer-only track, no English video with a long intro, and no song whose best clip is a live one. `npm run fixtures:capture` adds the track Spotify is playing; `npm run fixtures:record` then records it (two or three searches).
+
+## M7, the Library (2026-12-17)
+
+A window that lists every song vibes kept something for, and gives the user their say in any of them (D-066).
+
+- **Open it** from the Window menu (⌘L), the menu bar's menu, or "Library…" under the player.
+- **The list:** name, artist, and what vibes has for the song. A search over names, artists, albums and video titles, and four filters: all, with a video, without one, changed by you.
+- **A row opens in place:** the song's videos, each with "Use this video" or "Pin", "Unpin", "Wrong video" or "Allow again", "Open on YouTube" and its offset; a field to pin a pasted link; and "Show the cover instead of the video".
+- **A change to the song that is playing** shows in the main window at once. Any other song takes it up when it plays.
+- **To look at it on another store than your own:** `VIBES_RESOLVER=off npx electron-vite dev -- --user-data-dir=<a folder>` runs the dev build on the store in that folder, and asks no outside service. That is how it was checked, on invented songs.
 
 ## The round of improvements (2026-12-16)
 
@@ -80,6 +91,8 @@ D-058 refers to these by number.
 6. **YouTube's title** cannot be removed (D-062). Small corrections and nudges go by the video's speed, so it no longer comes back with them (D-064).
 
 ## Known gaps, none of them blocking
+
+- **The Library** cannot remove a song, look one up again while it is not playing, or act on several songs at once (D-066). A song whose stored videos have expired shows what is left of them until it plays again.
 
 - **The sync row** scrolls sideways under about 800 px of width (D-044).
 - **No real song has shown a loose clip yet.** None of the ten fixtures has one; the behaviour is tested against the simulated player only (D-049).
@@ -121,7 +134,7 @@ Use the debug panel: "on screen" says whether the player may play, "spotify" say
 
 ## Starting a session
 
-Everything is on `main`. Start the next piece on a branch of its own, and merge it when Melih approves (D-039).
+Everything but M7 is on `main`; M7 is on `m7-library` until Melih approves it. Start the next piece on a branch of its own, and merge it when Melih approves (D-039).
 
 ```sh
 npm install      # only if node_modules is missing

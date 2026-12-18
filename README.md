@@ -34,6 +34,8 @@ It is an Electron app in TypeScript and React. The parts that decide things (son
 - It leaves a drift under 100 ms alone. Up to 400 ms it plays the video slightly faster or slower for a moment, because YouTube shows its title for about 4 seconds after every seek. Beyond that it seeks (D-064).
 - In a test against Spotify itself, steady drift was 19 ms at the median and 23 ms at the 95th percentile (D-053). The target was 150 ms. That was before small corrections went by speed. Since then the lock has been tested with the real YouTube player and a simulated song, but not yet again over a full run with Spotify.
 
+**Library.** A second window lists every song vibes has kept something for. There you can choose another of a song's videos, pin one by its link, turn one down or allow it again, set a video's offset, and choose the cover instead, for any song and not only the one playing ([D-066](docs/DECISIONS.md)).
+
 **The player.** YouTube's script runs on a page of its own, on another origin than the interface, and the two exchange [validated messages](src/shared/player-protocol.ts). YouTube's code can therefore reach neither the interface nor the app's main process (D-005). Only the official embedded player is used, nothing covers it, it is always muted, and it pauses when it cannot be seen.
 
 ## Setup
@@ -104,7 +106,7 @@ If you pass on a fork, change the bundle ID and the contact address in [`app-ide
 npm run check
 ```
 
-This runs the type checker, the linter and about 3,000 unit tests, and needs neither Spotify nor the network. The sync engine runs whole songs against a [simulated player and a simulated Spotify](src/renderer/src/sync/sync-closed-loop.test.ts) that misbehave as the real ones were measured to. Ten tests are skipped in a fresh clone: they replay recorded YouTube answers, which may be kept for 30 days only and are not in the repository.
+This runs the type checker, the linter and about 3,200 unit tests, and needs neither Spotify nor the network. The sync engine runs whole songs against a [simulated player and a simulated Spotify](src/renderer/src/sync/sync-closed-loop.test.ts) that misbehave as the real ones were measured to. Ten tests are skipped in a fresh clone: they replay recorded YouTube answers, which may be kept for 30 days only and are not in the repository.
 
 Two more checks run the real app:
 

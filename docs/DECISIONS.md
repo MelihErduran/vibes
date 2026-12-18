@@ -919,3 +919,38 @@ What follows from it:
 - Everyone builds with their own YouTube key, so the 100 searches a day are theirs too. They also build with Melih's bundle ID and contact address (`src/shared/app-identity.ts`), so a fork that is passed on should change both.
 - A fresh clone has no fixture recordings (D-038), so its replay tests are skipped.
 - The git history was searched, not rewritten: no key, no personal paths and no recorded API response in it. What it has from YouTube is the ids of the nine confirmed videos, and a few of their titles in an early `docs/NEXT.md` and in one test. The earlier wording of the brief and of `docs/NEXT.md` can still be read there too.
+
+## D-066 · 2026-12-17 · The match manager is a window called Library
+
+Melih's decisions:
+
+- **M7 before M8.** The order was open (`docs/NEXT.md`).
+- **A window of its own,** not a panel of the main window: the video keeps its place, and the list gets room.
+- **Every song vibes kept something for:** a video, the finding that there is none, or only a choice of the user's (a pin, an offset, the cover). A filter narrows it.
+- **Its name is "Library",** in the menus and as the window's title.
+
+What follows are my calls.
+
+**The window.** A third window with the same page and no player, as the settings window is (D-056): `#library` picks the page. It can be resized (760x640, at least 520x360). Both side windows are made by `src/main/side-window.ts`. It opens from the Window menu (⌘L), from the menu bar's menu, and from a "Library…" button beside "Settings…" under the player. ⌘L is a menu shortcut, not a global hotkey.
+
+**Who writes.** `src/main/library/library.ts` writes what the user decided straight to the store, then tells the resolver service that the store changed (`storeChanged` in `resolver/controller.ts`). If the song is the one playing, the service shows it again from the store, which is how it already worked (D-037). For any other song the store is all there is, and it is read when the song plays. The resolver's own actions (`wrongVideo`, `pin`, `setOffset`) take only the track that is playing, so they could not be used for the others.
+
+**What each action is.**
+
+- _Use this video_ is a pin on one of the song's own videos. There is no second notion of "chosen by the user".
+- _A pasted link_ is checked as the main window's is: with a key, one `videos.list` unit through the quota gate, never a search (`checkVideo`); without a key it is taken on trust.
+- _Wrong video_ also takes the pin off that video. _Allow again_ also forgets that the player once failed on it, and is called "Try again" for a video marked that way.
+- _An offset_ can be set for any video of the song, shown or not. A live or studio clip has none, and typing one keeps it in time, as in the main window (D-049).
+- _The cover_ goes through the showing owner (`setCoverFor`), which keeps a choice only where it differs from what every song does (D-061).
+
+**What is listed for a song.** The video it would show now, then the others it could, then the ones turned down, the ones the player failed on, and the ones ruled out. `src/main/library/describe.ts` works this out with the resolver's own ranking (`rankStored`, `pickFromRanking`), so the window and the player cannot disagree. A video turned down is usually no longer among the stored candidates after the next lookup; it is still listed, by its id and whatever the store still knows about it.
+
+**The contract** (`src/shared/library.ts`). The list is asked for, not pushed. The main process only says "this song changed", or "any of them may have", and the window asks again. Every action answers with the song as it then stands. The list holds at most 10,000 songs and says how many more there are. Search, filters and order are the window's (`src/renderer/src/library/library-view.ts`): without case or accents, by artist and then name, the playing song first.
+
+**No player, no pictures.** Nothing plays in the library, so the one-player rule holds without any code. To look at a video there is "Open on YouTube", which opens its page in the browser; the address is built in the main process from a checked id, so the page still names no address. There are no thumbnails: they would add an image host to the CSP for little. The titles and channels are the stored API data that D-031's 30-day rule already covers, nothing new is stored, and a line under the list names YouTube as their source.
+
+**No migration.** The store only gained two reads, `listTracks` and `getOffsets`.
+
+**Not built:** removing a song from the store, looking a song up again while it is not playing, actions on several songs at once, and other orders than by artist.
+
+**Checked:** `npm run check`; and in the dev build on a throwaway store of invented songs (`VIBES_RESOLVER=off`, `--user-data-dir`): every action, the search, the filters and the smallest window. None of those songs was playing in that run, so a change to the playing song is covered by the tests only (`src/main/library/library.test.ts`, over the real store and resolver service).
