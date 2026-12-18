@@ -13,6 +13,11 @@ export const SETUP_TEXT = {
     'macOS will ask if vibes may control Spotify. vibes only reads the song and its position. ' +
     'It never plays, pauses or skips.',
   key: 'Paste your YouTube API key. It is stored encrypted on this Mac. You can also add it later.',
+  /** Before Melih's line on the key: what a key adds, and that it can wait (D-069). */
+  withoutKey:
+    'vibes works without a key: it shows the cover and the lyrics, and a video where ' +
+    'MusicBrainz or TheAudioDB link one. A key lets it search YouTube for the rest.',
+  later: 'Later',
   /** Under the welcome: accepting the terms is what its button does (D-068). */
   terms:
     'The videos come from YouTube, in its own player. By going on you agree to YouTube’s ' +

@@ -10,11 +10,12 @@ import { describeApiKeyStatus } from '../match/match-text';
 import { useMatch } from '../match/useMatch';
 import { useNowPlaying } from '../now-playing/useNowPlaying';
 import { ApiKeyForm } from '../settings/ApiKeyForm';
+import { KeyGuide } from '../settings/KeyGuide';
 import { describeSpotifyStep, SETUP_TEXT } from './setup-text';
 
 export function Setup({ step }: { step: Exclude<SetupStep, 'done'> }) {
   const { playback } = useNowPlaying();
-  const { apiKey } = useMatch();
+  const { apiKey, apiKeyRefusal } = useMatch();
   const [devBuild, setDevBuild] = useState(false);
 
   useEffect(() => {
@@ -92,23 +93,14 @@ export function Setup({ step }: { step: Exclude<SetupStep, 'done'> }) {
         {step === 'key' && (
           <>
             <h1>YouTube</h1>
+            <p>{SETUP_TEXT.withoutKey}</p>
             <p>{SETUP_TEXT.key}</p>
             <div className="setup-key">
-              <ApiKeyForm status={apiKey} />
-              <p className="field-help">
-                Key: {describeApiKeyStatus(apiKey)}.{' '}
-                <button
-                  type="button"
-                  className="link"
-                  onClick={() => {
-                    window.vibes.openHelp('youtube-key');
-                  }}
-                >
-                  How to get one
-                </button>
-              </p>
+              <KeyGuide />
+              <ApiKeyForm status={apiKey} refusal={apiKeyRefusal} />
+              <p className="field-help">Key: {describeApiKeyStatus(apiKey)}.</p>
             </div>
-            {finish(apiKey === 'missing' ? 'Later' : 'Done')}
+            {finish(apiKey === 'missing' ? SETUP_TEXT.later : 'Done')}
           </>
         )}
       </main>

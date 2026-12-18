@@ -5,15 +5,16 @@
 import type { AppSettings } from '@shared/app-settings';
 import { useView } from '../layout/useView';
 import { useMatch } from '../match/useMatch';
-import { describeApiKeyStatus } from '../match/match-text';
+import { describeApiKeyStatus, describeSearchesLeft } from '../match/match-text';
 import { useShowing } from '../showing/useShowing';
 import { SYNC_TEXT } from '../sync/sync-text';
 import { useSyncSettings } from '../sync/useSyncSettings';
 import { useBridgeState } from '../useBridgeState';
 import { ApiKeyForm } from './ApiKeyForm';
 import { HotkeyField } from './HotkeyField';
+import { KeyGuide } from './KeyGuide';
 import { LatencyForm } from './LatencyForm';
-import { HOTKEY_LABELS, HOTKEY_ORDER, OPEN_AT_LOGIN_IN_DEV } from './settings-text';
+import { HOTKEY_LABELS, HOTKEY_ORDER, KEY_GUIDE_TEXT, OPEN_AT_LOGIN_IN_DEV } from './settings-text';
 
 const get = (): Promise<AppSettings | null> => window.vibes.getAppSettings();
 const onChange = (listener: (settings: AppSettings) => void): (() => void) =>
@@ -21,7 +22,7 @@ const onChange = (listener: (settings: AppSettings) => void): (() => void) =>
 
 export function Settings() {
   const settings = useBridgeState<AppSettings | null>(null, get, onChange);
-  const { apiKey } = useMatch();
+  const { apiKey, apiKeyRefusal, quota } = useMatch();
   const sync = useSyncSettings();
   const view = useView();
   const showing = useShowing(null, null);
@@ -113,19 +114,17 @@ export function Settings() {
             {describeApiKeyStatus(apiKey)}
           </span>
         </h2>
-        <ApiKeyForm status={apiKey} />
+        <ApiKeyForm status={apiKey} refusal={apiKeyRefusal} />
         <p className="field-help">
-          Stored encrypted on this Mac.{' '}
-          <button
-            type="button"
-            className="link"
-            onClick={() => {
-              window.vibes.openHelp('youtube-key');
-            }}
-          >
-            How to get one
-          </button>
+          Stored encrypted on this Mac.
+          {apiKey === 'missing'
+            ? ' Without a key, vibes finds a video only where MusicBrainz or TheAudioDB link one.'
+            : ` ${describeSearchesLeft(quota) ?? ''}`}
         </p>
+        <details className="key-guide-fold" open={apiKey === 'missing'}>
+          <summary>{KEY_GUIDE_TEXT.summary}</summary>
+          <KeyGuide />
+        </details>
       </section>
       <section>
         <h2>Sound</h2>
