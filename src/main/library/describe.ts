@@ -207,23 +207,3 @@ export function describeSong(input: DescribeInput): LibrarySongDetail {
     videos: videos.slice(0, MAX_LIBRARY_VIDEOS),
   };
 }
-
-/** The song as a row of the list: without its other videos. */
-export function summaryOf(detail: LibrarySongDetail): LibrarySong {
-  const { trackUri, name, artist, album, durationSeconds, video, noVideo } = detail;
-  const { choices, cover, showsCover, edited, playing } = detail;
-  return {
-    trackUri,
-    name,
-    artist,
-    album,
-    durationSeconds,
-    video,
-    noVideo,
-    choices,
-    cover,
-    showsCover,
-    edited,
-    playing,
-  };
-}

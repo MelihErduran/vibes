@@ -1,11 +1,13 @@
 /**
- * Which page this is: the settings window's, by its address, or the main window's, which shows
- * the first-run setup until that is done. The app, and with it the player's frame, is only there
+ * Which page this is: the settings window's or the library's, by its address, or the main
+ * window's, which shows the first-run setup until that is done. The app, and with it the player's frame, is only there
  * afterwards, and then stays, except that it starts again when YouTube's own controls are switched
  * on or off: the player has them, or not, from its creation.
  */
 import { SETTINGS_HASH, type AppSettings, type SetupStep } from '@shared/app-settings';
+import { LIBRARY_HASH } from '@shared/library';
 import { App } from './App';
+import { Library } from './library/Library';
 import { Settings } from './settings/Settings';
 import { Setup } from './setup/Setup';
 import { useBridgeState } from './useBridgeState';
@@ -19,7 +21,9 @@ const onSettings = (listener: (settings: AppSettings) => void): (() => void) =>
   window.vibes.onAppSettings(listener);
 
 export function Root() {
-  return location.hash === `#${SETTINGS_HASH}` ? <Settings /> : <MainWindow />;
+  if (location.hash === `#${SETTINGS_HASH}`) return <Settings />;
+  if (location.hash === `#${LIBRARY_HASH}`) return <Library />;
+  return <MainWindow />;
 }
 
 function MainWindow() {

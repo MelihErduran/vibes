@@ -1,7 +1,7 @@
 /**
  * The user's say in which video goes with the song, in one row of its own under the
  * now-playing strip, never on top of the player: "Wrong video", "Unpin", "Try again" and a field
- * to paste a YouTube link to pin. "Settings…" is at its end.
+ * to paste a YouTube link to pin. "Library…" and "Settings…" are at its end.
  *
  * These act on vibes's choice of video only. vibes sends Spotify nothing (D-020), so nothing
  * here touches playback. What to show and what each action sends is decided in
@@ -64,6 +64,14 @@ export function MatchControls({ snapshot }: MatchControlsProps) {
       <button
         type="button"
         className="controls-end"
+        onClick={() => {
+          window.vibes.openLibrary();
+        }}
+      >
+        Library…
+      </button>
+      <button
+        type="button"
         onClick={() => {
           window.vibes.openSettings();
         }}

@@ -22,6 +22,7 @@ import {
   type LibraryChange,
   type LibraryList,
   type LibrarySongDetail,
+  summaryOf,
 } from '@shared/library';
 import { isTrackUri, type MatchSnapshot } from '@shared/match';
 import { isVideoId } from '@shared/player-protocol';
@@ -33,7 +34,7 @@ import { videoIdFromUrl } from '../resolver/core';
 import { pinInStore } from '../resolver/pinning';
 import type { ShowingOwner } from '../showing';
 import type { Store, StoredTrack } from '../store/store';
-import { describeSong, summaryOf } from './describe';
+import { describeSong } from './describe';
 
 export interface LibraryOwner {
   /** Every song, without its other videos. Throws when the store cannot be read. */

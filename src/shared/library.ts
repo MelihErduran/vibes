@@ -84,6 +84,26 @@ export interface LibrarySongDetail extends LibrarySong {
   videos: LibraryVideo[];
 }
 
+/** The song as a row of the list: without its other videos. */
+export function summaryOf(detail: LibrarySongDetail): LibrarySong {
+  const { trackUri, name, artist, album, durationSeconds, video, noVideo } = detail;
+  const { choices, cover, showsCover, edited, playing } = detail;
+  return {
+    trackUri,
+    name,
+    artist,
+    album,
+    durationSeconds,
+    video,
+    noVideo,
+    choices,
+    cover,
+    showsCover,
+    edited,
+    playing,
+  };
+}
+
 export interface LibraryList {
   /** In no order the UI may rely on: sorting is its own business. */
   songs: LibrarySong[];

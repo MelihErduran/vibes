@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_LIBRARY_VIDEOS, parseLibraryAnswer, parseLibraryList } from '@shared/library';
+import {
+  MAX_LIBRARY_VIDEOS,
+  parseLibraryAnswer,
+  parseLibraryList,
+  summaryOf,
+} from '@shared/library';
 import { MAX_MATCH_TEXT_LENGTH } from '@shared/match';
 import { NO_SONG_OPTIONS } from '@shared/showing';
 import { scoreCandidate } from '../resolver/core';
 import { GOLGE_CHANNEL, IDS, known, SOKAK, T0, vid } from '../resolver/test-support';
 import type { TrackQuery } from '../resolver/types';
 import { YOUTUBE_DATA_MAX_AGE_MS, type StoredCandidate, type StoredTrack } from '../store/store';
-import { describeSong, summaryOf, type DescribeInput } from './describe';
+import { describeSong, type DescribeInput } from './describe';
 
 /** A candidate as the store keeps it, scored by the real scorer from the test catalogue. */
 function candidate(id: string): StoredCandidate {
