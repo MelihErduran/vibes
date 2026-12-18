@@ -268,6 +268,15 @@ function isOneOf<K extends string>(table: Readonly<Record<K, true>>, value: unkn
   return typeof value === 'string' && Object.hasOwn(table, value);
 }
 
+/** For the other contracts that carry a kind or a reason (src/shared/library.ts). */
+export function isVideoKind(value: unknown): value is VideoKind {
+  return isOneOf(VIDEO_KINDS, value);
+}
+
+export function isNoMatchReason(value: unknown): value is NoMatchReason {
+  return isOneOf(NO_MATCH_REASONS, value);
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
