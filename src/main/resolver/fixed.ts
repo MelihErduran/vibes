@@ -25,6 +25,7 @@ import { INITIAL_MATCH_SNAPSHOT, type MatchSnapshot, type MatchedVideo } from '@
 import type { VideoOffset } from '@shared/sync';
 import type { MatchController, ResolverService } from './controller';
 import { isOffsetAction, userOffsetAfter, type OffsetAction } from './offsets';
+import { TAKEN_ON_TRUST } from './pinning';
 
 /**
  * The sample video from YouTube's own IFrame API documentation: public, embeddable, and not
@@ -124,6 +125,8 @@ export function createFixedMatchController(
     resetOffset(trackUri, id) {
       changeOffset(trackUri, id, { kind: 'reset' });
     },
+    checkVideo: () => Promise.resolve(TAKEN_ON_TRUST),
+    storeChanged: () => undefined,
     stop: () => undefined,
   };
 }
@@ -155,6 +158,8 @@ export function createIdleResolver(): ResolverService {
     setOffset: () => undefined,
     confirmOffset: () => undefined,
     resetOffset: () => undefined,
+    checkVideo: () => Promise.resolve(TAKEN_ON_TRUST),
+    storeChanged: () => undefined,
     stop: () => undefined,
   };
 }
@@ -219,6 +224,9 @@ export function createFixedResolver(
     resetOffset: (trackUri, id) => {
       playing.resetOffset(trackUri, id);
     },
+    // Every track has the one video, whatever the store says: nobody is asked, nothing reshown.
+    checkVideo: () => Promise.resolve(TAKEN_ON_TRUST),
+    storeChanged: () => undefined,
     stop() {
       stopped = true;
     },

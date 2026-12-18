@@ -18,7 +18,33 @@ import type { MatchSnapshot, PinResult, SetApiKeyResult } from '@shared/match';
 import type { ApiKeyStore } from '../store/api-key';
 import type { Store } from '../store/store';
 import type { FreeSources, YouTubeSource } from './sources/types';
-import type { TrackQuery } from './types';
+import type { RejectCode, TrackQuery, VideoFacts } from './types';
+
+/** What YouTube says about a video someone wants to pin to a track. */
+export type VideoCheck =
+  /**
+   * It may be pinned. `facts` is YouTube's answer; null when YouTube was not asked (no key) or
+   * could not be (no network, no quota): the video is then pinned on trust.
+   */
+  | { status: 'ok'; facts: VideoFacts | null }
+  /** YouTube does not know the video, or it is private. */
+  | { status: 'not-found' }
+  /** YouTube says an embedded player cannot play it here; `rejected` says why, for the trace. */
+  | { status: 'not-playable'; rejected: RejectCode | null };
+
+/**
+ * What the library (src/main/library/) changed in the store for a track, so that the track
+ * playing can be shown again from it:
+ *
+ * - `pin`: a video was pinned, or the pin removed. The pick is worked out afresh, as after the
+ *   same action under the video.
+ * - `standing`: a video was turned down, or allowed again. The video on screen stays while it
+ *   may still be shown; when it was the one turned down, the next candidate shows, as after
+ *   "wrong video".
+ * - `offset`: an offset was set or forgotten. Only the offset of the video on screen changes;
+ *   like the offset actions below, it is no say in which video goes with the track.
+ */
+export type StoreChange = 'pin' | 'standing' | 'offset';
 
 export interface MatchController {
   /** The snapshot the UI should have right now. */
@@ -52,6 +78,18 @@ export interface MatchController {
   confirmOffset(trackUri: string, videoId: string): void;
   /** Forget the user's offset for the video, and go back to the first guess. */
   resetOffset(trackUri: string, videoId: string): void;
+  /**
+   * Asks YouTube about a video someone wants to pin to `track`, which need not be the one
+   * playing: one `videos.list` request, through the quota gate like every other, and none
+   * without a usable key. Stores nothing. A stand-in asks nobody and answers as without a key.
+   */
+  checkVideo(track: TrackQuery, videoId: string): Promise<VideoCheck>;
+  /**
+   * The library wrote to the store for this track. If it is the track playing, what it shows is
+   * worked out from the store again; for any other track there is nothing to do, because the
+   * store is read when the track next plays.
+   */
+  storeChanged(trackUri: string, change: StoreChange): void;
   /** Stops everything. Nothing is sent afterwards. */
   stop(): void;
 }

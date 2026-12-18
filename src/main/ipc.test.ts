@@ -242,6 +242,11 @@ describe('registerIpc', () => {
     setOffset: vi.fn(),
     confirmOffset: vi.fn(),
     resetOffset: vi.fn(),
+    // The library's, in the main process: no channel reaches these two.
+    checkVideo: vi.fn<MatchController['checkVideo']>(() =>
+      Promise.resolve({ status: 'ok', facts: null }),
+    ),
+    storeChanged: vi.fn(),
     stop: vi.fn(),
   } satisfies MatchController;
   const sync = {

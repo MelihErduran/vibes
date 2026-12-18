@@ -43,13 +43,11 @@ import { isVideoId, isVideoUnplayable } from '@shared/player-protocol';
 import type { VideoOffset } from '@shared/sync';
 import type { StoredTrack } from '../store/store';
 import { pickFromStored, videoIdsOf, type StoredPick } from './candidates';
-import type { ResolverService, ResolverServiceOptions } from './controller';
+import type { ResolverService, ResolverServiceOptions, VideoCheck } from './controller';
 import {
-  canPlay,
   nextPacificMidnight,
   pacificDay,
   quotaStatus,
-  scoreCandidate,
   searchQueries,
   videoIdFromUrl,
 } from './core';
@@ -92,6 +90,7 @@ import {
   nextDue,
   queueOutcome,
 } from './queue';
+import { pinInStore, TAKEN_ON_TRUST, videoCheck } from './pinning';
 import { Aborted, createTimerSet, waitFor, type TimerSet } from './timing';
 import type { TrackQuery, VideoFacts } from './types';
 import { createYouTubeGate, type TraceFn } from './youtube-gate';
@@ -747,6 +746,25 @@ export function createResolverService(options: ResolverServiceOptions): Resolver
     else stepOn(cur);
   }
 
+  /**
+   * After the library changed a video's standing or an offset: the video on screen stays while
+   * it may still be shown, with the offset now in force. When it may not, the next candidate
+   * shows, or the search goes on, as after "wrong video". A track that showed nothing shows a
+   * video the change made available, and is otherwise left as it is.
+   */
+  function showKept(cur: Current): void {
+    let pick: StoredPick | null = null;
+    try {
+      const stored = store.getTrack(cur.track.uri);
+      if (stored !== null) pick = pickOf(stored, shownVideo(cur));
+    } catch (error) {
+      trace('store-failed', cur.track.uri, { during: 'read', name: errorName(error) });
+      return;
+    }
+    if (pick?.status === 'chosen') showPick(cur, pick);
+    else if (snapshot.match.status === 'matched') stepOn(cur);
+  }
+
   // ---- Housekeeping -----------------------------------------------------------------------------
 
   function scheduleDayCheck(): void {
@@ -909,6 +927,20 @@ export function createResolverService(options: ResolverServiceOptions): Resolver
     publish(next);
   }
 
+  /**
+   * What YouTube says about pinning `videoId` to `track`: one request when there is a key it
+   * has not refused. When it cannot be asked, the video is taken on trust, as without a key.
+   */
+  async function check(
+    track: TrackQuery,
+    videoId: string,
+    signal: AbortSignal,
+  ): Promise<VideoCheck> {
+    if (!gate.usable()) return TAKEN_ON_TRUST;
+    const result = await gate.videos({ videoIds: [videoId], signal, trackUri: track.uri });
+    return videoCheck(track, videoId, result.ok ? result.value : null);
+  }
+
   /** Pins the video `input` names, checked with YouTube when there is a key. */
   async function pin(trackUri: string, input: string): Promise<PinResult> {
     const cur = currentFor(trackUri);
@@ -920,49 +952,24 @@ export function createResolverService(options: ResolverServiceOptions): Resolver
       trace('pin', trackUri, { result: 'not-a-video' });
       return { ok: false, reason: 'not-a-video' };
     }
-    let facts: VideoFacts | null = null;
-    if (gate.usable()) {
-      const result = await gate.videos({
-        videoIds: [videoId],
-        signal: cur.abort.signal,
-        trackUri,
-      });
-      if (!isLive(cur)) return TRACK_CHANGED;
-      if (result.ok) {
-        if (result.value.missing.includes(videoId)) {
-          trace('pin', trackUri, { result: 'not-found' });
-          return { ok: false, reason: 'not-found' };
-        }
-        facts = result.value.facts.find((f) => f.videoId === videoId) ?? null;
-        const scored =
-          facts === null
-            ? null
-            : scoreCandidate(
-                cur.track,
-                { videoId, sources: ['pasted'], searchRank: null, facts },
-                { officialChannels: [] },
-              );
-        if (scored !== null && !canPlay(scored)) {
-          trace('pin', trackUri, { result: 'not-playable', rejected: scored.rejected });
-          return { ok: false, reason: 'not-playable' };
-        }
-      }
-      // YouTube could not be asked: the link is pinned on trust, as without a key.
+    const checked = await check(cur.track, videoId, cur.abort.signal);
+    if (!isLive(cur)) return TRACK_CHANGED;
+    if (checked.status === 'not-found') {
+      trace('pin', trackUri, { result: 'not-found' });
+      return { ok: false, reason: 'not-found' };
+    }
+    if (checked.status === 'not-playable') {
+      trace('pin', trackUri, { result: 'not-playable', rejected: checked.rejected });
+      return { ok: false, reason: 'not-playable' };
     }
     try {
-      store.transaction(() => {
-        if (facts !== null) store.upsertVideoFacts([facts]);
-        store.pinVideo(cur.track, videoId, now());
-        store.unrejectVideo(trackUri, videoId);
-        // The user wants this one: the player may try it again.
-        store.clearUnplayable(videoId);
-      });
+      pinInStore(store, cur.track, videoId, checked.facts, now());
     } catch (error) {
       trace('store-failed', trackUri, { during: 'write', name: errorName(error) });
       return PIN_FAILED;
     }
     cur.userActed = true;
-    trace('pin', trackUri, { result: 'pinned', verified: facts !== null });
+    trace('pin', trackUri, { result: 'pinned', verified: checked.facts !== null });
     showCurrent(cur);
     return { ok: true };
   }
@@ -1120,6 +1127,25 @@ export function createResolverService(options: ResolverServiceOptions): Resolver
 
     resetOffset(trackUri, videoId) {
       changeOffset(trackUri, videoId, { kind: 'reset' });
+    },
+
+    async checkVideo(track, videoId) {
+      if (stopped || !isVideoId(videoId)) return TAKEN_ON_TRUST;
+      try {
+        return await check(track, videoId, life.signal);
+      } catch (error) {
+        trace('error', null, { during: 'check', name: errorName(error) });
+        return TAKEN_ON_TRUST;
+      }
+    },
+
+    storeChanged(trackUri, change) {
+      const cur = currentFor(trackUri);
+      if (cur === null) return;
+      trace('store-changed', trackUri, { change });
+      if (change !== 'offset') cur.userActed = true;
+      if (change === 'pin') showCurrent(cur);
+      else showKept(cur);
     },
 
     stop() {
