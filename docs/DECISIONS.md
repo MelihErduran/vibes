@@ -954,3 +954,22 @@ What follows are my calls.
 **Not built:** removing a song from the store, looking a song up again while it is not playing, actions on several songs at once, and other orders than by artist.
 
 **Checked:** `npm run check`; and in the dev build on a throwaway store of invented songs (`VIBES_RESOLVER=off`, `--user-data-dir`): every action, the search, the filters and the smallest window. None of those songs was playing in that run, so a change to the playing song is covered by the tests only (`src/main/library/library.test.ts`, over the real store and resolver service).
+
+## D-067 · 2026-12-17 · A release people can install: signed, by Homebrew, with their own key
+
+Melih asked what a smoother public release would take. `docs/RELEASE.md` is the answer; these are his decisions on its four main questions.
+
+- **For people who find it on GitHub,** not for everyone with a Mac. They can be asked to make a YouTube API key.
+- **A signed and notarized app,** installed with Homebrew or from a disk image. That takes the Apple Developer Program. The alternative that needs no Apple account, an installer that builds on the user's Mac, is not built.
+- **Bring your own key stays,** with a guided setup. A shared key would need a server, YouTube's compliance audit and a quota extension.
+- **YouTube is asked** the two open questions (D-017, D-031) while the work goes on. The message is drafted in `docs/YOUTUBE-QUESTIONS.md` and is his to send. He decides about sharing builds when the answer is there, or after a wait he sets.
+
+What follows from it:
+
+- **D-065's "source only" is still in force.** It ends with the first release, which needs the duties in D-031, point 3, a notarized build, and Melih's word on the policy questions. That release gets its own entry.
+- **No architecture rule changes.** No server, no shared credentials, one new host at most (GitHub, for the update notice), to be decided with it.
+- **The order:** the duties and the About window, the key step of the setup, M8 as the first screen, signing, a release with a Homebrew tap, the update notice, a landing page. The first three need nothing from outside.
+- **Still open,** each with a recommendation in `docs/RELEASE.md`: how the app updates, the bundle ID, Intel Macs, the landing page, and how long to wait for YouTube.
+- **A third question went into the draft** that no earlier entry has: whether each user's own API key and Google Cloud project is acceptable for one open-source client. It is marked optional, and the wording of the policy on it was not read again for this entry.
+
+Looked up on 2026-12-17: Homebrew's rule that a cask must pass Gatekeeper (casks that do not were reported as disabled from 2026-09-01), and YouTube's audit and quota extension forms. From memory, not looked up: the Apple Developer Program's price, and what macOS does with an app that is not notarized. All of it is to be checked again before acting.

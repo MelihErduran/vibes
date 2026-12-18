@@ -118,6 +118,7 @@ Two more checks run the real app:
 - [`docs/DECISIONS.md`](docs/DECISIONS.md): every notable decision with its reasons and measurements. The D-numbers above are its entries.
 - [`docs/BRIEF.md`](docs/BRIEF.md): the plan the app was built from.
 - [`docs/NEXT.md`](docs/NEXT.md): status, roadmap and known gaps.
+- [`docs/RELEASE.md`](docs/RELEASE.md): what a release people can install would take, and what is decided about it.
 
 ## Credits and license
 

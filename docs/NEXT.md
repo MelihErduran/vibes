@@ -26,11 +26,12 @@ Last updated: 2026-12-17.
 ### Next
 
 - **M8, demo mode:** sample tracks that need no Spotify. The smoke check already runs on a made-up song (`src/main/now-playing/simulated.ts`, D-045).
+- **A release people can install** (D-067, `docs/RELEASE.md`): signed and notarized, installed with Homebrew, everyone with their own key. Its first steps need nothing from outside: the duties toward YouTube that the app does not meet yet and an About window, a guided key step in the setup, and M8 as a new user's first screen. Waiting on Melih: the Apple Developer Program, and sending `docs/YOUTUBE-QUESTIONS.md`.
 
 ### Later
 
 - **M6, Spotify login** through the Web API, to find the next song's video ahead of time, which AppleScript cannot do because it does not say what is queued. Not to be built as planned without a decision on D-017.
-- **M9, other platforms:** only macOS has a now-playing source. Elsewhere the UI stays at "Looking for Spotify…" (D-023). Sharing builds would also need an Apple Developer ID and notarization (D-055), a way to update the app (D-031), and TheAudioDB's terms read again (D-032).
+- **M9, other platforms:** only macOS has a now-playing source. Elsewhere the UI stays at "Looking for Spotify…" (D-023). Sharing builds on macOS is planned in `docs/RELEASE.md` (D-067).
 
 ### Ideas, not planned yet
 
