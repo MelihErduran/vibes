@@ -91,6 +91,10 @@ The first-run setup explains this step, and then macOS asks whether vibes may co
 
 macOS ties the permission to the app's signature, which changes with every build. `npm run signing:create` makes a self-signed certificate in your login keychain, so that the permission outlasts a rebuild. The first time it signs, macOS asks for your login password.
 
+### Demo
+
+To see what vibes does before you set anything up, choose "Agree and watch a demo" on the first step of the setup, or Help > Demo later. Two songs play with their videos and lyrics, without Spotify, and without sound: the video is always muted, and the songs' audio is not part of vibes. Nothing about them is kept. When the demo ends, the setup goes on, or vibes goes back to what Spotify plays.
+
 ### Privacy and terms
 
 The first-run setup asks you to accept vibes's [privacy policy and terms of use](PRIVACY.md), which also bind you to YouTube's Terms of Service. Until you do, vibes reads nothing from Spotify and asks no service anything. The About window, the Help menu and Settings link to the policy at any time.

@@ -109,7 +109,7 @@ Builds are for Apple Silicon only, and the app was tested on macOS 27 only. A un
 
 1. **The duties of section 5,** the About window, and real version numbers. Done (D-068): the three duties, the About window and version 0.1.0. The changelog, the security contact and the bug-report template are still to do.
 2. **The key step of the setup,** as in section 3. Done (D-069).
-3. **M8, demo mode,** as the first thing a new user sees.
+3. **M8, demo mode,** as the first thing a new user sees. Built (D-070): "Agree and watch a demo" on the welcome step. Its two offsets are still to be measured.
 4. **Signing and notarization.**
 5. **A first release, and the tap:** `brew install --cask <user>/tap/vibes`.
 6. **The update notice.**

@@ -1012,3 +1012,36 @@ The second step of the order in D-067, for the step RELEASE.md calls the one "wh
 Not done: RELEASE.md's "answer at once" is, for a key pasted while offline, "tried with the next song"; and a key that worked yesterday shows `present` again after a restart.
 
 **Open:** the words of the guide and of every answer (`settings-text.ts`, `match-text.ts`) are drafts for Melih.
+
+## D-070 · 2026-12-18 · Demo mode: two fixture songs, silent, before Spotify is asked (open)
+
+M8, and the third step of the order in D-067: something a new user can see before vibes has asked for anything.
+
+**Silent, with songs Melih chose.** Asked on 2026-12-18 how the demo should sound, Melih first chose a bundled song, as the stand-in for Spotify that the muted video follows. For songs, the free ones that qualified were offered: official videos under CC BY on YouTube, the licence checked on Wikimedia Commons, with synced lyrics on LRCLIB. They were NEFFEX's (six songs, from the artist's own channel), Cavetown's "Green" and Rudy Mancuso's "Mama". He turned them down and asked for well-known, copyrighted songs. Their audio cannot be in a public repository (D-065), so the choice was between Deezer's 30-second previews, streamed (a new host, Deezer's API terms to read, and where each preview starts to be measured), the user's own files outside git, or no sound. He chose no sound. The player is muted as always, and the video and lyrics follow a song nobody hears. The tag beside the song's name says so.
+
+**The songs** are two of the ten fixture tracks, which the repository already names: Drake, "B's On The Table (feat. 21 Savage)", and PureSnow, "I Wanna Be Honest", each with the official video Melih confirmed for M2 (`src/main/demo/songs.ts`). On 2026-12-18 both videos could be embedded (YouTube's oEmbed answered) and LRCLIB had synced lyrics for both. The covers are Spotify's, at `i.scdn.co`, which the CSP already allows. No new host.
+
+**How it runs.** The demo is a source of songs, not a second app:
+
+- **The songs:** the smoke check's simulated song (D-045) now plays a list, one after the other and round again, with a `next`. The real engine and song clock read it, so the window gets the snapshots and events it would get from Spotify.
+- **Spotify waits:** `demo/demo-mode.ts` stops reading Spotify while the demo plays, so no Apple event is sent, and starts again when it ends, if the setup allows it by then.
+- **The videos:** a fixed resolver (`resolver/fixed.ts`) gives each demo song its video and offset. The offset is `expected`, so it shows no "unconfirmed" mark. No search is made, and no key is needed.
+- **The real resolver never hears of a demo song.** A router (`demo/match-router.ts`) sends every action that names a demo song to the demo, and every other to the real resolver. The key, its check and the background work always go to the real one. While the demo plays the window gets the demo song's match, with the key and the quota as the real resolver has them.
+- **Nothing is written about a demo song.** A song in the store's `tracks` table is in the Library, so what is chosen to show with a demo song, and its lyrics, are kept in memory (`demo/memory-store.ts`). The demo songs have URIs of their own (`spotify:track:vibesdemo…`), so nothing kept for the real songs reaches the demo either.
+- **Lyrics** come from LRCLIB as for any song, by the demo song's title and artist.
+
+**Where it starts:**
+
+- **The welcome step**, and the `terms` step, have "Agree and watch a demo" beside "Agree and continue". It accepts the terms as Continue does, because the demo asks YouTube and LRCLIB about its songs (D-068), but the step stays, so that macOS asks nothing about Spotify yet. The demo's last button, "Set up vibes", ends it, and the setup goes on as after Continue.
+- **Help > Demo**, a check mark, starts and ends it at any time after the terms. Its end button then says "End demo", and Spotify is read again.
+- **`VIBES_DEMO=1`** starts it as soon as the terms are accepted, for recording the README's animation.
+
+The privacy policy needs no change: the demo reads nothing of the user's, keeps nothing, and sends only the demo songs' names to LRCLIB.
+
+**Checked:** `npm run check`, with tests for the list of songs, the router, the memory store, the switch, the setup and the channels. In the dev build, on a throwaway store: the welcome step, the demo started from it, both songs with their videos locked (drift 2 and 10 ms) and synced lyrics, "Next song", and "Lyrics". The store held only the terms afterwards. Not seen: the demo's end (Spotify would have been read), and Help > Demo.
+
+**Open:**
+
+- **The offsets.** Both are 0 s until measured. Drake's video runs 35 s past the song, so it probably has an intro, and its lyrics would run ahead of the singing. They have to be measured by ear, with Spotify playing the real songs, and set in `songs.ts`.
+- **The words** are drafts: `demo/demo-text.ts`, and the setup's button and line (`setup-text.ts`).
+- **"Wrong video" and the pin field** show during the demo and do nothing there.

@@ -40,6 +40,8 @@ npm run fixtures:capture    # adds the track Spotify is playing to the fixtures
 
 `VIBES_SETUP=show npm run dev` shows the first-run setup again. It is skipped whenever `VIBES_RESOLVER` is set alone.
 
+`VIBES_DEMO=1 npm run dev` starts demo mode as soon as the terms are accepted (D-070), for recordings. Spotify is not read while it plays.
+
 `VIBES_TRACE=1 npm run dev` prints a JSON line per clock event, snapshot, Spotify notification and window change (`2` adds every reading). Tracks appear only as per-run numbers: keep names, artists, artwork and URIs out of the trace and out of test output.
 
 Spikes (M0 measurements, kept runnable) live in `spikes/`; see the header comment of each script for usage.
@@ -58,6 +60,7 @@ Spikes (M0 measurements, kept runnable) live in `spikes/`; see the header commen
 - Lyrics: `src/main/lyrics/`. `lrc.ts` and `pick.ts` are pure; the service asks LRCLIB once per new song and caches the answer (D-048).
 - The menu bar, the app menu and the hotkeys run the same commands (`src/main/commands.ts`). Closing the main window hides it (`main-window.ts`), and a new song is not looked up while it is hidden or minimized (`track-gate.ts`). The settings window is a second window with the same page and no player (D-056).
 - The library window is a third window with the same page and no player (D-066), and the About window a fourth (D-068). `src/main/library/library.ts` is the only code that writes the user's say in a song that is not playing: it writes the store, then tells the resolver (`storeChanged`), which shows the playing song again from the store. `describe.ts` is pure and uses the resolver's own ranking. Side windows are made by `src/main/side-window.ts`.
+- Demo mode (`src/main/demo/`, D-070) plays two fixture songs in Spotify's place, silent, and Spotify is not read meanwhile. The real resolver never hears of a demo song (`match-router.ts`), and nothing about one is written to the store (`memory-store.ts`): a song in the store is in the Library.
 - What shows with a song (cover or video, lyrics, the lyrics' times) is chosen per song and kept by `src/main/showing.ts`. While the cover shows, the player is stopped and no video is looked up (D-061).
 - Nothing is sent to Spotify, and no service is asked anything, not even by the resolver's background work, before the privacy policy and terms of use (`PRIVACY.md`) are accepted in the first-run setup (`src/main/setup.ts`, D-068). Raise `TERMS_VERSION` (`src/shared/about.ts`) with the policy's own version whenever vibes starts to read, keep or send something it does not describe: everyone is then asked again.
 - In full screen the strip that names the song comes and goes (`layout/strip-presence.ts`), and the video makes room for it where it would lie over the player (`layout/strip-place.ts`, D-060).

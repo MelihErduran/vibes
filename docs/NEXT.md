@@ -14,7 +14,7 @@ Last updated: 2026-12-18.
 | A round of improvements after first use (D-058 to D-064)    | done                                             |
 | M7: match manager, the Library window (D-066)               | done                                             |
 | Onboarding: terms, About, the key guide (D-068, D-069)      | done, its words still drafts                     |
-| M8: demo mode                                               | next                                             |
+| M8: demo mode (D-070)                                       | built on `m8-demo`, two offsets to measure       |
 | M6: Spotify login                                           | blocked on a policy decision (D-017)             |
 | M9: other platforms                                         | the source is public (D-065), the rest is open   |
 
@@ -26,8 +26,8 @@ Last updated: 2026-12-18.
 
 ### Next
 
-- **M8, demo mode:** sample tracks that need no Spotify. The smoke check already runs on a made-up song (`src/main/now-playing/simulated.ts`, D-045).
-- **A release people can install** (D-067, `docs/RELEASE.md`): signed and notarized, installed with Homebrew, everyone with their own key. Its first two steps are done (D-068, D-069): the terms accepted in the setup, YouTube named as the source, an About window, version 0.1.0, and a guided key step with a check at once. Next, M8 as a new user's first screen. Still to do from section 5: a changelog, a security contact and a bug-report template. Waiting on Melih: the Apple Developer Program, and sending `docs/YOUTUBE-QUESTIONS.md`.
+- **Finish M8** (D-070): measure the two demo songs' offsets by ear and set them in `src/main/demo/songs.ts` (see "Manual checks"), Melih's look at the demo and its words, then merge `m8-demo`. Then record the README's animation with `VIBES_DEMO=1`.
+- **A release people can install** (D-067, `docs/RELEASE.md`): signed and notarized, installed with Homebrew, everyone with their own key. Its first three steps are done or nearly (D-068, D-069, D-070): the terms accepted in the setup, YouTube named as the source, an About window, version 0.1.0, a guided key step with a check at once, and the demo as a new user's first screen. Still to do from section 5: a changelog, a security contact and a bug-report template. Waiting on Melih: the Apple Developer Program, and sending `docs/YOUTUBE-QUESTIONS.md`.
 
 ### Later
 
@@ -64,12 +64,23 @@ Last updated: 2026-12-18.
 - The size and weight of the lyrics, how dark the backdrop is and how fast it drifts (`styles.css`), and the buttons' words (`src/renderer/src/layout/ViewButtons.tsx`).
 - Everything in `src/renderer/src/sync/sync-text.ts` (D-044) and `src/renderer/src/match/match-text.ts` (D-037), and the debug panel's fields (D-025).
 - The Library (D-066): every word in `src/renderer/src/library/library-text.ts`, the ⌘L shortcut, the three columns of a row and the look of an open one (`styles.css`).
+- Demo mode (D-070): every word in `src/renderer/src/demo/demo-text.ts`, and the welcome step's "Agree and watch a demo" and the line under it (`setup-text.ts`).
 - Onboarding (D-068, D-069): `PRIVACY.md`; the welcome step's new paragraph, its "Agree and continue" and the `terms` step (`setup-text.ts`); the About window (`about-text.ts`); "Video from YouTube" under the player, "Videos from YouTube" in the Library and "from YouTube" in the menu bar; the key guide and every answer to a key (`settings-text.ts`, `match-text.ts`); the Help menu's items (`app-menu.ts`).
 
 **Data that could grow:**
 
 - The channels trusted for live and studio clips (`SESSION_CHANNELS` in `src/main/resolver/core/vocabulary.ts`), Turkish ones above all.
 - The fixtures. The ten have no live version, no visualizer-only track, no English video with a long intro, and no song whose best clip is a live one. `npm run fixtures:capture` adds the track Spotify is playing; `npm run fixtures:record` then records it (two or three searches).
+
+## M8, demo mode (2026-12-18)
+
+Two songs that play with their videos and lyrics, with nobody's Spotify read (D-070). On the branch `m8-demo`, not merged yet.
+
+- **The songs:** Drake, "B's On The Table (feat. 21 Savage)", and PureSnow, "I Wanna Be Honest", two of the fixtures, with the videos Melih confirmed. Melih's choice, after turning down free CC BY songs.
+- **Silent:** the player is muted as always, and the songs' audio cannot be in a public repository. Melih chose no sound over 30-second previews or his own files.
+- **Where it starts:** "Agree and watch a demo" on the welcome step, which accepts the terms but asks nothing of Spotify yet, and the setup goes on when the demo ends ("Set up vibes"); Help > Demo at any time after; `VIBES_DEMO=1` for recordings.
+- **While it plays:** Spotify is not read, the real resolver hears of no demo song and makes no search, and nothing about the demo songs is written to the store, so they never appear in the Library. A tag beside the song's name says "demo, no sound"; "Next song" and the end button sit in the strip.
+- **Not done:** the offsets (both 0 s; Drake's video runs 35 s past the song, so it likely has an intro). "Wrong video" and the pin field show in the demo and do nothing there.
 
 ## Onboarding (2026-12-18)
 
@@ -103,6 +114,7 @@ D-058 refers to these by number.
 
 ## Known gaps, none of them blocking
 
+- **Demo mode** shows "Wrong video" and the pin field, which do nothing for a demo song (D-070).
 - **The Library** cannot remove a song, look one up again while it is not playing, or act on several songs at once (D-066). A song whose stored videos have expired shows what is left of them until it plays again.
 
 - **The sync row** scrolls sideways under about 800 px of width (D-044).
@@ -147,7 +159,12 @@ Use the debug panel: "on screen" says whether the player may play, "spotify" say
    - If any of these fails, the useful evidence is the trace: `VIBES_TRACE=1 npm run dev` prints a `window` line for every change.
 4. **A real mouse in full screen:** moving it over the player brings the strip back, and the pointer hides again when it rests. The smoke check moves a made-up one.
 5. **Sleep and wake with a song playing.** Close the lid or run `pmset sleepnow`, wait a minute, wake the Mac. The strip should show the right position within a second or two, and "event" should not show a seek. (The stand-in, freezing the app for 25 s, is part of the live check.)
-6. **A podcast episode and a local file.** An episode should show "A podcast episode is playing". A local file should show its name and artist with a "local file" tag. Ads have unit tests only: they need a Spotify account that gets them.
+6. **Demo mode** (D-070), in `npm run dev` or the packaged app:
+   - **The offsets, first:** play each demo song in Spotify (the real ones), set its video with "Song starts now" and the nudges until the singing matches, and note the offset the sync row shows. Those two numbers go into `src/main/demo/songs.ts` as `offsetSeconds`.
+   - From a fresh setup (`VIBES_SETUP=show npm run dev`, or a fresh `--user-data-dir`): "Agree and watch a demo" plays the first song with its video and lyrics, and macOS asks nothing. "Next song" moves on. "Set up vibes" ends it and shows the Spotify step, where macOS asks.
+   - After the setup: Help > Demo starts it (checked), and again ends it; the song Spotify is playing comes back within a few seconds.
+   - The Library shows no demo song afterwards.
+7. **A podcast episode and a local file.** An episode should show "A podcast episode is playing". A local file should show its name and artist with a "local file" tag. Ads have unit tests only: they need a Spotify account that gets them.
 
 ## Starting a session
 
