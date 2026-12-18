@@ -383,6 +383,32 @@ describe('the first-run setup', () => {
     expect(startSpotify).toHaveBeenCalledOnce();
   });
 
+  it('accepts the terms for the demo without moving on, and moves on once it is over', () => {
+    const { setup, startSpotify, steps, store } = rig(undefined, 'stored', null);
+    setup.demoEnded(); // no demo was watched: nothing moves
+    expect(setup.agreeForDemo('spotify')).toBe(false); // a step it does not show
+    expect(setup.accepted()).toBe(false);
+    expect(setup.agreeForDemo('welcome')).toBe(true);
+    expect(setup.accepted()).toBe(true);
+    expect(store.get(TERMS_SETTINGS_KEY)).toBe(1);
+    expect(setup.current()).toBe('welcome');
+    expect(startSpotify).not.toHaveBeenCalled();
+    expect(steps).toEqual([]);
+
+    setup.demoEnded();
+    expect(setup.current()).toBe('spotify');
+    expect(startSpotify).toHaveBeenCalledOnce();
+    setup.demoEnded(); // a step that accepts nothing: it stays
+    expect(setup.current()).toBe('spotify');
+    expect(setup.agreeForDemo('spotify')).toBe(false);
+
+    const done = rig('done', 'stored', 0);
+    expect(done.setup.agreeForDemo('terms')).toBe(true);
+    done.setup.demoEnded();
+    expect(done.setup.current()).toBe('done');
+    expect(done.steps).toEqual(['done']);
+  });
+
   it('does not come again, unless asked to', () => {
     expect(rig('done').startSpotify).toHaveBeenCalledOnce();
     expect(rig('done').setup.current()).toBe('done');

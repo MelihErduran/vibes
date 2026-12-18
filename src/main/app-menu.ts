@@ -18,10 +18,16 @@ export interface AppMenuOptions {
   openLibrary: () => void;
   openAbout: () => void;
   openHelp: (topic: HelpTopic) => void;
+  /** Starts demo mode, or ends it (D-070). The item's check mark is kept by `DEMO_MENU_ID`. */
+  toggleDemo: () => void;
 }
 
+/** The Help menu's "Demo" item, checked while the demo runs. */
+export const DEMO_MENU_ID = 'demo';
+
 export function installAppMenu(options: AppMenuOptions): void {
-  const { development, run, show, openSettings, openLibrary, openAbout, openHelp } = options;
+  const { development, run, show, openSettings, openLibrary, openAbout, openHelp, toggleDemo } =
+    options;
   const separator: MenuItemConstructorOptions = { type: 'separator' };
   const command = (label: string, id: HotkeyCommand): MenuItemConstructorOptions => ({
     label,
@@ -77,6 +83,8 @@ export function installAppMenu(options: AppMenuOptions): void {
       {
         role: 'help',
         submenu: [
+          { id: DEMO_MENU_ID, label: 'Demo', type: 'checkbox', checked: false, click: toggleDemo },
+          separator,
           help(`${APP_NAME} Privacy Policy and Terms`, 'privacy-policy'),
           help('YouTube Terms of Service', 'youtube-terms'),
           help('Google Privacy Policy', 'google-privacy'),

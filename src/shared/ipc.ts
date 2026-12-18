@@ -5,6 +5,7 @@
  * registers a handler per channel. The UI gets nothing else: no Node, no Electron.
  */
 import type { AppSettings, SetupStep } from './app-settings';
+import type { DemoState } from './demo';
 import type { HotkeyCommand } from './hotkeys';
 import type { LibraryAnswer, LibraryChange, LibraryList } from './library';
 import type { LyricsSnapshot } from './lyrics';
@@ -114,6 +115,16 @@ export const IPC = {
   setup: 'setup:state',
   /** UI -> main, one way: `(step)`, the step the user has finished. */
   finishSetupStep: 'setup:finish-step',
+  /** UI -> main, request/response: the current `DemoState`. */
+  getDemo: 'demo:get',
+  /** main -> UI: the new `DemoState`. */
+  demo: 'demo:state',
+  /** UI -> main, one way: `(agreedOn)`, the setup step whose terms the user agreed to, or null. */
+  startDemo: 'demo:start',
+  /** UI -> main, one way. */
+  endDemo: 'demo:end',
+  /** UI -> main, one way. */
+  nextDemoSong: 'demo:next',
   /** UI -> main, one way: `(topic)`. */
   openHelp: 'help:open',
   /** UI -> main, request/response: the `LibraryList`. */
@@ -340,6 +351,19 @@ export interface VibesBridge {
   onSetup(listener: (step: SetupStep) => void): () => void;
   /** On to the step after `step`, which is the one that shows. */
   finishSetupStep(step: SetupStep): void;
+
+  /** Whether demo mode runs (D-070). Rejects if the answer is not a state. */
+  getDemo(): Promise<DemoState>;
+  /** As `onNowPlaying`, for demo mode. */
+  onDemo(listener: (state: DemoState) => void): () => void;
+  /**
+   * The demo's songs in Spotify's place. Nothing happens before the terms are accepted, unless
+   * `agreedOn` is the welcome or terms step that shows, whose "Agree and watch a demo" accepts
+   * them; the setup then goes on once the demo is over.
+   */
+  startDemo(agreedOn?: SetupStep): void;
+  endDemo(): void;
+  nextDemoSong(): void;
 
   openHelp(topic: HelpTopic): void;
 

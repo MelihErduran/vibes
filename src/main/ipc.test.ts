@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEMO_OFF } from '@shared/demo';
 import { IPC, MAX_UI_TEXT_LENGTH } from '@shared/ipc';
 import {
   INITIAL_MATCH_SNAPSHOT,
@@ -292,6 +293,14 @@ describe('registerIpc', () => {
     current: vi.fn(() => 'done' as const),
     accepted: vi.fn(() => true),
     next: vi.fn(),
+    agreeForDemo: vi.fn(() => true),
+    demoEnded: vi.fn(),
+  };
+  const demo = {
+    current: vi.fn(() => DEMO_OFF),
+    start: vi.fn(),
+    end: vi.fn(),
+    next: vi.fn(),
   };
   const openSettings = vi.fn();
   const openHelp = vi.fn();
@@ -321,6 +330,7 @@ describe('registerIpc', () => {
     settings,
     openSettings,
     setup,
+    demo,
     openHelp,
     library,
     openLibrary,
@@ -364,6 +374,7 @@ describe('registerIpc', () => {
     view.setStripStays,
     ...Object.values(settings),
     ...Object.values(setup),
+    ...Object.values(demo),
     openSettings,
     openHelp,
     ...Object.values(library),
@@ -391,6 +402,27 @@ describe('registerIpc', () => {
     expect(settings.recordHotkey).toHaveBeenCalledExactlyOnceWith(true);
     expect(setup.next).toHaveBeenCalledExactlyOnceWith('welcome');
     expect(openHelp).toHaveBeenCalledExactlyOnceWith('youtube-key');
+  });
+
+  it('passes on demo mode, from the UI only', () => {
+    expect(call(IPC.getDemo, fromUi)).toBe(DEMO_OFF);
+    call(IPC.startDemo, fromUi, null);
+    call(IPC.startDemo, fromUi, 'welcome');
+    call(IPC.startDemo, fromUi, 'everything');
+    call(IPC.nextDemoSong, fromUi);
+    call(IPC.endDemo, fromUi);
+    expect(demo.start.mock.calls).toEqual([[null], ['welcome'], [null]]);
+    expect(demo.next).toHaveBeenCalledOnce();
+    expect(demo.end).toHaveBeenCalledOnce();
+    vi.clearAllMocks();
+
+    for (const event of [fromPlayerHost, fromElsewhere]) {
+      expect(() => call(IPC.getDemo, event)).toThrow('untrusted sender');
+      call(IPC.startDemo, event, 'welcome');
+      call(IPC.nextDemoSong, event);
+      call(IPC.endDemo, event);
+    }
+    expectNoAction();
   });
 
   it('drops settings, setup steps and help topics that are none', () => {

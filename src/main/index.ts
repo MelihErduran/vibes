@@ -12,15 +12,21 @@ import {
   type Tray,
 } from 'electron';
 import { APP_NAME, APP_UI_ORIGIN, appUserAgent, originOf } from '@shared/app-identity';
+import type { SetupStep } from '@shared/app-settings';
+import { DEMO_OFF, type DemoState } from '@shared/demo';
 import { IPC, type HelpTopic } from '@shared/ipc';
 import { INITIAL_LYRICS } from '@shared/lyrics';
 import type { MatchSnapshot } from '@shared/match';
 import { INITIAL_SNAPSHOT, type TrackInfo } from '@shared/now-playing';
 import { createAboutWindow } from './about-window';
-import { installAppMenu } from './app-menu';
+import { DEMO_MENU_ID, installAppMenu } from './app-menu';
 import { registerAppScheme, serveAppProtocol } from './app-protocol';
 import { createAppSettings, type LoginItem } from './app-settings';
 import { createCommands } from './commands';
+import { createDemoMode, type DemoMode } from './demo/demo-mode';
+import { createMatchRouter } from './demo/match-router';
+import { keepDemoSongsInMemory, type ShowingAndLyricsStore } from './demo/memory-store';
+import { DEMO_TRACKS, demoVideoFor, isDemoUri } from './demo/songs';
 import { readDevApiKey } from './dev-api-key';
 import { HELP_URLS, youtubeWatchUrl } from './help';
 import { createHotkeys, type HotkeysOwner } from './hotkeys';
@@ -97,6 +103,12 @@ let match: MatchController | null = null;
 /** The song's lyrics (src/main/lyrics/); null until the app is ready. */
 let lyrics: LyricsService | null = null;
 
+/**
+ * Demo mode (src/main/demo/, D-070): the demo's songs, or Spotify's. Null until the app is ready,
+ * and in a smoke run, which has a song of its own.
+ */
+let demo: DemoMode | null = null;
+
 /** Every stored song, for the library window (src/main/library/); null until the app is ready. */
 let library: LibraryOwner | null = null;
 
@@ -137,6 +149,12 @@ const nodeTimers: ResolverTimers = {
  */
 const SMOKE_SONG_START_SECONDS = 10;
 
+/** The Help menu's "Demo" is checked while the demo runs, and only then. */
+function showDemoInMenu(): void {
+  const item = Menu.getApplicationMenu()?.getMenuItemById(DEMO_MENU_ID);
+  if (item) item.checked = demo?.running() ?? false;
+}
+
 /** Sends a pushed state (a match snapshot, the sync settings) to every open window. */
 function sendToAllWindows(channel: string, value: unknown): void {
   for (const window of BrowserWindow.getAllWindows()) {
@@ -172,7 +190,10 @@ function trackQueryOf(track: TrackInfo): TrackQuery {
  * the browser session: they are the main process's, carry no cookies, and are held to a few
  * hosts by src/main/resolver/sources/http.ts rather than by the pages' CSP.
  */
-function startResolver(store: AppStore['store']): ResolverService {
+function startResolver(
+  store: AppStore['store'],
+  onSnapshot: (snapshot: MatchSnapshot) => void,
+): ResolverService {
   const { youtube, free } = createSources({
     fetch: globalThis.fetch,
     now: Date.now,
@@ -197,7 +218,7 @@ function startResolver(store: AppStore['store']): ResolverService {
     regionCode: region === '' ? null : region,
     now: Date.now,
     timers: nodeTimers,
-    onSnapshot: sendMatch,
+    onSnapshot,
     trace: (event) => {
       tracer.resolver(event);
     },
@@ -211,19 +232,22 @@ function startResolver(store: AppStore['store']): ResolverService {
  * `off` looks for nothing, `fixed` gives every track the one known video, and anything else is
  * the real resolver. Neither stand-in asks anyone anything about the track.
  */
-function chooseResolver(store: AppStore['store']): ResolverService {
+function chooseResolver(
+  store: AppStore['store'],
+  onSnapshot: (snapshot: MatchSnapshot) => void,
+): ResolverService {
   if (isResolverOff(process.env)) return createIdleResolver();
   if (isResolverFixed(process.env)) {
-    return createFixedResolver(() => ({ videoId: SMOKE_VIDEO_ID, start: FIXED_GUESS }), sendMatch);
+    return createFixedResolver(() => ({ videoId: SMOKE_VIDEO_ID, start: FIXED_GUESS }), onSnapshot);
   }
-  return startResolver(store);
+  return startResolver(store, onSnapshot);
 }
 
 /**
  * The lyrics for a run that reads Spotify. With VIBES_RESOLVER set to a stand-in, no outside
  * service is asked anything about the track, LRCLIB included.
  */
-function chooseLyrics(store: AppStore['store']): LyricsService {
+function chooseLyrics(store: ShowingAndLyricsStore): LyricsService {
   if (isResolverOff(process.env) || isResolverFixed(process.env)) return createIdleLyrics();
   const http = createHttp({
     fetch: globalThis.fetch,
@@ -387,8 +411,10 @@ if (!app.requestSingleInstanceLock()) {
         lyrics?.setTrack(track);
       },
     });
+    // A demo song's choices and lyrics stay in memory: written, it would be in the Library.
+    const shownStore = keepDemoSongsInMemory(appStore.store, isDemoUri);
     const showing = createShowing({
-      store: appStore.store,
+      store: shownStore,
       now: Date.now,
       onChange: (state) => {
         sendToAllWindows(IPC.showing, state);
@@ -398,24 +424,83 @@ if (!app.requestSingleInstanceLock()) {
         gate.onShowing();
       },
     });
+    /** The song changed, Spotify's or the demo's: what shows with it, then its video and lyrics. */
+    const onTrack = (track: TrackInfo | null): void => {
+      const query = track === null ? null : trackQueryOf(track);
+      // First, so that the window never has the song's video without knowing it wants none.
+      showing.setTrack(query);
+      gate.onTrack(query);
+    };
     let matchOwner: MatchController;
     if (smoke === undefined) {
-      const resolver = chooseResolver(appStore.store);
+      // The real resolver never hears of a demo song; the router gives those to the demo's own.
+      const router = createMatchRouter({ isDemo: isDemoUri, onSnapshot: sendMatch });
+      const resolver = chooseResolver(appStore.store, (snapshot) => {
+        router.fromReal(snapshot);
+      });
+      router.setReal(resolver);
       findVideo = (track) => {
-        resolver.setTrack(track);
+        router.setTrack(track);
       };
-      matchOwner = resolver;
-      lyrics = chooseLyrics(appStore.store);
+      matchOwner = router;
+      lyrics = chooseLyrics(shownStore);
+      const mode = createDemoMode({
+        startSpotify: () => startNowPlaying(tracer, { onTrack }),
+        startDemo: () => {
+          const videos = createFixedResolver(demoVideoFor, (snapshot) => {
+            router.fromDemo(snapshot);
+          });
+          // Before the songs start: the first is announced at once.
+          router.setDemo(videos);
+          const songs = createSimulatedSong({
+            tracks: DEMO_TRACKS,
+            startPosition: 0,
+            now: Date.now,
+            timers: nodeTimers,
+            onSnapshot: (snapshot) => {
+              tracer.push(snapshot);
+              sendToAllWindows(IPC.nowPlaying, snapshot);
+            },
+            onClockEvent: (event) => {
+              tracer.clock(event);
+              if (event.type === 'track') onTrack(event.track);
+            },
+            onSample: (sample) => {
+              tracer.sample(sample);
+            },
+          });
+          return {
+            current: () => songs.current(),
+            next: () => {
+              songs.next();
+            },
+            stop: () => {
+              songs.stop();
+              router.setDemo(null);
+              videos.stop();
+            },
+          };
+        },
+        onNoTrack: () => {
+          onTrack(null);
+        },
+        onSnapshot: (snapshot) => {
+          sendToAllWindows(IPC.nowPlaying, snapshot);
+        },
+        onChange: (running) => {
+          sendToAllWindows(IPC.demo, { running } satisfies DemoState);
+          showDemoInMenu();
+        },
+      });
+      demo = mode;
+      nowPlaying = mode;
+      // `VIBES_DEMO=1`: the demo from the start, once the terms are accepted (for recordings).
+      let demoAtStart = process.env.VIBES_DEMO === '1';
       startSpotify = () => {
         resolver.startBackground();
-        nowPlaying = startNowPlaying(tracer, {
-          onTrack: (track) => {
-            const query = track === null ? null : trackQueryOf(track);
-            // First, so that the window never has the song's video without knowing it wants none.
-            showing.setTrack(query);
-            gate.onTrack(query);
-          },
-        });
+        if (demoAtStart) mode.start();
+        demoAtStart = false;
+        mode.allowSpotify();
       };
     } else {
       const fixed = createFixedMatchController(SMOKE_VIDEO_ID, sendMatch);
@@ -488,12 +573,33 @@ if (!app.requestSingleInstanceLock()) {
       },
     });
 
+    /** What the UI and the Help menu may do with demo mode (D-070). */
+    const demoControl = {
+      current: (): DemoState => (demo === null ? DEMO_OFF : { running: demo.running() }),
+      /** `agreedOn`: the setup step whose "Agree and watch a demo" was pressed. */
+      start(agreedOn: SetupStep | null): void {
+        if (agreedOn !== null) setup.agreeForDemo(agreedOn);
+        // The demo asks YouTube and LRCLIB about its songs: not before the terms (D-068).
+        if (setup.accepted()) demo?.start();
+      },
+      end(): void {
+        // The setup first: it may allow Spotify, which the demo's end then starts.
+        setup.demoEnded();
+        demo?.end();
+      },
+      next(): void {
+        demo?.next();
+      },
+    };
+    /** The window shows the app, not the setup: it is done, or the demo plays. */
+    const ready = (): boolean => setup.current() === 'done' || (demo?.running() ?? false);
+
     const commands = createCommands({
       window: keeper,
       view: viewOwner,
       match: matchOwner,
       showing,
-      ready: () => setup.current() === 'done',
+      ready,
     });
     const hotkeysOwner = createHotkeys({
       store,
@@ -550,6 +656,12 @@ if (!app.requestSingleInstanceLock()) {
       openLibrary,
       openAbout: aboutWindow.open,
       openHelp,
+      toggleDemo: () => {
+        if (demo?.running() === true) demoControl.end();
+        else demoControl.start(null);
+        // A click checks it at once, whether the demo started or not.
+        showDemoInMenu();
+      },
     });
     if (smoke === undefined) {
       menuBar = createMenuBar({
@@ -562,7 +674,7 @@ if (!app.requestSingleInstanceLock()) {
           hasVideo: commands.hasVideo(),
           hasSong: commands.hasSong(),
           cover: showing.cover(),
-          ready: setup.current() === 'done',
+          ready: ready(),
           hotkeys: hotkeysOwner.current(),
         }),
         run: commands.run,
@@ -593,6 +705,7 @@ if (!app.requestSingleInstanceLock()) {
       settings,
       openSettings,
       setup,
+      demo: demoControl,
       openHelp,
       library: libraryOwner,
       openLibrary,
@@ -624,6 +737,7 @@ if (!app.requestSingleInstanceLock()) {
     menuBar?.destroy();
     nowPlaying?.stop();
     nowPlaying = null;
+    demo = null;
     match?.stop();
     match = null;
     lyrics?.stop();

@@ -31,6 +31,14 @@ export interface SetupOwner {
   accepted(): boolean;
   /** On to the next step. `from` is the step the user saw, so a double click moves one step. */
   next(from: SetupStep): void;
+  /**
+   * "Agree and watch a demo" on `from`, the welcome or terms step that shows: the terms are
+   * accepted as its Continue would accept them, but the step stays, so that Spotify is asked
+   * nothing while the demo runs (D-070). False, and nothing done, if `from` is not that step.
+   */
+  agreeForDemo(from: SetupStep): boolean;
+  /** The demo is over: a step whose terms were accepted for it goes on, as after its Continue. */
+  demoEnded(): void;
 }
 
 const NEXT: Readonly<Record<SetupStep, SetupStep>> = {
@@ -56,6 +64,8 @@ export function setupModeFrom(
 
 export function createSetup({ store, mode, startSpotify, onChange }: SetupOptions): SetupOwner {
   let step = firstStep();
+  /** On an accepting step, true once the terms were accepted there for the demo. */
+  let agreed = !ACCEPTING.has(step);
   let started = false;
   const start = (): void => {
     if (started) return;
@@ -87,16 +97,28 @@ export function createSetup({ store, mode, startSpotify, onChange }: SetupOption
     }
   }
 
+  function next(from: SetupStep): void {
+    if (from !== step || step === 'done') return;
+    if (ACCEPTING.has(step)) write(TERMS_SETTINGS_KEY, TERMS_VERSION);
+    step = NEXT[step];
+    agreed = true;
+    if (step === 'spotify' || step === 'done') start();
+    if (step === 'done') write(SETUP_SETTINGS_KEY, 'done');
+    onChange(step);
+  }
+
   return {
     current: () => step,
-    accepted: () => !ACCEPTING.has(step),
-    next(from) {
-      if (from !== step || step === 'done') return;
-      if (ACCEPTING.has(step)) write(TERMS_SETTINGS_KEY, TERMS_VERSION);
-      step = NEXT[step];
-      if (step === 'spotify' || step === 'done') start();
-      if (step === 'done') write(SETUP_SETTINGS_KEY, 'done');
-      onChange(step);
+    accepted: () => agreed,
+    next,
+    agreeForDemo(from) {
+      if (from !== step || !ACCEPTING.has(step)) return false;
+      write(TERMS_SETTINGS_KEY, TERMS_VERSION);
+      agreed = true;
+      return true;
+    },
+    demoEnded() {
+      if (agreed && ACCEPTING.has(step)) next(step);
     },
   };
 }

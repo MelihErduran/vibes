@@ -19,7 +19,8 @@
  */
 import { app, ipcMain, type WebFrameMain } from 'electron';
 import { APP_BUNDLE_ID, APP_NAME, appReferer, originOf } from '@shared/app-identity';
-import { parseSetupStep } from '@shared/app-settings';
+import { parseSetupStep, type SetupStep } from '@shared/app-settings';
+import type { DemoState } from '@shared/demo';
 import { isAccelerator, isHotkeyCommand } from '@shared/hotkeys';
 import {
   HELP_TOPICS,
@@ -119,6 +120,16 @@ export interface IpcOptions {
   openSettings: () => void;
   /** The first-run setup. Changes are pushed on `IPC.setup` by its owner. */
   setup: SetupOwner;
+  /**
+   * Demo mode (D-070). Changes are pushed on `IPC.demo` by its owner. `start` does nothing before
+   * the terms are accepted, unless `agreedOn` is the setup step that accepts them.
+   */
+  demo: {
+    current(): DemoState;
+    start(agreedOn: SetupStep | null): void;
+    end(): void;
+    next(): void;
+  };
   openHelp: (topic: HelpTopic) => void;
   /** Every stored song and the user's say in it. Its news is pushed on `IPC.libraryChange`. */
   library: Pick<
@@ -192,6 +203,7 @@ export function registerIpc({
   settings,
   openSettings,
   setup,
+  demo,
   openHelp,
   library,
   openLibrary,
@@ -459,6 +471,26 @@ export function registerIpc({
     if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
     const step = parseSetupStep(value);
     if (step !== null) setup.next(step);
+  });
+
+  ipcMain.handle(IPC.getDemo, (event) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) throw new Error('untrusted sender');
+    return demo.current();
+  });
+
+  ipcMain.on(IPC.startDemo, (event, agreedOn: unknown) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    demo.start(parseSetupStep(agreedOn));
+  });
+
+  ipcMain.on(IPC.endDemo, (event) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    demo.end();
+  });
+
+  ipcMain.on(IPC.nextDemoSong, (event) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    demo.next();
   });
 
   ipcMain.on(IPC.openHelp, (event, value: unknown) => {

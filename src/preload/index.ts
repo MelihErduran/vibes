@@ -14,6 +14,7 @@ import {
   type AppSettings,
   type SetupStep,
 } from '@shared/app-settings';
+import { parseDemoState, type DemoState } from '@shared/demo';
 import { IPC, type AppInfo, type VibesBridge } from '@shared/ipc';
 import {
   parseLibraryAnswer,
@@ -199,6 +200,18 @@ const bridge: VibesBridge = {
   onSetup: (listener) => subscribe(IPC.setup, parseSetupStep, listener, 'setup step'),
   finishSetupStep: (step) => {
     ipcRenderer.send(IPC.finishSetupStep, step);
+  },
+
+  getDemo: (): Promise<DemoState> => request(parseDemoState, 'demo state', IPC.getDemo),
+  onDemo: (listener) => subscribe(IPC.demo, parseDemoState, listener, 'demo state'),
+  startDemo: (agreedOn) => {
+    ipcRenderer.send(IPC.startDemo, agreedOn ?? null);
+  },
+  endDemo: () => {
+    ipcRenderer.send(IPC.endDemo);
+  },
+  nextDemoSong: () => {
+    ipcRenderer.send(IPC.nextDemoSong);
   },
 
   openHelp: (topic) => {
