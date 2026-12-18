@@ -14,15 +14,18 @@ import {
 import { APP_NAME, APP_UI_ORIGIN, appUserAgent, originOf } from '@shared/app-identity';
 import { IPC } from '@shared/ipc';
 import { INITIAL_LYRICS } from '@shared/lyrics';
+import type { MatchSnapshot } from '@shared/match';
 import { INITIAL_SNAPSHOT, type TrackInfo } from '@shared/now-playing';
 import { installAppMenu } from './app-menu';
 import { registerAppScheme, serveAppProtocol } from './app-protocol';
 import { createAppSettings, type LoginItem } from './app-settings';
 import { createCommands } from './commands';
 import { readDevApiKey } from './dev-api-key';
-import { HELP_URLS } from './help';
+import { HELP_URLS, youtubeWatchUrl } from './help';
 import { createHotkeys, type HotkeysOwner } from './hotkeys';
 import { registerIpc } from './ipc';
+import { createLibrary, type LibraryOwner } from './library/library';
+import { createLibraryWindow } from './library-window';
 import { createLrclib } from './lyrics/lrclib';
 import { createIdleLyrics, createLyricsService, type LyricsService } from './lyrics/service';
 import { createMainWindowKeeper, type MainWindowKeeper } from './main-window';
@@ -92,6 +95,9 @@ let match: MatchController | null = null;
 /** The song's lyrics (src/main/lyrics/); null until the app is ready. */
 let lyrics: LyricsService | null = null;
 
+/** Every stored song, for the library window (src/main/library/); null until the app is ready. */
+let library: LibraryOwner | null = null;
+
 /** Normal window, full screen or mini player (src/main/view.ts); null until the app is ready. */
 let view: ViewController | null = null;
 
@@ -135,6 +141,12 @@ function sendToAllWindows(channel: string, value: unknown): void {
     const { webContents } = window;
     if (!webContents.isDestroyed()) webContents.send(channel, value);
   }
+}
+
+/** A new match snapshot: for the windows, and for the library, whose song it may have changed. */
+function sendMatch(snapshot: MatchSnapshot): void {
+  sendToAllWindows(IPC.match, snapshot);
+  library?.matchChanged(snapshot);
 }
 
 /**
@@ -183,9 +195,7 @@ function startResolver(store: AppStore['store']): ResolverService {
     regionCode: region === '' ? null : region,
     now: Date.now,
     timers: nodeTimers,
-    onSnapshot: (snapshot) => {
-      sendToAllWindows(IPC.match, snapshot);
-    },
+    onSnapshot: sendMatch,
     trace: (event) => {
       tracer.resolver(event);
     },
@@ -200,9 +210,7 @@ function startResolver(store: AppStore['store']): ResolverService {
 function chooseResolver(store: AppStore['store']): ResolverService {
   if (isResolverOff(process.env)) return createIdleResolver();
   if (isResolverFixed(process.env)) {
-    return createFixedResolver(SMOKE_VIDEO_ID, (snapshot) => {
-      sendToAllWindows(IPC.match, snapshot);
-    });
+    return createFixedResolver(SMOKE_VIDEO_ID, sendMatch);
   }
   return startResolver(store);
 }
@@ -380,6 +388,7 @@ if (!app.requestSingleInstanceLock()) {
       now: Date.now,
       onChange: (state) => {
         sendToAllWindows(IPC.showing, state);
+        library?.showingChanged(state);
       },
       onChoice: () => {
         gate.onShowing();
@@ -404,9 +413,7 @@ if (!app.requestSingleInstanceLock()) {
         });
       };
     } else {
-      const fixed = createFixedMatchController(SMOKE_VIDEO_ID, (snapshot) => {
-        sendToAllWindows(IPC.match, snapshot);
-      });
+      const fixed = createFixedMatchController(SMOKE_VIDEO_ID, sendMatch);
       smoke.onMatch(fixed);
       matchOwner = fixed;
       const song = createSimulatedSong({
@@ -433,6 +440,17 @@ if (!app.requestSingleInstanceLock()) {
     match = matchOwner;
 
     const { store } = appStore;
+    // After the match and what shows have their owners: it reads both, and hears their news.
+    const libraryOwner = createLibrary({
+      store,
+      match: matchOwner,
+      showing,
+      now: Date.now,
+      onChange: (change) => {
+        sendToAllWindows(IPC.libraryChange, change);
+      },
+    });
+    library = libraryOwner;
     const viewOwner = createView(store);
     view = viewOwner;
     smoke?.onView(viewOwner);
@@ -499,11 +517,17 @@ if (!app.requestSingleInstanceLock()) {
       },
     });
 
+    const libraryWindow = createLibraryWindow({
+      preload: join(__dirname, '../preload/index.js'),
+      url: uiUrl,
+    });
+
     installAppMenu({
       development: !app.isPackaged,
       run: commands.run,
       show: keeper.show,
       openSettings: settingsWindow.open,
+      openLibrary: libraryWindow.open,
     });
     if (smoke === undefined) {
       menuBar = createMenuBar({
@@ -523,6 +547,7 @@ if (!app.requestSingleInstanceLock()) {
         show: keeper.show,
         hide: keeper.hide,
         openSettings: settingsWindow.open,
+        openLibrary: libraryWindow.open,
         quit: () => {
           app.quit();
         },
@@ -548,6 +573,12 @@ if (!app.requestSingleInstanceLock()) {
       setup,
       openHelp: (topic) => {
         void shell.openExternal(HELP_URLS[topic]);
+      },
+      library: libraryOwner,
+      openLibrary: libraryWindow.open,
+      openOnYouTube: (videoId) => {
+        const url = youtubeWatchUrl(videoId);
+        if (url !== null) void shell.openExternal(url);
       },
     });
     // Opened by macOS at login, vibes waits in the menu bar; opened by hand, it shows itself.
@@ -576,6 +607,7 @@ if (!app.requestSingleInstanceLock()) {
     match = null;
     lyrics?.stop();
     lyrics = null;
+    library = null;
     appStore?.store.close();
     appStore = null;
   });

@@ -41,7 +41,7 @@ export type MenuBarItem =
     }
   /** Not the hotkey's toggle, which goes by the window in front: here the label says which. */
   | { type: 'show' | 'hide'; label: string; accelerator?: string }
-  | { type: 'settings' | 'quit'; label: string };
+  | { type: 'library' | 'settings' | 'quit'; label: string };
 
 const UNAVAILABLE: Readonly<Record<UnavailableReason, string>> = {
   starting: 'Looking for Spotify…',
@@ -159,6 +159,7 @@ export function menuBarMenu(state: MenuBarState): MenuBarItem[] {
     command('nudge-back', 'Nudge Video 0.1 s Earlier', hasVideo),
     command('nudge-ahead', 'Nudge Video 0.1 s Later', hasVideo),
     { type: 'separator' },
+    { type: 'library', label: 'Library…' },
     { type: 'settings', label: 'Settings…' },
     { type: 'quit', label: 'Quit vibes' },
   ];

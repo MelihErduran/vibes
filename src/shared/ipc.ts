@@ -6,6 +6,7 @@
  */
 import type { AppSettings, SetupStep } from './app-settings';
 import type { HotkeyCommand } from './hotkeys';
+import type { LibraryAnswer, LibraryChange, LibraryList } from './library';
 import type { LyricsSnapshot } from './lyrics';
 import type { MatchSnapshot, PinResult, SetApiKeyResult } from './match';
 import type { NowPlayingSnapshot } from './now-playing';
@@ -113,6 +114,26 @@ export const IPC = {
   finishSetupStep: 'setup:finish-step',
   /** UI -> main, one way: `(topic)`. */
   openHelp: 'help:open',
+  /** UI -> main, request/response: the `LibraryList`. */
+  getLibrary: 'library:list',
+  /** UI -> main, request/response: `(trackUri)`, answered with a `LibraryAnswer`. */
+  getLibrarySong: 'library:song',
+  /** main -> UI: a `LibraryChange`, when a song of the library changed. */
+  libraryChange: 'library:change',
+  /** UI -> main, request/response: `(trackUri, input)`, answered with a `LibraryAnswer`. */
+  libraryPin: 'library:pin',
+  /** UI -> main, request/response: `(trackUri)`, answered with a `LibraryAnswer`. */
+  libraryUnpin: 'library:unpin',
+  /** UI -> main, request/response: `(trackUri, videoId, turnedDown)`, answered with a `LibraryAnswer`. */
+  libraryTurnDown: 'library:turn-down',
+  /** UI -> main, request/response: `(trackUri, videoId, seconds | null)`, answered with a `LibraryAnswer`. */
+  libraryOffset: 'library:offset',
+  /** UI -> main, request/response: `(trackUri, cover | null)`, answered with a `LibraryAnswer`. */
+  libraryCover: 'library:cover',
+  /** UI -> main, one way. */
+  openLibrary: 'library:open',
+  /** UI -> main, one way: `(videoId)`. */
+  openOnYouTube: 'library:open-on-youtube',
 } as const;
 
 /**
@@ -293,4 +314,34 @@ export interface VibesBridge {
   finishSetupStep(step: SetupStep): void;
 
   openHelp(topic: HelpTopic): void;
+
+  /**
+   * The library: every song vibes has kept something for, playing or not (src/shared/library.ts).
+   * Rejects if the store cannot be read, or the answer is not a valid list.
+   */
+  getLibrary(): Promise<LibraryList>;
+  /** One song with every video known for it. */
+  getLibrarySong(trackUri: string): Promise<LibraryAnswer>;
+  /** Calls `listener` when a song changed and should be asked for again; invalid news is dropped. */
+  onLibraryChange(listener: (change: LibraryChange) => void): () => void;
+  /**
+   * Pin the video that a pasted YouTube link names, or one of the song's own videos by its id,
+   * to the song. Like every action below it is answered with the song as it stands afterwards,
+   * and works for a song that is not playing; for the one that is, the window follows.
+   */
+  pinInLibrary(trackUri: string, input: string): Promise<LibraryAnswer>;
+  unpinInLibrary(trackUri: string): Promise<LibraryAnswer>;
+  /** "Wrong video" for this song, or with false: allow the video again. */
+  turnDownInLibrary(trackUri: string, videoId: string, turnedDown: boolean): Promise<LibraryAnswer>;
+  /** The offset of this video of this song, in seconds; null goes back to vibes's first guess. */
+  setLibraryOffset(
+    trackUri: string,
+    videoId: string,
+    seconds: number | null,
+  ): Promise<LibraryAnswer>;
+  /** The cover in place of the video for this song, its video, or null to do as every song does. */
+  setLibraryCover(trackUri: string, cover: boolean | null): Promise<LibraryAnswer>;
+  openLibrary(): void;
+  /** Opens the video's page on youtube.com in the browser: the address is the main process's. */
+  openOnYouTube(videoId: string): void;
 }

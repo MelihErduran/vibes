@@ -16,6 +16,8 @@ import {
   MAX_OUTPUT_LATENCY_SECONDS,
   type SyncSettings,
 } from '@shared/sync';
+import type { LibraryAnswer } from '@shared/library';
+import type { LibraryOwner } from './library/library';
 import type { MatchController } from './resolver/controller';
 import type { ShowingOwner } from './showing';
 import type { SyncSettingsOwner } from './sync-settings';
@@ -286,6 +288,18 @@ describe('registerIpc', () => {
   const setup = { current: vi.fn(() => 'done' as const), next: vi.fn() };
   const openSettings = vi.fn();
   const openHelp = vi.fn();
+  const SONG: LibraryAnswer = { ok: false, reason: 'unknown-song' };
+  const library = {
+    list: vi.fn<LibraryOwner['list']>(() => ({ songs: [], more: 0 })),
+    song: vi.fn<LibraryOwner['song']>(() => SONG),
+    pin: vi.fn<LibraryOwner['pin']>(() => Promise.resolve(SONG)),
+    unpin: vi.fn<LibraryOwner['unpin']>(() => SONG),
+    setTurnedDown: vi.fn<LibraryOwner['setTurnedDown']>(() => SONG),
+    setOffset: vi.fn<LibraryOwner['setOffset']>(() => SONG),
+    setCover: vi.fn<LibraryOwner['setCover']>(() => SONG),
+  };
+  const openLibrary = vi.fn();
+  const openOnYouTube = vi.fn();
   registerIpc({
     uiOrigin,
     onPlayerReport,
@@ -300,6 +314,9 @@ describe('registerIpc', () => {
     openSettings,
     setup,
     openHelp,
+    library,
+    openLibrary,
+    openOnYouTube,
   });
 
   beforeEach(() => {
@@ -339,6 +356,9 @@ describe('registerIpc', () => {
     ...Object.values(setup),
     openSettings,
     openHelp,
+    ...Object.values(library),
+    openLibrary,
+    openOnYouTube,
   ];
   const expectNoAction = (): void => {
     for (const action of actions) expect(action).not.toHaveBeenCalled();
@@ -407,6 +427,13 @@ describe('registerIpc', () => {
       [IPC.getSyncSettings],
       [IPC.getAppSettings],
       [IPC.getSetup],
+      [IPC.getLibrary],
+      [IPC.getLibrarySong, TRACK],
+      [IPC.libraryPin, TRACK, VIDEO],
+      [IPC.libraryUnpin, TRACK],
+      [IPC.libraryTurnDown, TRACK, VIDEO, true],
+      [IPC.libraryOffset, TRACK, VIDEO, 1.5],
+      [IPC.libraryCover, TRACK, true],
     ];
     for (const [channel, ...args] of requests) {
       expect(() => call(channel, fromPlayerHost, ...args)).toThrow('untrusted sender');
@@ -701,6 +728,121 @@ describe('registerIpc', () => {
     expect(view.setMiniOnTop).toHaveBeenCalledExactlyOnceWith(false);
     expect(view.setLyricsBeside).toHaveBeenCalledExactlyOnceWith(true);
     expect(view.setStripStays).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  describe('the library', () => {
+    it('answers with the list, and with a song', () => {
+      expect(call(IPC.getLibrary, fromUi)).toEqual({ songs: [], more: 0 });
+      expect(call(IPC.getLibrarySong, fromUi, TRACK)).toBe(SONG);
+      expect(library.song).toHaveBeenCalledExactlyOnceWith(TRACK);
+    });
+
+    it('passes every action on, checked, and answers with the owner’s answer', async () => {
+      expect(await call(IPC.libraryPin, fromUi, TRACK, `youtu.be/${VIDEO}`)).toBe(SONG);
+      expect(call(IPC.libraryUnpin, fromUi, TRACK)).toBe(SONG);
+      expect(call(IPC.libraryTurnDown, fromUi, TRACK, VIDEO, true)).toBe(SONG);
+      expect(call(IPC.libraryTurnDown, fromUi, TRACK, VIDEO, false)).toBe(SONG);
+      expect(call(IPC.libraryOffset, fromUi, TRACK, VIDEO, -2.5)).toBe(SONG);
+      expect(call(IPC.libraryOffset, fromUi, TRACK, VIDEO, null)).toBe(SONG);
+      expect(call(IPC.libraryCover, fromUi, TRACK, null)).toBe(SONG);
+      expect(library.pin).toHaveBeenCalledExactlyOnceWith(TRACK, `youtu.be/${VIDEO}`);
+      expect(library.unpin).toHaveBeenCalledExactlyOnceWith(TRACK);
+      expect(library.setTurnedDown.mock.calls).toEqual([
+        [TRACK, VIDEO, true],
+        [TRACK, VIDEO, false],
+      ]);
+      expect(library.setOffset.mock.calls).toEqual([
+        [TRACK, VIDEO, -2.5],
+        [TRACK, VIDEO, null],
+      ]);
+      expect(library.setCover).toHaveBeenCalledExactlyOnceWith(TRACK, null);
+    });
+
+    it('refuses blank or over-long pasted text without asking the owner', async () => {
+      for (const input of ['', '   ', 'x'.repeat(MAX_UI_TEXT_LENGTH + 1)]) {
+        expect(await call(IPC.libraryPin, fromUi, TRACK, input)).toEqual({
+          ok: false,
+          reason: 'not-a-video',
+        });
+      }
+      expect(library.pin).not.toHaveBeenCalled();
+    });
+
+    it('rejects a request that does not fit, without passing anything on', () => {
+      const bad: [string, ...unknown[]][] = [
+        [IPC.getLibrarySong, 'spotify:episode:1'],
+        [IPC.getLibrarySong],
+        [IPC.libraryPin, 'spotify:ad:1', VIDEO],
+        [IPC.libraryPin, TRACK, 5],
+        [IPC.libraryUnpin, 7],
+        [IPC.libraryTurnDown, TRACK, 'too short', true],
+        [IPC.libraryTurnDown, TRACK, VIDEO, 'yes'],
+        [IPC.libraryTurnDown, TRACK, VIDEO],
+        [IPC.libraryOffset, TRACK, VIDEO, NaN],
+        [IPC.libraryOffset, TRACK, VIDEO, MAX_OFFSET_SECONDS + 1],
+        [IPC.libraryOffset, TRACK, VIDEO, '1'],
+        [IPC.libraryOffset, TRACK, VIDEO],
+        [IPC.libraryOffset, 'x', VIDEO, 1],
+        [IPC.libraryCover, TRACK, 'cover'],
+        [IPC.libraryCover, TRACK],
+      ];
+      for (const [channel, ...args] of bad) {
+        expect(() => call(channel, fromUi, ...args)).toThrow('invalid library request');
+      }
+      expectNoAction();
+    });
+
+    it('never passes on what the owner throws, which could name a song', async () => {
+      const secret = new Error(`no row for ${TRACK}`);
+      const messageOf = (attempt: () => unknown): string => {
+        try {
+          attempt();
+        } catch (error) {
+          return String(error);
+        }
+        throw new Error('did not throw');
+      };
+      library.list.mockImplementationOnce(() => {
+        throw secret;
+      });
+      expect(messageOf(() => call(IPC.getLibrary, fromUi))).toBe(
+        'Error: reading the library failed',
+      );
+      library.song.mockImplementationOnce(() => {
+        throw secret;
+      });
+      expect(messageOf(() => call(IPC.getLibrarySong, fromUi, TRACK))).toBe(
+        'Error: the library failed',
+      );
+      library.unpin.mockImplementationOnce(() => {
+        throw secret;
+      });
+      expect(messageOf(() => call(IPC.libraryUnpin, fromUi, TRACK))).toBe(
+        'Error: the library failed',
+      );
+      library.pin.mockImplementationOnce(() => Promise.reject(secret));
+      await expect(call(IPC.libraryPin, fromUi, TRACK, VIDEO)).rejects.toThrow(
+        /^the library failed$/,
+      );
+    });
+
+    it('opens the window, and a video’s page on YouTube for a video id only', () => {
+      call(IPC.openLibrary, fromUi);
+      call(IPC.openOnYouTube, fromUi, VIDEO);
+      for (const bad of ['https://example.com/', `${VIDEO}&list=1`, '', 5, null, undefined]) {
+        call(IPC.openOnYouTube, fromUi, bad);
+      }
+      expect(openLibrary).toHaveBeenCalledTimes(1);
+      expect(openOnYouTube).toHaveBeenCalledExactlyOnceWith(VIDEO);
+    });
+
+    it('ignores the one-way messages from anything but the top-level UI frame', () => {
+      for (const event of [fromPlayerHost, fromElsewhere]) {
+        call(IPC.openLibrary, event);
+        call(IPC.openOnYouTube, event, VIDEO);
+      }
+      expectNoAction();
+    });
   });
 
   it('answers the window question for the window that asks', () => {

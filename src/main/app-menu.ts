@@ -12,9 +12,11 @@ export interface AppMenuOptions {
   run: (command: HotkeyCommand) => void;
   show: () => void;
   openSettings: () => void;
+  openLibrary: () => void;
 }
 
-export function installAppMenu({ development, run, show, openSettings }: AppMenuOptions): void {
+export function installAppMenu(options: AppMenuOptions): void {
+  const { development, run, show, openSettings, openLibrary } = options;
   const separator: MenuItemConstructorOptions = { type: 'separator' };
   const command = (label: string, id: HotkeyCommand): MenuItemConstructorOptions => ({
     label,
@@ -55,6 +57,7 @@ export function installAppMenu({ development, run, show, openSettings }: AppMenu
         role: 'windowMenu',
         submenu: [
           { label: `Show ${APP_NAME}`, accelerator: 'Command+0', click: show },
+          { label: 'Library', accelerator: 'Command+L', click: openLibrary },
           separator,
           { role: 'minimize' },
           { role: 'close' },

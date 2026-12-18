@@ -13,6 +13,9 @@
  * dropped. A bad request gets the refusal that fits (`not-a-video`, `empty`) when there is
  * one, and is rejected otherwise. Error messages are fixed strings: no argument, and above all
  * no API key, ever ends up in one.
+ *
+ * The library's channels (src/shared/library.ts) are checked the same way. They name any song,
+ * not only the one playing, so the owner answers `unknown-song` for one the store does not have.
  */
 import { app, ipcMain, type WebFrameMain } from 'electron';
 import { APP_BUNDLE_ID, APP_NAME, appReferer, originOf } from '@shared/app-identity';
@@ -26,6 +29,7 @@ import {
   type HelpTopic,
   type PlayerReport,
 } from '@shared/ipc';
+import type { LibraryAnswer, LibraryList } from '@shared/library';
 import type { LyricsSnapshot } from '@shared/lyrics';
 import { isTrackUri, type PinResult, type SetApiKeyResult } from '@shared/match';
 import type { NowPlayingSnapshot } from '@shared/now-playing';
@@ -34,6 +38,7 @@ import { isLyricsShiftSeconds } from '@shared/showing';
 import { isOffsetSeconds, isOutputLatencySeconds, parseSyncReport } from '@shared/sync';
 import { isViewMode } from '@shared/view';
 import type { AppSettingsOwner } from './app-settings';
+import type { LibraryOwner } from './library/library';
 import type { MatchController } from './resolver/controller';
 import type { SetupOwner } from './setup';
 import type { ShowingOwner } from './showing';
@@ -115,6 +120,14 @@ export interface IpcOptions {
   /** The first-run setup. Changes are pushed on `IPC.setup` by its owner. */
   setup: SetupOwner;
   openHelp: (topic: HelpTopic) => void;
+  /** Every stored song and the user's say in it. Its news is pushed on `IPC.libraryChange`. */
+  library: Pick<
+    LibraryOwner,
+    'list' | 'song' | 'pin' | 'unpin' | 'setTurnedDown' | 'setOffset' | 'setCover'
+  >;
+  openLibrary: () => void;
+  /** Opens a video's page on YouTube; the id has been checked. */
+  openOnYouTube: (videoId: string) => void;
 }
 
 /** Text the user typed or pasted: a string of at most `MAX_UI_TEXT_LENGTH` characters. */
@@ -152,6 +165,19 @@ export function checkApiKey(
   return { ok: true, key };
 }
 
+/**
+ * The checks for the library's "pin this video", with the same rules as `checkPinRequest`: text
+ * that cannot name a video is refused in the library's own words, a broken call is rejected.
+ */
+export function checkLibraryPin(
+  trackUri: unknown,
+  input: unknown,
+): { ok: true; trackUri: string; input: string } | { ok: false; refusal: LibraryAnswer } | null {
+  const request = checkPinRequest(trackUri, input);
+  if (request === null || request.ok) return request;
+  return { ok: false, refusal: { ok: false, reason: 'not-a-video' } };
+}
+
 export function registerIpc({
   uiOrigin,
   onPlayerReport,
@@ -166,6 +192,9 @@ export function registerIpc({
   openSettings,
   setup,
   openHelp,
+  library,
+  openLibrary,
+  openOnYouTube,
 }: IpcOptions): void {
   ipcMain.handle(IPC.getAppInfo, (event) => {
     if (!isTrustedSender(event.senderFrame, uiOrigin)) throw new Error('untrusted sender');
@@ -412,5 +441,95 @@ export function registerIpc({
     if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
     const topic = HELP_TOPICS.find((known) => known === value);
     if (topic !== undefined) openHelp(topic);
+  });
+
+  // ---- The library: every stored song, playing or not ----
+
+  /**
+   * An action of the library's. Electron logs what a handler throws, and an error from the store
+   * or the owner could name a song, so whatever is thrown is replaced by words that cannot.
+   */
+  const answered = (act: () => LibraryAnswer): LibraryAnswer => {
+    try {
+      return act();
+    } catch {
+      throw new Error('the library failed');
+    }
+  };
+
+  ipcMain.handle(IPC.getLibrary, (event): LibraryList => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) throw new Error('untrusted sender');
+    try {
+      return library.list();
+    } catch {
+      throw new Error('reading the library failed');
+    }
+  });
+
+  ipcMain.handle(IPC.getLibrarySong, (event, trackUri: unknown): LibraryAnswer => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) throw new Error('untrusted sender');
+    if (!isTrackUri(trackUri)) throw new Error('invalid library request');
+    return answered(() => library.song(trackUri));
+  });
+
+  ipcMain.handle(
+    IPC.libraryPin,
+    (event, trackUri: unknown, input: unknown): Promise<LibraryAnswer> => {
+      if (!isTrustedSender(event.senderFrame, uiOrigin)) throw new Error('untrusted sender');
+      const request = checkLibraryPin(trackUri, input);
+      if (request === null) throw new Error('invalid library request');
+      if (!request.ok) return Promise.resolve(request.refusal);
+      return library.pin(request.trackUri, request.input).catch(() => {
+        throw new Error('the library failed');
+      });
+    },
+  );
+
+  ipcMain.handle(IPC.libraryUnpin, (event, trackUri: unknown): LibraryAnswer => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) throw new Error('untrusted sender');
+    if (!isTrackUri(trackUri)) throw new Error('invalid library request');
+    return answered(() => library.unpin(trackUri));
+  });
+
+  ipcMain.handle(
+    IPC.libraryTurnDown,
+    (event, trackUri: unknown, videoId: unknown, turnedDown: unknown): LibraryAnswer => {
+      if (!isTrustedSender(event.senderFrame, uiOrigin)) throw new Error('untrusted sender');
+      if (!isTrackUri(trackUri) || !isVideoId(videoId) || typeof turnedDown !== 'boolean') {
+        throw new Error('invalid library request');
+      }
+      return answered(() => library.setTurnedDown(trackUri, videoId, turnedDown));
+    },
+  );
+
+  ipcMain.handle(
+    IPC.libraryOffset,
+    (event, trackUri: unknown, videoId: unknown, seconds: unknown): LibraryAnswer => {
+      if (!isTrustedSender(event.senderFrame, uiOrigin)) throw new Error('untrusted sender');
+      if (
+        !isTrackUri(trackUri) ||
+        !isVideoId(videoId) ||
+        !(seconds === null || isOffsetSeconds(seconds))
+      ) {
+        throw new Error('invalid library request');
+      }
+      return answered(() => library.setOffset(trackUri, videoId, seconds));
+    },
+  );
+
+  ipcMain.handle(IPC.libraryCover, (event, trackUri: unknown, cover: unknown): LibraryAnswer => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) throw new Error('untrusted sender');
+    if (!isTrackUri(trackUri) || !isChoice(cover)) throw new Error('invalid library request');
+    return answered(() => library.setCover(trackUri, cover));
+  });
+
+  ipcMain.on(IPC.openLibrary, (event) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    openLibrary();
+  });
+
+  ipcMain.on(IPC.openOnYouTube, (event, videoId: unknown) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    if (isVideoId(videoId)) openOnYouTube(videoId);
   });
 }

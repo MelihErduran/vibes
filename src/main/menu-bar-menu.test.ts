@@ -128,6 +128,16 @@ describe('what the menu offers', () => {
     expect(find(menu({ ready: false }), 'Full Screen')).toMatchObject({ enabled: false });
   });
 
+  it('ends with the library, the settings and quitting, whatever the state', () => {
+    const last = [
+      { type: 'library', label: 'Library…' },
+      { type: 'settings', label: 'Settings…' },
+      { type: 'quit', label: 'Quit vibes' },
+    ];
+    expect(menu().slice(-3)).toEqual(last);
+    expect(menu({ ready: false, away: true }).slice(-3)).toEqual(last);
+  });
+
   it('shows a hotkey only if it works', () => {
     const items = menu({
       hotkeys: { ...hotkeys, mini: { accelerator: 'Control+Alt+M', status: 'taken' } },

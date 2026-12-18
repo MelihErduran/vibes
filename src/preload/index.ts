@@ -15,6 +15,13 @@ import {
   type SetupStep,
 } from '@shared/app-settings';
 import { IPC, type AppInfo, type VibesBridge } from '@shared/ipc';
+import {
+  parseLibraryAnswer,
+  parseLibraryChange,
+  parseLibraryList,
+  type LibraryAnswer,
+  type LibraryList,
+} from '@shared/library';
 import { parseLyricsSnapshot, type LyricsSnapshot } from '@shared/lyrics';
 import {
   parseMatchSnapshot,
@@ -192,6 +199,42 @@ const bridge: VibesBridge = {
 
   openHelp: (topic) => {
     ipcRenderer.send(IPC.openHelp, topic);
+  },
+
+  getLibrary: (): Promise<LibraryList> => request(parseLibraryList, 'library', IPC.getLibrary),
+  getLibrarySong: (trackUri): Promise<LibraryAnswer> =>
+    request(parseLibraryAnswer, 'song of the library', IPC.getLibrarySong, trackUri),
+  onLibraryChange: (listener) =>
+    subscribe(IPC.libraryChange, parseLibraryChange, listener, 'library change'),
+  pinInLibrary: (trackUri, input): Promise<LibraryAnswer> =>
+    request(parseLibraryAnswer, 'answer from the library', IPC.libraryPin, trackUri, input),
+  unpinInLibrary: (trackUri): Promise<LibraryAnswer> =>
+    request(parseLibraryAnswer, 'answer from the library', IPC.libraryUnpin, trackUri),
+  turnDownInLibrary: (trackUri, videoId, turnedDown): Promise<LibraryAnswer> =>
+    request(
+      parseLibraryAnswer,
+      'answer from the library',
+      IPC.libraryTurnDown,
+      trackUri,
+      videoId,
+      turnedDown,
+    ),
+  setLibraryOffset: (trackUri, videoId, seconds): Promise<LibraryAnswer> =>
+    request(
+      parseLibraryAnswer,
+      'answer from the library',
+      IPC.libraryOffset,
+      trackUri,
+      videoId,
+      seconds,
+    ),
+  setLibraryCover: (trackUri, cover): Promise<LibraryAnswer> =>
+    request(parseLibraryAnswer, 'answer from the library', IPC.libraryCover, trackUri, cover),
+  openLibrary: () => {
+    ipcRenderer.send(IPC.openLibrary);
+  },
+  openOnYouTube: (videoId) => {
+    ipcRenderer.send(IPC.openOnYouTube, videoId);
   },
 };
 

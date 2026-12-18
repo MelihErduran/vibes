@@ -15,6 +15,7 @@ export interface MenuBarOptions {
   show: () => void;
   hide: () => void;
   openSettings: () => void;
+  openLibrary: () => void;
   quit: () => void;
 }
 
@@ -48,6 +49,8 @@ export function createMenuBar(options: MenuBarOptions): Tray {
           ...(item.accelerator === undefined ? {} : { accelerator: item.accelerator }),
           click: options[item.type],
         };
+      case 'library':
+        return { label: item.label, click: options.openLibrary };
       case 'settings':
         return { label: item.label, click: options.openSettings };
       case 'quit':
