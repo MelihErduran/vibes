@@ -18,7 +18,7 @@ Last updated: 2026-12-18.
 | M6: Spotify login                                           | blocked on a policy decision (D-017)             |
 | M9: other platforms                                         | the source is public (D-065), the rest is open   |
 
-**What last passed, on 2026-12-18:** `npm run check`, and `npm run smoke -- packaged` (built before onboarding's last commit, which the smoke check does not run). Full screen (`--full`) last passed on 2026-12-16, before M7: the video plays on while it makes room for the strip, and three small nudges go by speed, with no seek.
+**What last passed, on 2026-12-18:** `npm run check`, and `npm run smoke -- packaged` on a build of `m8-demo` with demo mode in it (the smoke check plays its own song, not the demo). Full screen (`--full`) last passed on 2026-12-16, before M7: the video plays on while it makes room for the strip, and three small nudges go by speed, with no seek.
 
 **Not passed since D-064 changed the sync engine:** `npm run live -- --lock` and `npm run live -- --plays`. The first was tried on 2026-12-16 and proved nothing: something other than the test paused Spotify 4 to 5 s after each of its three plays. The app sends Spotify nothing (D-020). The cause was not looked into, by Melih's decision, and the second was not run. If the sync ever seems off with the real Spotify, start with these two.
 
