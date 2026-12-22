@@ -98,7 +98,7 @@ Other services (MusicBrainz, LRCLIB, Deezer, TheAudioDB, Wikimedia): respect rat
 ## Working agreement
 
 - Milestones are in `docs/BRIEF.md`. Stop after each one, show Melih, and wait for a go-ahead before starting the next.
-- A milestone is done only when `npm run check` passes. Commit at the end of each milestone.
+- A milestone is done only when `npm run check` passes. Commit each self-contained piece as it is finished and passes its checks, not one big commit at the end.
 - Ask Melih about naming and visual taste. The license is MIT (D-065). Make other calls yourself and log them in `docs/DECISIONS.md`.
 - If something in the brief turns out to be wrong or outdated, say so and adapt; don't silently follow it.
 - No secrets in git.
