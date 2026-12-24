@@ -17,7 +17,7 @@
     "fixtures:capture": "node scripts/fixtures-capture.mjs",
     "fixtures:record": "node scripts/fixtures-record.mjs",
     "fixtures:report": "node scripts/fixtures-report.mjs",
-    "check": "npm run typecheck && npm run lint && npm test",
+    "check": "bash scripts/check.sh",
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json --composite false",
