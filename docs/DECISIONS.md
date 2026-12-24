@@ -1045,3 +1045,13 @@ The privacy policy needs no change: the demo reads nothing of the user's, keeps 
 - **The offsets.** Drake's song begins 29 s into its video, as Melih measured on 2026-12-18. PureSnow's is 0 s and not measured: its video is as long as the song.
 - **The words** are drafts: `demo/demo-text.ts`, and the setup's button and line (`setup-text.ts`).
 - **"Wrong video" and the pin field** show during the demo and do nothing there.
+
+## D-071 · 2026-12-23 · One check script, for people, CI and Claude Code
+
+`scripts/check.sh` runs the typecheck, the lint and the tests side by side, and `npm run check` is now that script. The new CI workflow runs it on every pull request and on `main`, on macOS because the app only runs there. Claude Code's Stop hook (`.claude/hooks/on-stop.sh`) runs it before a session ends its turn, and lets go after three failed tries. One script means the three cannot disagree about what "passes" means.
+
+Hooks run outside Claude Code's sandbox and its permission checks, so the tests run with the user's own access. That is accepted here, because the tests use neither the network nor Spotify.
+
+Two hard rules are now enforced in `.claude/settings.json` and not only written down: the files with keys cannot be read, and git commands that throw away uncommitted work are refused. Creating a GitHub release is refused too (D-065).
+
+**Revisit if** the check takes longer than a minute, or the hook sends sessions back for things they did not break.
