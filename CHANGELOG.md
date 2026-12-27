@@ -1,0 +1,33 @@
+# Changelog
+
+What changed in vibes for the people who use it, newest first. The reasons behind a change are in [`docs/DECISIONS.md`](docs/DECISIONS.md).
+
+Versions are numbered `major.minor.patch`. While the first number is 0, a new minor version may change how things work.
+
+## 0.1.0, not released yet
+
+The first version. There is no download yet: you build it from the source, as the [README](README.md#setup) explains.
+
+**The video**
+
+- Shows the official YouTube music video for the song the Spotify app is playing, always muted, and keeps it in time with the song through pauses, seeks and skips.
+- Looks for the video in TheAudioDB, MusicBrainz and Wikidata first, then on YouTube with your own API key.
+- Shows a live or studio clip when a song has no official video, and the album cover when there is none of those either.
+- "Wrong video" takes the next best one, and a pasted YouTube link pins the video you want.
+- "Song starts now", nudges and a typed offset set where the song begins in its video. vibes remembers it for that song and video.
+- A setting for the delay of Bluetooth headphones.
+
+**The window**
+
+- Normal, full screen and a mini player.
+- Synced lyrics from LRCLIB beside the video or the cover. Their times can be shifted for each song.
+- "Cover" shows the album cover instead of the video, for one song or for all of them.
+- YouTube's own controls, as a setting.
+
+**The app**
+
+- A menu bar icon, global hotkeys you can change, and open at login.
+- The Library: every song vibes kept something for, with its videos, and your say in each of them.
+- A first-run setup that explains the permission to read Spotify and guides you to a YouTube API key, which is checked as soon as you paste it.
+- Demo mode: two songs with their videos and lyrics, without Spotify and without sound.
+- A [privacy policy and terms of use](PRIVACY.md), accepted in the setup before vibes reads or sends anything.

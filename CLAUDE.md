@@ -3,7 +3,7 @@
 - `docs/BRIEF.md` is the spec and the milestones. Read it before starting a milestone.
 - `docs/DECISIONS.md` holds the decisions and their evidence (D-0xx). Append an entry for every notable call.
 - `docs/NEXT.md` is the status. Read it at the start of a session and update it whenever work stops.
-- Update `README.md` with any command, requirement or behaviour it describes.
+- Update `README.md` with any command, requirement or behaviour it describes, and `CHANGELOG.md` with any change a user would notice.
 
 ## Commands
 
