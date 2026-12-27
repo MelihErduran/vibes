@@ -2,7 +2,7 @@
 
 Where vibes stands, what is planned, what is still open, and which checks need a person at the screen. Read it at the start of a session and update it whenever work stops: at the end of a milestone, or midway if a session ends early. The milestones come from `docs/BRIEF.md`; "D-0xx" is an entry in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-18.
+Last updated: 2026-12-27.
 
 ## Status
 
@@ -26,8 +26,8 @@ Last updated: 2026-12-18.
 
 ### Next
 
-- **The README's animation,** recorded with `VIBES_DEMO=1` (D-070).
-- **A release people can install** (D-067, `docs/RELEASE.md`): signed and notarized, installed with Homebrew, everyone with their own key. Its first three steps are done or nearly (D-068, D-069, D-070): the terms accepted in the setup, YouTube named as the source, an About window, version 0.1.0, a guided key step with a check at once, and the demo as a new user's first screen. Still to do from section 5: a changelog, a security contact and a bug-report template. Waiting on Melih: the Apple Developer Program, and sending `docs/YOUTUBE-QUESTIONS.md`.
+- **The README's animations,** recorded again with `VIBES_DEMO=1` (D-070). The two there are from 2026-12-16, before "Video from YouTube" was under the player.
+- **A release people can install** (D-067, `docs/RELEASE.md`): signed and notarized, installed with Homebrew, everyone with their own key. Its first three steps are done (D-068, D-069, D-070, D-072): the terms accepted in the setup, YouTube named as the source, an About window, version 0.1.0, a changelog, a security contact, a bug-report form, a guided key step with a check at once, and the demo as a new user's first screen. Waiting on Melih: the Apple Developer Program, and whether to apply for YouTube's compliance audit, the only way found to ask it the policy questions (D-073). Before the first release: the two live checks that have not passed since D-064 (above).
 
 ### Later
 
@@ -55,8 +55,9 @@ Last updated: 2026-12-18.
 **Policy.** None of these blocks a build for one's own use.
 
 1. A muted YouTube video kept in time with another audio source, and what Spotify's policy says about M6 (D-017).
-2. Scoring and classifying YouTube's videos (D-031). Both this and the first question are for YouTube to answer.
+2. Scoring and classifying YouTube's videos (D-031). Both this and the first question are for YouTube to answer, and so is the fourth.
 3. The duties in D-031, point 3, are met (D-068). Its privacy policy (`PRIVACY.md`) was written from the code, not by a lawyer.
+4. Every user's own key in a project of their own, where the policies ask for one project for each app (D-073).
 
 **Look and wording,** kept neutral until Melih settles them:
 

@@ -1055,3 +1055,27 @@ Hooks run outside Claude Code's sandbox and its permission checks, so the tests 
 Two hard rules are now enforced in `.claude/settings.json` and not only written down: the files with keys cannot be read, and git commands that throw away uncommitted work are refused. Creating a GitHub release is refused too (D-065).
 
 **Revisit if** the check takes longer than a minute, or the hook sends sessions back for things they did not break.
+
+## D-072 · 2026-12-27 · A changelog, a private way to report security problems, and a bug-report form
+
+The last three pieces of step 1 of `docs/RELEASE.md`. Melih chose the private reports on GitHub; the rest are my calls.
+
+- **`CHANGELOG.md`** is for the people who use vibes: what changed, not why. 0.1.0 is in it as "not released yet", because nothing is released (D-065).
+- **`SECURITY.md`** sends security problems to GitHub's private vulnerability reporting, turned on for the repository on 2026-12-27. No email address has to be public. The file lists the promises whose breaking counts, and promises no time for an answer.
+- **The bug report** (`.github/ISSUE_TEMPLATE/`) asks for a trace, written with `VIBES_TRACE=1` and only stdout kept in the file. Tried on the packaged app: the file held nothing but trace lines. Warnings go to stderr, which may name a song, so the form does not ask for them. It says that issues are public, and what a trace does hold: times, the songs' lengths and the position in them.
+- **Blank issues stay possible,** because `PRIVACY.md` sends questions about data there.
+
+**Not seen:** the form as GitHub draws it, which takes a push to `main`.
+
+**To know when testing:** any value of `VIBES_RESOLVER` skips the setup, the terms included, so that the live check can run by itself (`setupModeFrom` in `src/main/setup.ts`). A run with it reads Spotify at once, on an empty profile too.
+
+## D-073 · 2026-12-27 · YouTube takes policy questions through a compliance audit only (open)
+
+D-067 has Melih send YouTube the open questions, and the draft named a form for it. On 2026-12-27 the form and the policies were read again, before sending. Nothing was sent.
+
+- **The form is an application for a compliance audit** ("Audit and Quota Extension Form"), with no choice for a question. The compliance guide says to apply for that audit when "you're unsure whether your service is allowed". No address or other form for questions was found. `docs/YOUTUBE-QUESTIONS.md` lists what it asks for.
+- **So asking is a bigger step than D-067 assumed.** It is a review with a result, not a letter. Its attestations say that Google may suspend or end access if the app does not comply.
+- **The third question matters more than D-067 thought.** III.D.1.c says "you must create exactly one (1) API Project for that API Client". Everyone bringing their own key means one project for each user of the same client. III.D.1.d forbids credentials in an open source project, so one shared project would need a server. The draft now asks this as a full question.
+- **The sentences quoted in D-017 and D-031 still stand.** The policies page was last updated on 2026-11-06, the guide on 2026-09-14.
+
+**Open, for Melih:** apply for the audit, or decide about sharing builds without YouTube's answer. "Source only" (D-065) stays the rule until then.

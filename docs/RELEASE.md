@@ -1,6 +1,6 @@
 # What a public release would take
 
-vibes is public as source only (D-065): whoever wants it clones the repository and builds it. This page lists what stands between that and an app a stranger installs in a minute and trusts, and what Melih has decided about it (D-067). Its first two steps are built (D-068, D-069, 2026-12-18); the rest is not, and until it is, "source only" stays the rule.
+vibes is public as source only (D-065): whoever wants it clones the repository and builds it. This page lists what stands between that and an app a stranger installs in a minute and trusts, and what Melih has decided about it (D-067). Its first three steps are built (D-068 to D-070, D-072); the rest is not, and until it is, "source only" stays the rule.
 
 Written on 2026-12-17. Homebrew's rule about Gatekeeper and YouTube's audit forms were looked up that day. The Apple Developer Program's price, and what macOS does with an app that is not notarized, are from memory. All of it must be checked again before acting on it. "D-0xx" is an entry in `docs/DECISIONS.md`.
 
@@ -88,7 +88,7 @@ The notice and Homebrew are enough to start with.
 - **TheAudioDB's terms** read again: the app uses its free public key (D-032), which may not be meant for an app many people install.
 - **Names and logos:** no Spotify or YouTube logo in the icon or on a page, and the "not affiliated" line wherever the app is described.
 - **An About window** with the version, the license, the credits the data sources ask for, and the links above. Done (D-068).
-- **For the repository:** a changelog, where to report a security problem, and a template for bug reports that asks for the trace, which never names a track.
+- **For the repository:** a changelog, where to report a security problem, and a template for bug reports that asks for the trace, which never names a track. Done (D-072).
 
 ## 6. The page people land on
 
@@ -103,11 +103,11 @@ Builds are for Apple Silicon only, and the app was tested on macOS 27 only. A un
 - **It is for people who find it on GitHub:** at ease with a terminal, and able to make a YouTube API key of their own.
 - **A signed and notarized app, installed with Homebrew or from a disk image.** That means the Apple Developer Program, and GitHub Releases once the duties of section 5 are met. The installer that builds on the user's Mac is not built.
 - **Everyone brings their own key,** and the setup guides them to it. No shared key, no server.
-- **YouTube is asked the two policy questions** while the work goes on. The message is drafted in [`YOUTUBE-QUESTIONS.md`](YOUTUBE-QUESTIONS.md), for Melih to send. He decides about sharing builds when the answer is there, or after a wait he sets.
+- **YouTube is asked the two policy questions** while the work goes on. The message is drafted in [`YOUTUBE-QUESTIONS.md`](YOUTUBE-QUESTIONS.md), for Melih to send. He decides about sharing builds when the answer is there, or after a wait he sets. Since then it turned out that YouTube takes such questions only through a compliance audit (D-073).
 
 ## The order of the work
 
-1. **The duties of section 5,** the About window, and real version numbers. Done (D-068): the three duties, the About window and version 0.1.0. The changelog, the security contact and the bug-report template are still to do.
+1. **The duties of section 5,** the About window, and real version numbers. Done (D-068, D-072).
 2. **The key step of the setup,** as in section 3. Done (D-069).
 3. **M8, demo mode,** as the first thing a new user sees. Done (D-070): "Agree and watch a demo" on the welcome step.
 4. **Signing and notarization.**
@@ -120,7 +120,7 @@ Steps 1 to 3 need nothing from outside. Step 4 waits for the membership, and ste
 **Only Melih can do these:**
 
 - Join the Apple Developer Program, and make the Developer ID certificate and the notary credentials on the Mac that builds.
-- Send the message to YouTube, and say what its answer means for sharing builds.
+- Apply for YouTube's compliance audit with the message, or decide without it (D-073), and say what that means for sharing builds.
 - Create the tap's repository, or say that it may be created.
 
 ## Still open

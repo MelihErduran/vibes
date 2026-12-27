@@ -1,14 +1,21 @@
-# Two questions for YouTube
+# Questions for YouTube
 
-A draft, for Melih to send; nothing has been sent. It asks YouTube's API Services team the two questions that D-017 and D-031 left open, before any build of vibes is shared (D-067). When it is sent, and when an answer comes, both are recorded here and in `docs/DECISIONS.md`.
+A draft, for Melih to send; nothing has been sent. It asks YouTube's API Services team the two questions that D-017 and D-031 left open, and a third about API keys, before any build of vibes is shared (D-067). When it is sent, and when an answer comes, both are recorded here and in `docs/DECISIONS.md`.
 
-**Where it goes:** YouTube's API Services support form, <https://support.google.com/youtube/contact/yt_api_form>. Check on the day that this is still the form for policy questions.
+**Where it goes is open (D-073).** YouTube has no form for policy questions that we could find. This page used to name <https://support.google.com/youtube/contact/yt_api_form>, but that is the "Audit and Quota Extension Form": an application for a compliance audit. YouTube's compliance guide sends anyone "unsure whether your service is allowed" to that audit. It asks for more than this message:
+
+- The applicant's legal name and postal address, and a contact.
+- The Google Cloud project number, the daily quota and a reason for it.
+- An architecture diagram, a user flow diagram and screenshots, the privacy policy's among them.
+- Attestations, one of them that Google may suspend or end access if the app does not comply.
+
+If Melih applies, the message below goes into the form's description of the work (at most 5,000 characters). He submits it himself, because he signs the attestations.
 
 **Before sending:**
 
-- Read the quoted sentences again on YouTube's own pages. They were read on 2026-12-13, and the policies last changed on 1 June 2026 (D-031).
+- Read the quoted sentences again on YouTube's own pages. They were last read, unchanged, on 2026-12-27; the policies page said it was last updated on 2026-11-06.
 - Fill in the name, the contact address and the Google Cloud project number.
-- Decide about the third question. It is not in D-017 or D-031: it came up while planning the release, and it can be left out.
+- Keep the third question. The policies ask for "exactly one (1) API Project" for each API client (III.D.1.c), and vibes has every user make their own (D-073).
 
 ## The message
 
@@ -16,7 +23,7 @@ A draft, for Melih to send; nothing has been sent. It asks YouTube's API Service
 
 Hello,
 
-I am the developer of vibes, an open-source app for macOS (MIT license, <https://github.com/MelihErduran/vibes>). Before I offer builds of it to others, I would like to be sure that it complies with the YouTube API Services Terms and Developer Policies. I have two questions.
+I am the developer of vibes, an open-source app for macOS (MIT license, <https://github.com/MelihErduran/vibes>). Before I offer builds of it to others, I would like to be sure that it complies with the YouTube API Services Terms and Developer Policies. I have three questions.
 
 **What the app does.** While the user's own Spotify desktop app plays a song, vibes shows the official music video for that song in the YouTube embedded player.
 
@@ -32,7 +39,7 @@ I am the developer of vibes, an open-source app for macOS (MIT license, <https:/
 
 **Question 2: choosing which video to embed.** Policy III.E.4.h says that API clients must not "access or use API Data to create new or derived data or metrics". To choose the official video among the search results, vibes gives each result a score from its title, channel and length, and sorts it into a kind (music video, lyric video, live clip). It also compares the channel with the artist's official channel as MusicBrainz and Wikidata name it. The view count earns no points; it only orders results that are otherwise equal. The score and the kind are used to pick the video and for nothing else: they are not shown to users as facts about a video, and are not exported. Is that permitted?
 
-**Question 3 (optional): each user's own API key.** Because the app is open source and has no server, each user creates an API key in a Google Cloud project of their own. Is that acceptable, or should an app like this use a single project?
+**Question 3: each user's own API key.** Policy III.D.1.c asks for "exactly one (1) API Project" for each API client, and III.D.1.d forbids API credentials in open source projects. Because the app is open source and has no server, each user creates an API key in a Google Cloud project of their own. Is that acceptable, or what should an app like this do instead?
 
 If any of this is not permitted, I would be grateful to know what would have to change.
 
