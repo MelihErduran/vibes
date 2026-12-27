@@ -126,8 +126,15 @@ Two more checks run the real app:
 - `npm run smoke -- packaged` plays a real YouTube video with a made-up song and checks the sync, the window and the security policies. It needs the network, a screen, and `npm run package` first.
 - `npm run live` operates the Spotify on your Mac (it mutes, plays, pauses, seeks, skips and quits it, then puts it back) and checks that vibes noticed. Read the top of [`live-check.mjs`](scripts/live-check.mjs) before you run it.
 
+## Reporting a problem
+
+[Open an issue](https://github.com/MelihErduran/vibes/issues/new/choose). The bug report asks for a trace, which vibes prints when it is started from a terminal with `VIBES_TRACE=1`: the form has the command. A trace holds times and numbers, and never names a song, an artist or a video.
+
+Report a security problem [privately](SECURITY.md) instead.
+
 ## Documentation
 
+- [`CHANGELOG.md`](CHANGELOG.md): what changed in each version.
 - [`docs/DECISIONS.md`](docs/DECISIONS.md): every notable decision with its reasons and measurements. The D-numbers above are its entries.
 - [`docs/BRIEF.md`](docs/BRIEF.md): the plan the app was built from.
 - [`docs/NEXT.md`](docs/NEXT.md): status, roadmap and known gaps.

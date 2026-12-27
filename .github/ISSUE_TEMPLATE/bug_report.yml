@@ -1,0 +1,72 @@
+name: Bug report
+description: Something in vibes does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. You do not have to say what you were listening to, unless the bug is about one song. A screenshot of vibes shows the song's name. Never post your YouTube API key.
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: And what you expected instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      placeholder: |
+        1. Play a song in Spotify
+        2. Put vibes in full screen
+        3. …
+
+  - type: input
+    id: version
+    attributes:
+      label: Version of vibes
+      description: The commit you built. `git rev-parse --short HEAD` prints it.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: run
+    attributes:
+      label: How you run it
+      options:
+        - The app, built with npm run package
+        - npm run dev
+    validations:
+      required: true
+
+  - type: input
+    id: mac
+    attributes:
+      label: Your Mac and its macOS version
+      placeholder: MacBook Air M2, macOS 27.2
+    validations:
+      required: true
+
+  - type: markdown
+    attributes:
+      value: |
+        ### A trace
+
+        It helps most when the video is late, does not start or does not follow Spotify. Quit vibes, then start it from the repository's folder in a terminal:
+
+        ```sh
+        VIBES_TRACE=1 release/mac-arm64/vibes.app/Contents/MacOS/vibes > vibes-trace.txt
+        ```
+
+        With `npm run dev`, use `VIBES_TRACE=1 npm run dev > vibes-trace.txt`. macOS may ask whether the terminal can control Spotify. Make the bug happen, then quit vibes.
+
+        The trace never names a song, an artist or a video. It does hold times, how long each song is, and where in it you were.
+
+  - type: textarea
+    id: trace
+    attributes:
+      label: Trace
+      description: Drag vibes-trace.txt into this field.
