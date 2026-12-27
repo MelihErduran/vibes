@@ -1078,4 +1078,4 @@ D-067 has Melih send YouTube the open questions, and the draft named a form for 
 - **The third question matters more than D-067 thought.** III.D.1.c says "you must create exactly one (1) API Project for that API Client". Everyone bringing their own key means one project for each user of the same client. III.D.1.d forbids credentials in an open source project, so one shared project would need a server. The draft now asks this as a full question.
 - **The sentences quoted in D-017 and D-031 still stand.** The policies page was last updated on 2026-11-06, the guide on 2026-09-14.
 
-**Open, for Melih:** apply for the audit, or decide about sharing builds without YouTube's answer. "Source only" (D-065) stays the rule until then.
+**Melih's decision, 2026-12-27:** he works on the application for the audit himself. Open until YouTube answers; "source only" (D-065) stays the rule until then.

@@ -27,7 +27,7 @@ Last updated: 2026-12-27.
 ### Next
 
 - **The README's animations,** recorded again with `VIBES_DEMO=1` (D-070). The two there are from 2026-12-16, before "Video from YouTube" was under the player.
-- **A release people can install** (D-067, `docs/RELEASE.md`): signed and notarized, installed with Homebrew, everyone with their own key. Its first three steps are done (D-068, D-069, D-070, D-072): the terms accepted in the setup, YouTube named as the source, an About window, version 0.1.0, a changelog, a security contact, a bug-report form, a guided key step with a check at once, and the demo as a new user's first screen. Waiting on Melih: the Apple Developer Program, and whether to apply for YouTube's compliance audit, the only way found to ask it the policy questions (D-073). Before the first release: the two live checks that have not passed since D-064 (above).
+- **A release people can install** (D-067, `docs/RELEASE.md`): signed and notarized, installed with Homebrew, everyone with their own key. Its first three steps are done (D-068, D-069, D-070, D-072): the terms accepted in the setup, YouTube named as the source, an About window, version 0.1.0, a changelog, a security contact, a bug-report form, a guided key step with a check at once, and the demo as a new user's first screen. With Melih: the application for YouTube's compliance audit, the only way found to ask it the policy questions (D-073), and the Apple Developer Program. Before the first release: the two live checks that have not passed since D-064 (above).
 
 ### Later
 
