@@ -573,6 +573,8 @@ export function createSmoke(outFile: string): Smoke {
     } else {
       if (played !== 'met') failures.push('did-not-play-in-full-window');
       if (step.interruptions.length > 0) failures.push('resizing-interrupted-the-video');
+      // It goes by what the strip did, and that waits while macOS has the window hidden.
+      if (!step.filled) failures.push('player-did-not-fill-the-display');
     }
     if (step.player?.whole !== true) failures.push('player-not-whole-in-full-window');
     if (step.playerMoved) failures.push('player-moved-for-the-strip');
@@ -581,7 +583,6 @@ export function createSmoke(outFile: string): Smoke {
     if (!step.stripOverPlayer) failures.push('strip-not-over-the-foot-of-the-player');
     if (!step.roomForStripThatStays) failures.push('no-room-for-a-strip-that-stays');
     if (!shownFirst || !step.stripUnderPlayer) failures.push('strip-did-not-show');
-    if (!step.filled) failures.push('player-did-not-fill-the-display');
     if (!step.stripWent) failures.push('strip-stayed-in-full-screen');
     if (!step.stripCameBack) failures.push('strip-did-not-come-back');
     if (loads !== loadsBefore) failures.push('player-reloaded-for-full-window');
