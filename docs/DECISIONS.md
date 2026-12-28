@@ -792,7 +792,7 @@ D-052 left the first play to be cured: the video 0.2 s ahead, in step only after
 
 Checked: closing, the Dock, a second start, closing from full screen and quitting, in the running app with the page's state kept; setup from start to player; recording and resetting a shortcut; all six registered with macOS; the smoke check on the app signed with this Mac's certificate. `npm run live` on the finished version: every step passed, at the third try. The first found Spotify playing and the second could not mute it, a moment after it had been paused; both stopped before playing anything. Not checked: a press of the real hotkeys, and the menu bar's menu on screen (`docs/NEXT.md`).
 
-## D-057 · 2026-12-15 · The icons: "Levels", for now
+## D-057 · 2026-12-15 · The icons: "Levels", for now (superseded by D-076)
 
 Melih chose option B, sound levels in the shape of a play button, for the app and the menu bar, and wants to be able to change it later. So the drawings are the source, and everything else is made from them:
 
@@ -1124,3 +1124,14 @@ On a display taller than 16:9, such as a MacBook's, the video has a bar above an
 What the cut takes from YouTube's own title and logo, which show for the first 4 s of a video (D-062), measured with a player of 1680x945: the channel's picture, the edge of the title's first letter, the share button, and the right third of the logo. A larger display cuts more: at 1800x1130 it is 104 px on each side, which reaches further into the title and takes more than half of the logo.
 
 `src/renderer/src/layout/player-box.ts` decides it, and its tests hold it to these limits. The smoke check (`--full`) tries it on a page laid out as on a 16:10 display. On 2026-12-28 it was also looked at on a MacBook's own display, at 1800x1130, with the demo.
+
+## D-076 · 2026-12-28 · The logo: Melih's rounded V
+
+Melih supplied his own logo, which replaces "Levels" (D-057) everywhere. The old drawings and the page of options are gone.
+
+- **The app's icon** is his `build/icons/vibes-icon.icns`, taken as it is. It has the rounded shape and the margin macOS expects, and nothing makes it any more.
+- **The menu bar's** is made from `build/icons/vibes-mark-black.svg` by `npm run icons`, 13 points high like the one before it.
+- **The picture for shared links** (`docs/images/social-preview.png`) has the white V where the old icon was. The rest of the picture is unchanged.
+- **Taken out of the SVG:** its Content Credentials (C2PA), about 7.5 KB that say where the file came from. The shape is untouched, and Melih keeps the originals.
+
+**Not seen:** the icons in the real Dock and menu bar. Both were looked at as pictures, the app's as macOS 27 draws it for the packaged app.

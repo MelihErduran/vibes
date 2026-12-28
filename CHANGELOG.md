@@ -28,6 +28,7 @@ The first version. There is no download yet: you build it from the source, as th
 
 **The app**
 
+- The logo, a rounded V, as the app's icon and in the menu bar.
 - A menu bar icon, global hotkeys you can change, and open at login.
 - The Library: every song vibes kept something for, with its videos, and your say in each of them.
 - A first-run setup that explains the permission to read Spotify and guides you to a YouTube API key, which is checked as soon as you paste it.
