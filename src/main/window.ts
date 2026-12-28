@@ -21,6 +21,9 @@ export function windowMinimum(debugPanel: boolean): { width: number; height: num
   return { width: 520, height: debugPanel ? 480 : 427 };
 }
 
+/** The three buttons, in the middle of the title bar's row, which is 40 px high. */
+export const WINDOW_BUTTONS = { x: 16, y: 14 } as const;
+
 export function createMainWindow({
   preload,
   url,
@@ -34,8 +37,7 @@ export function createMainWindow({
     // The page draws the title bar's row itself, so that the mini player can do without one: a
     // window cannot gain or lose its frame later, and a second window would load the player anew.
     titleBarStyle: 'hidden',
-    // In the middle of that row, which is 40 px high.
-    trafficLightPosition: { x: 16, y: 14 },
+    trafficLightPosition: WINDOW_BUTTONS,
     backgroundColor: '#08080a',
     webPreferences: {
       preload,

@@ -56,6 +56,7 @@ export interface ViewWindow {
   setMaximizable(allowed: boolean): void;
   /** macOS only: the three buttons in the corner. */
   setWindowButtonVisibility?(visible: boolean): void;
+  setWindowButtonPosition?(position: { x: number; y: number }): void;
   on(event: ViewEvent, listener: () => void): unknown;
   once(event: 'closed', listener: () => void): unknown;
 }
@@ -83,6 +84,8 @@ export interface ViewController {
 export interface ViewOptions {
   store: Pick<Store, 'getSetting' | 'setSetting'>;
   normalMinimum: Size;
+  /** Where the three buttons are. macOS forgets it while they are hidden. */
+  buttons: { x: number; y: number };
   displays: () => ViewDisplay[];
   /** The display most of `bounds` is on. */
   displayOf: (bounds: Box) => ViewDisplay;
@@ -221,6 +224,7 @@ export function createViewController(options: ViewOptions): ViewController {
     home = null;
     applyNormalMinimum(target);
     target.setWindowButtonVisibility?.(true);
+    target.setWindowButtonPosition?.(options.buttons);
     target.setMaximizable(true);
     target.setFullScreenable(true);
     update({ mode: 'normal' });

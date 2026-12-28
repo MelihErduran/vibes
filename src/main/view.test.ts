@@ -24,6 +24,7 @@ const WIDE: ViewDisplay = {
 };
 const HOME: Box = { x: 100, y: 100, width: 1280, height: 800 };
 const NORMAL = { width: 520, height: 403 };
+const BUTTONS = { x: 16, y: 14 };
 
 /** A window that does as it is told, and goes full screen when the test says it has. */
 class FakeWindow implements ViewWindow {
@@ -33,6 +34,7 @@ class FakeWindow implements ViewWindow {
   onTop = false;
   ratio = 0;
   buttons = true;
+  buttonsAt: { x: number; y: number } | null = BUTTONS;
   destroyed = false;
   private readonly listeners = new Map<string, (() => void)[]>();
 
@@ -58,6 +60,10 @@ class FakeWindow implements ViewWindow {
   setMaximizable = () => undefined;
   setWindowButtonVisibility = (visible: boolean) => {
     this.buttons = visible;
+    this.buttonsAt = null;
+  };
+  setWindowButtonPosition = (position: { x: number; y: number }) => {
+    this.buttonsAt = position;
   };
   on = (event: string, listener: () => void) => {
     this.listeners.set(event, [...(this.listeners.get(event) ?? []), listener]);
@@ -75,6 +81,7 @@ function harness(more: Partial<ViewOptions> = {}, screens: ViewDisplay[] = [BUIL
   const controller = createViewController({
     store,
     normalMinimum: NORMAL,
+    buttons: BUTTONS,
     displays: () => screens,
     displayOf: ({ x }) =>
       screens.find(({ workArea }) => x >= workArea.x && x < workArea.x + workArea.width) ??
@@ -134,7 +141,7 @@ describe('the mini player', () => {
     controller.setMode('normal');
     expect(window.bounds).toEqual(HOME);
     expect(window.minimum).toEqual(NORMAL);
-    expect(window).toMatchObject({ onTop: false, buttons: true, ratio: 0 });
+    expect(window).toMatchObject({ onTop: false, buttons: true, buttonsAt: BUTTONS, ratio: 0 });
     expect(states.map(({ mode }) => mode)).toEqual(['mini', 'normal']);
   });
 

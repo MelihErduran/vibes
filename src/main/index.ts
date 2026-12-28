@@ -67,7 +67,7 @@ import { createSyncSettings } from './sync-settings';
 import { tracerFromEnvironment } from './trace';
 import { createTrackGate } from './track-gate';
 import { createViewController, type ViewController } from './view';
-import { createMainWindow, windowMinimum } from './window';
+import { createMainWindow, WINDOW_BUTTONS, windowMinimum } from './window';
 import { watchWindowShown, type WindowShownWatcher } from './window-shown';
 
 app.setName(APP_NAME);
@@ -273,6 +273,7 @@ function createView(store: AppStore['store']): ViewController {
   const controller = createViewController({
     store,
     normalMinimum: windowMinimum(false),
+    buttons: WINDOW_BUTTONS,
     displays: () => screen.getAllDisplays(),
     displayOf: (bounds) => screen.getDisplayMatching(bounds),
     askForDisplay: (displays, checkedId, chosen) => {
