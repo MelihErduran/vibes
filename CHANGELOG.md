@@ -20,11 +20,14 @@ The first version. There is no download yet: you build it from the source, as th
 **The window**
 
 - Normal, full screen and a mini player.
-- In full screen the song's name fades in for a few seconds when the song changes or the mouse moves, and the video stays as it is. A setting keeps the name there. YouTube's title and logo do not come up with the mouse there, and a click on the video does nothing, a "Skip" button on an ad included. With YouTube's own controls on, the video takes clicks there too.
+- Its colours come from the song's cover, behind panels of soft glass. Buttons have icons, and their words show when the mouse rests on them.
+- One button, "Video and sync", opens the controls for the video, its offset and the lyrics' times over the song. A dot on it says that the sync is not confirmed yet.
+- In full screen the song's name fades in on a small plate for a few seconds when the song changes or the mouse moves, and the video stays as it is. A setting keeps the name there. YouTube's title and logo do not come up with the mouse there, and a click on the video does nothing, a "Skip" button on an ad included. With YouTube's own controls on, the video takes clicks there too.
 - A setting that fills a MacBook's display with the video in full screen, by cutting off its left and right edges.
-- Synced lyrics from LRCLIB beside the video or the cover. Their times can be shifted for each song.
+- Synced lyrics from LRCLIB beside the video or the cover, over the full height of the window. Their times can be shifted for each song.
 - "Cover" shows the album cover instead of the video, for one song or for all of them.
 - YouTube's own controls, as a setting.
+- A debug panel, as a setting, off at first: the clock, the sync and the match in numbers.
 
 **The app**
 
