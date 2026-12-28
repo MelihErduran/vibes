@@ -3,6 +3,7 @@
  * They are about vibes's own window only; nothing here touches playback (D-020).
  */
 import type { ViewState } from '@shared/view';
+import { IconButton } from '../icons/IconButton';
 
 /** A button that stays down while what it stands for shows. */
 export interface Toggle {
@@ -23,80 +24,73 @@ export function ViewButtons({ view, cover, lyrics }: ViewButtonsProps) {
   return (
     <div className="view-buttons" role="group" aria-label="View">
       {mode !== 'mini' && cover !== null && (
-        <button
-          type="button"
-          aria-pressed={cover.on}
-          title="Show the cover instead of the video, for this song"
+        <IconButton
+          icon="cover"
+          word="Cover"
+          sentence="Show the cover instead of the video, for this song"
+          pressed={cover.on}
           onClick={cover.press}
-        >
-          Cover
-        </button>
+        />
       )}
       {lyrics !== null && (
-        <button
-          type="button"
-          aria-pressed={lyrics.on}
-          title="Show the lyrics, for this song. The video makes room for them if it has to"
+        <IconButton
+          icon="lyrics"
+          word="Lyrics"
+          sentence="Show the lyrics, for this song. The video makes room for them if it has to"
+          pressed={lyrics.on}
           onClick={lyrics.press}
-        >
-          Lyrics
-        </button>
+        />
       )}
       {mode === 'normal' && (
         <>
-          <button
-            type="button"
-            title="A small window that stays above the others"
+          <span className="icon-gap" />
+          <IconButton
+            icon="mini"
+            word="Mini"
+            sentence="A small window that stays above the others"
             onClick={() => {
               window.vibes.setViewMode('mini');
             }}
-          >
-            Mini
-          </button>
-          <button
-            type="button"
+          />
+          <IconButton
+            icon="full"
+            word="Full screen"
             onClick={() => {
               window.vibes.setViewMode('full');
             }}
-          >
-            Full screen
-          </button>
+          />
           {manyDisplays && (
-            <button
-              type="button"
-              aria-label="Choose the display for full screen"
-              title="Choose the display for full screen"
+            <IconButton
+              icon="down"
+              word="Choose the display for full screen"
+              className="icon-more"
               onClick={() => {
                 window.vibes.chooseFullScreenDisplay();
               }}
-            >
-              ▾
-            </button>
+            />
           )}
         </>
       )}
       {mode === 'mini' && (
-        <button
-          type="button"
-          aria-pressed={miniOnTop}
-          title="Keep the mini player above other windows"
+        <IconButton
+          icon="on-top"
+          word="On top"
+          sentence="Keep the mini player above other windows"
+          pressed={miniOnTop}
           onClick={() => {
             window.vibes.setMiniOnTop(!miniOnTop);
           }}
-        >
-          On top
-        </button>
+        />
       )}
       {mode !== 'normal' && (
-        <button
-          type="button"
-          title={mode === 'full' ? 'Leave full screen (Esc)' : 'Back to the normal window'}
+        <IconButton
+          icon={mode === 'full' ? 'exit' : 'back'}
+          word={mode === 'full' ? 'Exit' : 'Back'}
+          sentence={mode === 'full' ? 'Leave full screen (Esc)' : 'Back to the normal window'}
           onClick={() => {
             window.vibes.setViewMode('normal');
           }}
-        >
-          {mode === 'full' ? 'Exit' : 'Back'}
-        </button>
+        />
       )}
     </div>
   );

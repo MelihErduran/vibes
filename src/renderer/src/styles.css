@@ -6,8 +6,8 @@
  * now-playing strip, the match controls, the sync controls and the debug panel, which have fixed
  * heights so the arithmetic below always holds:
  *
- *   smallest window 520x433
- *   433 - 32 (title bar) - 30 (the line under the player) - 72 (strip)
+ *   smallest window 520x455
+ *   455 - 32 (title bar) - 30 (the line under the player) - 6 - 76 (strip) - 12
  *       - 2 x 23 (two control rows: 18 + 2 x 2 + 1 each)
  *       - 53 (debug: 2 x 18 + 4 + 2 x 6 + 1)
  *     = 200 >= 200, YouTube's minimum: a 356x200 player at the smallest window size
@@ -31,8 +31,6 @@
   --dim: #6f6f7c;
   --bad: #ff6b6b;
   --attention: #d9a95f;
-  --strip-height: 72px;
-  --art-size: 48px;
   --debug-row: 18px;
   --controls-height: 23px;
   --title-bar-height: 32px;
@@ -88,6 +86,18 @@ body {
   display: grid;
   grid-template-rows: var(--title-bar-height) minmax(230px, 1fr) auto auto auto auto;
   height: 100%;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.app :is(button, input):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.app[data-mode='normal'] {
+  padding: 0 12px;
 }
 
 .app[data-mode='mini'] {
@@ -411,63 +421,49 @@ body {
   margin-bottom: 42cqh;
 }
 
-/* Now playing: its own row under the stage. Everything in it stays inside its own box. */
+/*
+ * The strip: a panel under the stage. What is in it goes by the panel's own width, so that nothing
+ * jumps under the mouse when a button comes or goes.
+ */
+.strip {
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.app[data-mode='normal'] > .strip {
+  margin: 6px 0 12px;
+  border-radius: 16px;
+  background: var(--glass);
+  box-shadow: var(--glass-edge);
+}
+
+/* Now playing: cover, song, clock, buttons, and the progress line at the foot. */
 .now-playing {
   position: relative;
-  display: grid;
-  grid-template-columns: var(--art-size) minmax(0, 1fr) auto auto;
-  gap: 12px;
+  display: flex;
+  gap: 14px;
   align-items: center;
-  height: var(--strip-height);
-  padding: 2px 14px 0;
-  background: var(--panel-clear);
-  overflow: hidden;
-}
-
-.now-playing[data-empty='true'] {
-  grid-template-columns: var(--art-size) minmax(0, 1fr) auto;
-}
-
-/* The top edge of the strip doubles as the progress line. */
-.np-progress {
-  position: absolute;
-  top: 0;
-  right: 0;
-  left: 0;
-  height: 2px;
-  background: var(--line);
-}
-
-.np-progress-fill {
-  height: 100%;
-  background: var(--dim);
-  transform-origin: left;
-  /* Glides between clock redraws (CLOCK_TICK_MS in NowPlaying.tsx). */
-  transition: transform 250ms linear;
-}
-
-.now-playing[data-playing='true'] .np-progress-fill {
-  background: var(--text);
+  height: 76px;
+  padding: 0 14px 6px 12px;
 }
 
 .np-art {
   display: block;
-  width: var(--art-size);
-  height: var(--art-size);
-  border-radius: 3px;
+  flex: none;
+  width: 50px;
+  height: 50px;
+  border-radius: 8px;
   object-fit: cover;
-  background: var(--line);
   user-select: none;
 }
 
+/* Where there is no cover, or it did not load (art/Artwork.tsx). */
 .art-placeholder {
-  border: 1px solid var(--line);
-  background: linear-gradient(135deg, #16161c, var(--bg));
+  background: var(--well);
 }
 
 .np-text {
-  display: grid;
-  gap: 3px;
+  flex: 1;
   min-width: 0;
 }
 
@@ -481,9 +477,10 @@ body {
   display: flex;
   gap: 8px;
   align-items: baseline;
-  color: var(--text-strong);
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 21px;
+  letter-spacing: -0.005em;
 }
 
 .np-name,
@@ -494,7 +491,7 @@ body {
 }
 
 .np-detail {
-  color: var(--dim);
+  color: var(--ink-2);
 }
 
 /* Empty states may need two lines to say where to fix something. */
@@ -507,46 +504,88 @@ body {
 }
 
 .now-playing[data-attention='true'] .np-title {
-  color: var(--attention);
+  color: var(--warn);
 }
 
 .np-tag {
   flex: none;
-  padding: 0 5px;
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  color: var(--dim);
-  font-size: 10px;
-  font-weight: 400;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: var(--lift);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 17px;
+  letter-spacing: 0;
 }
 
 .np-clock {
   display: grid;
-  gap: 3px;
+  flex: none;
   justify-items: end;
   font-variant-numeric: tabular-nums;
 }
 
 .np-state {
-  color: var(--dim);
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  color: var(--ink-2);
+  font-size: 12px;
 }
 
-.np-time {
-  color: var(--text);
-  font-size: 13px;
+.np-progress {
+  position: absolute;
+  right: 14px;
+  bottom: 7px;
+  left: 14px;
+  height: 3px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.14);
+  overflow: hidden;
 }
 
-.now-playing[data-playing='false'] .np-time {
-  color: var(--dim);
+.np-progress-fill {
+  height: 100%;
+  background: rgb(255 255 255 / 0.5);
+  transform-origin: left;
+  /* Glides between clock redraws (CLOCK_TICK_MS in NowPlaying.tsx). */
+  transition: transform 250ms linear;
 }
 
-/* While the demo plays, its buttons come first, apart from the view's (D-070). */
-.strip-buttons {
+.now-playing[data-playing='true'] .np-progress-fill {
+  background: var(--accent);
+}
+
+/* While the demo plays, its buttons come first (D-070). */
+.demo-buttons {
   display: flex;
-  gap: 12px;
+  flex: none;
+  gap: inherit;
+}
+
+/* vibes's own window: cover, lyrics, mini player, full screen. */
+.view-buttons {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  align-items: center;
+  margin-right: -4px;
+  -webkit-app-region: no-drag;
+}
+
+.text-button {
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--lift);
+  color: var(--ink);
+  font: inherit;
+  white-space: nowrap;
+  transition: background 120ms;
+}
+
+.text-button:hover {
+  background: var(--lift-more);
 }
 
 /* A button with an icon in place of its word (icons/IconButton.tsx). */
@@ -603,34 +642,43 @@ body {
   color: rgb(255 255 255 / 0.3);
 }
 
-/* vibes's own window: lyrics, mini player, full screen. */
-.view-buttons {
-  display: flex;
-  gap: 4px;
-  -webkit-app-region: no-drag;
+/* The arrow beside "Full screen". */
+.icon-more {
+  width: 18px;
+  margin-left: -3px;
 }
 
-.view-buttons button {
-  height: 22px;
-  padding: 0 8px;
-  border: 1px solid rgb(255 255 255 / 0.12);
-  border-radius: 4px;
-  background: rgb(8 8 10 / 0.5);
-  color: var(--text);
-  font: inherit;
-  font-size: 11px;
-  white-space: nowrap;
+.icon-more svg {
+  width: 10px;
+  height: 10px;
+  stroke-width: 1.8;
 }
 
-.view-buttons button:hover,
-.view-buttons button:focus-visible {
-  border-color: var(--dim);
-  outline: none;
+/* Between two groups of icons. */
+.icon-gap {
+  width: 10px;
 }
 
-.view-buttons button[aria-pressed='true'] {
-  background: rgb(255 255 255 / 0.16);
-  color: var(--text-strong);
+@container (width < 640px) {
+  .now-playing {
+    gap: 10px;
+  }
+
+  .now-playing:has(.demo-buttons) .np-clock {
+    display: none;
+  }
+
+  .now-playing .icon {
+    width: 28px;
+  }
+
+  .now-playing .icon-more {
+    width: 16px;
+  }
+
+  .icon-gap {
+    width: 4px;
+  }
 }
 
 /* Full screen and the mini player: a smaller strip, without the cover. */
@@ -639,11 +687,7 @@ body {
 }
 
 .app:not([data-mode='normal']) .now-playing {
-  grid-template-columns: minmax(0, 1fr) auto auto;
-}
-
-.app:not([data-mode='normal']) .now-playing[data-empty='true'] {
-  grid-template-columns: minmax(0, 1fr) auto;
+  background: var(--panel-clear);
 }
 
 .app:not([data-mode='normal']) .now-playing[data-empty='true'] .np-detail {
@@ -696,12 +740,8 @@ body {
   pointer-events: none;
 }
 
-.strip[data-over-player='true'] .now-playing {
+.app[data-mode='full'] > .strip[data-over-player='true'] .now-playing {
   background: none;
-}
-
-.strip[data-over-player='true'] :is(.np-detail, .np-tag, .np-time) {
-  color: var(--text);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -740,6 +780,21 @@ body {
 .app[data-mode='full'] .np-title {
   flex: none;
   max-width: 60%;
+  font-size: 14px;
+}
+
+.app:not([data-mode='normal']) .np-progress {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  border-radius: 0;
+}
+
+.app[data-mode='full'] .icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
 }
 
 .app[data-mode='full'] .np-state {
@@ -751,18 +806,24 @@ body {
 }
 
 .app[data-mode='mini'] .now-playing {
-  grid-template-columns: minmax(0, 1fr) auto;
   height: var(--mini-strip-height);
   padding: 2px 10px 0 12px;
   -webkit-app-region: drag;
 }
 
-.app[data-mode='mini'] .np-text {
-  gap: 1px;
-}
-
 .app[data-mode='mini'] .np-title {
   font-size: 13px;
+  line-height: 17px;
+}
+
+.app[data-mode='mini'] .np-detail {
+  font-size: 12px;
+  line-height: 15px;
+}
+
+.app[data-mode='mini'] .icon {
+  width: 30px;
+  height: 30px;
 }
 
 .app[data-mode='mini'] .np-clock {
@@ -783,6 +844,7 @@ body {
   display: flex;
   gap: 8px;
   align-items: center;
+  margin: 0 -12px;
   height: var(--controls-height);
   padding: 2px 14px;
   border-top: 1px solid var(--line);
@@ -889,6 +951,7 @@ body {
 .debug {
   display: grid;
   gap: 4px;
+  margin: 0 -12px;
   padding: 6px 14px;
   border-top: 1px solid var(--line);
   background: var(--panel);

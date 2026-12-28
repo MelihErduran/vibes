@@ -251,14 +251,8 @@ export function App({ youtubeControls, demo }: AppProps) {
           devBuild={info?.packaged === false}
           tag={demo === null ? null : DEMO_TEXT.tag}
         >
-          {demo !== null && view.mode === 'normal' ? (
-            <div className="strip-buttons">
-              <DemoButtons inSetup={demo === 'setup'} />
-              {viewButtons}
-            </div>
-          ) : (
-            viewButtons
-          )}
+          {demo !== null && view.mode === 'normal' && <DemoButtons inSetup={demo === 'setup'} />}
+          {viewButtons}
         </NowPlaying>
       </div>
       {view.mode === 'normal' && (
