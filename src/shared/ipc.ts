@@ -14,7 +14,7 @@ import type { NowPlayingSnapshot } from './now-playing';
 import type { HostStatus } from './player-protocol';
 import type { Showing } from './showing';
 import type { SyncReport, SyncSettings } from './sync';
-import type { ViewMode, ViewState } from './view';
+import type { FullVideo, ViewMode, ViewState } from './view';
 
 export const IPC = {
   /** UI -> main, request/response. */
@@ -93,6 +93,8 @@ export const IPC = {
   setLyricsBeside: 'view:set-lyrics-beside',
   /** UI -> main, one way: `(stays)`. */
   setStripStays: 'view:set-strip-stays',
+  /** UI -> main, one way: `(fullVideo)`. */
+  setFullVideo: 'view:set-full-video',
   /** UI -> main, request/response: the current `AppSettings`. */
   getAppSettings: 'settings:get',
   /** main -> UI: new `AppSettings`, sent whenever they change. */
@@ -330,6 +332,7 @@ export interface VibesBridge {
   setMiniOnTop(onTop: boolean): void;
   setLyricsBeside(beside: boolean): void;
   setStripStays(stays: boolean): void;
+  setFullVideo(fullVideo: FullVideo): void;
 
   /** The settings. Rejects if the answer is not valid settings. */
   getAppSettings(): Promise<AppSettings>;

@@ -2,7 +2,8 @@
  * The one owner of how the window is shown: normal, full screen, or the mini player
  * (src/shared/view.ts). It moves and sizes the window, and remembers in the store's settings
  * where the mini player was, whether it stays on top, the display chosen for full screen,
- * whether lyrics are wanted beside the video, and whether the strip stays in full screen. The app always starts in the normal window.
+ * whether lyrics are wanted beside the video, whether the strip stays in full screen, and whether
+ * the video fills it. The app always starts in the normal window.
  *
  * Full screen is macOS's own, so the green button and the menu's "Toggle Full Screen" work too:
  * the mode follows the window's events rather than the request. Full screen and the mini player
@@ -13,10 +14,12 @@
  */
 import {
   INITIAL_VIEW,
+  isFullVideo,
   MINI_EXTRA,
   MINI_PLAYER_MIN_WIDTH,
   MINI_PLAYER_WIDTH,
   miniWindowSize,
+  type FullVideo,
   type ViewMode,
   type ViewState,
 } from '@shared/view';
@@ -68,6 +71,7 @@ export interface ViewController {
   setMiniOnTop(onTop: boolean): void;
   setLyricsBeside(beside: boolean): void;
   setStripStays(stays: boolean): void;
+  setFullVideo(fullVideo: FullVideo): void;
   /** A display was connected or disconnected. */
   displaysChanged(): void;
 }
@@ -98,6 +102,7 @@ interface Saved {
   miniOnTop: boolean;
   lyricsBeside: boolean;
   stripStays: boolean;
+  fullVideo: FullVideo;
   mini: Box | null;
   /** By id, or by name when the id is gone: macOS may number a display anew. */
   display: { id: number; label: string } | null;
@@ -113,6 +118,7 @@ export function createViewController(options: ViewOptions): ViewController {
     miniOnTop: saved.miniOnTop,
     lyricsBeside: saved.lyricsBeside,
     stripStays: saved.stripStays,
+    fullVideo: saved.fullVideo,
     manyDisplays: displays().length > 1,
   };
   let window: ViewWindow | null = null;
@@ -300,6 +306,12 @@ export function createViewController(options: ViewOptions): ViewController {
       update({ stripStays });
     },
 
+    setFullVideo(fullVideo) {
+      if (fullVideo === state.fullVideo) return;
+      save({ fullVideo });
+      update({ fullVideo });
+    },
+
     displaysChanged() {
       const manyDisplays = displays().length > 1;
       if (manyDisplays !== state.manyDisplays) update({ manyDisplays });
@@ -364,6 +376,8 @@ function parseSaved(value: unknown): Saved {
       typeof fields.lyricsBeside === 'boolean' ? fields.lyricsBeside : INITIAL_VIEW.lyricsBeside,
     stripStays:
       typeof fields.stripStays === 'boolean' ? fields.stripStays : INITIAL_VIEW.stripStays,
+    // Also for a choice this version does not know, which a later one may have stored.
+    fullVideo: isFullVideo(fields.fullVideo) ? fields.fullVideo : INITIAL_VIEW.fullVideo,
     mini: parseMini(fields.mini),
     display: parseDisplay(fields.display),
   };

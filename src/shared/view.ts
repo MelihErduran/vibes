@@ -10,6 +10,13 @@
 export const VIEW_MODES = ['normal', 'full', 'mini'] as const;
 export type ViewMode = (typeof VIEW_MODES)[number];
 
+/**
+ * How the video sits in full screen: whole, with bars where the display has another shape, or
+ * larger than a display that is taller than 16:9, which then cuts off its edges (D-075).
+ */
+export const FULL_VIDEOS = ['fit', 'fill'] as const;
+export type FullVideo = (typeof FULL_VIDEOS)[number];
+
 export interface ViewState {
   mode: ViewMode;
   /** The mini player stays above other windows. */
@@ -24,6 +31,7 @@ export interface ViewState {
    * song changes or the mouse moves.
    */
   stripStays: boolean;
+  fullVideo: FullVideo;
   /** More than one display is connected, so full screen can be on either. */
   manyDisplays: boolean;
 }
@@ -33,6 +41,7 @@ export const INITIAL_VIEW: ViewState = {
   miniOnTop: true,
   lyricsBeside: false,
   stripStays: false,
+  fullVideo: 'fit',
   manyDisplays: false,
 };
 
@@ -65,10 +74,14 @@ export function isViewMode(value: unknown): value is ViewMode {
   return VIEW_MODES.some((mode) => mode === value);
 }
 
+export function isFullVideo(value: unknown): value is FullVideo {
+  return FULL_VIDEOS.some((choice) => choice === value);
+}
+
 /** Checks a state that crossed the process boundary, and rebuilds it from the known fields. */
 export function parseViewState(value: unknown): ViewState | null {
   if (typeof value !== 'object' || value === null) return null;
-  const { mode, miniOnTop, lyricsBeside, stripStays, manyDisplays } = value as Record<
+  const { mode, miniOnTop, lyricsBeside, stripStays, fullVideo, manyDisplays } = value as Record<
     string,
     unknown
   >;
@@ -77,9 +90,10 @@ export function parseViewState(value: unknown): ViewState | null {
     typeof miniOnTop !== 'boolean' ||
     typeof lyricsBeside !== 'boolean' ||
     typeof stripStays !== 'boolean' ||
+    !isFullVideo(fullVideo) ||
     typeof manyDisplays !== 'boolean'
   ) {
     return null;
   }
-  return { mode, miniOnTop, lyricsBeside, stripStays, manyDisplays };
+  return { mode, miniOnTop, lyricsBeside, stripStays, fullVideo, manyDisplays };
 }

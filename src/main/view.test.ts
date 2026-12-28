@@ -234,17 +234,31 @@ describe('full screen', () => {
 });
 
 describe('the rest of the view', () => {
-  it('remembers lyrics beside the video, and whether the strip stays in full screen', () => {
+  it('remembers lyrics beside the video, the strip that stays, and a video that fills', () => {
     const { controller, store, states } = harness();
     controller.setLyricsBeside(true);
     controller.setLyricsBeside(true);
     controller.setStripStays(true);
     controller.setStripStays(true);
-    expect(states).toHaveLength(2);
+    controller.setFullVideo('fill');
+    controller.setFullVideo('fill');
+    expect(states).toHaveLength(3);
     expect(harness({ store }).controller.current()).toMatchObject({
       lyricsBeside: true,
       stripStays: true,
+      fullVideo: 'fill',
     });
+  });
+
+  it('shows the whole video when the stored choice is one it does not know', () => {
+    const { store } = harness();
+    for (const fullVideo of [undefined, true, 'more', { choice: 'fill' }]) {
+      store.setSetting(VIEW_SETTINGS_KEY, { stripStays: true, ...(fullVideo && { fullVideo }) });
+      expect(harness({ store }).controller.current()).toMatchObject({
+        stripStays: true,
+        fullVideo: 'fit',
+      });
+    }
   });
 
   it('reads damaged settings field by field', () => {

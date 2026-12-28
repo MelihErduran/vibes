@@ -37,7 +37,7 @@ import type { NowPlayingSnapshot } from '@shared/now-playing';
 import { isVideoId, isVideoUnplayable, parseHostStatus } from '@shared/player-protocol';
 import { isLyricsShiftSeconds } from '@shared/showing';
 import { isOffsetSeconds, isOutputLatencySeconds, parseSyncReport } from '@shared/sync';
-import { isViewMode } from '@shared/view';
+import { isFullVideo, isViewMode } from '@shared/view';
 import type { AppSettingsOwner } from './app-settings';
 import type { LibraryOwner } from './library/library';
 import type { MatchController } from './resolver/controller';
@@ -421,6 +421,11 @@ export function registerIpc({
   ipcMain.on(IPC.setStripStays, (event, stays: unknown) => {
     if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
     if (typeof stays === 'boolean') view.setStripStays(stays);
+  });
+
+  ipcMain.on(IPC.setFullVideo, (event, fullVideo: unknown) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    if (isFullVideo(fullVideo)) view.setFullVideo(fullVideo);
   });
 
   // ---- The settings window and the first-run setup ----
