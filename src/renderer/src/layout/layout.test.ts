@@ -54,13 +54,27 @@ describe('layoutFor', () => {
     expect(layout(1280, 597, { lyrics: false, lyricsWanted: true })).toEqual(NONE);
   });
 
-  it('splits the space between cover and lyrics when there is no video', () => {
-    expect(layout(1280, 597, { video: false })).toEqual({
+  it('splits a full screen between cover and lyrics when there is no video', () => {
+    expect(layout(1920, 1080, { video: false, mode: 'full' })).toEqual({
       left: 0,
-      right: 640,
+      right: 960,
       lyricsShown: true,
       lyricsButton: true,
     });
+  });
+
+  it('gives lyrics the same column beside the cover as beside a video in the normal window', () => {
+    for (const [width, height] of [
+      [1280, 597],
+      [1600, 700],
+      [2560, 900],
+      [600, 263],
+    ] as const) {
+      const besideVideo = layout(width, height, { lyricsWanted: true });
+      const besideCover = layout(width, height, { video: false });
+      expect(besideVideo.right).toBeGreaterThan(0);
+      expect(besideCover).toEqual({ ...besideVideo, left: 0 });
+    }
     expect(layout(1280, 597, { video: false, lyricsWanted: false })).toEqual({
       ...NONE,
       lyricsButton: true,

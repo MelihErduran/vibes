@@ -112,6 +112,43 @@ body {
   grid-template-rows: minmax(200px, 1fr);
 }
 
+/*
+ * Two columns: the lyrics' (App.tsx), and the rest. `.middle` keeps both, with the lyrics' room
+ * left free in it, so that the player keeps its place in the page.
+ */
+.app > :is(.title-bar, .middle, .debug) {
+  grid-column: 1 / -1;
+}
+
+.app > .strip {
+  grid-column: 1;
+}
+
+.app > .lyrics {
+  grid-row: 1;
+  grid-column: 2;
+}
+
+.app[data-mode='normal'] > .title-bar {
+  grid-row: 1;
+}
+
+.app[data-mode='normal'] > .middle {
+  grid-row: 2;
+}
+
+.app[data-mode='normal'] > .strip {
+  grid-row: 3;
+}
+
+.app[data-mode='normal'] > .debug {
+  grid-row: 4;
+}
+
+.app[data-mode='normal'] > .lyrics {
+  grid-row: 2 / 4;
+}
+
 /* The window has no title bar of its own (src/main/window.ts): this row stands in for it. */
 .title-bar {
   -webkit-app-region: drag;
@@ -132,6 +169,7 @@ body {
 
 /* Between the title bar and the strip: cover, player, lyrics. The widths come from layout.ts. */
 .middle {
+  grid-row: 1;
   display: grid;
   min-width: 0;
   min-height: 0;
@@ -381,59 +419,79 @@ body {
 }
 
 /*
- * The lyrics, beside the player and never over it. The size of the text follows the panel's
- * width. A timed text starts and ends half a panel away from the edges, so that its first and
- * last lines can stand in the middle too.
+ * The lyrics, beside the player and never over it, over the height of the stage and the strip. The
+ * size of the text follows the panel's width. A timed text starts and ends half a panel away from
+ * the edges, so that its first and last lines can stand in the middle too. The text fades out at
+ * both ends inside the panel: a mask on the panel would take its glass along.
  */
 .lyrics {
-  position: relative;
-  min-width: 0;
   min-height: 0;
-  padding: 24px 28px;
+  margin: 0 0 12px 12px;
+  border-radius: 16px;
+  background: var(--glass);
+  box-shadow: var(--glass-edge);
+  overflow: hidden;
+  container-type: size;
+}
+
+.lyrics-text {
+  position: absolute;
+  inset: 0;
+  padding: 0 26px;
   overflow: hidden auto;
   scrollbar-width: none;
-  container-type: size;
-  mask-image: linear-gradient(transparent, #000 14%, #000 86%, transparent);
+  mask-image: linear-gradient(transparent, #000 16%, #000 84%, transparent);
 }
 
 .lyrics-line {
-  margin: 0 0 0.55em;
-  color: var(--text);
-  font-size: clamp(15px, 6.4cqw, 40px);
-  font-weight: 600;
-  line-height: 1.28;
+  margin: 0 0 0.68em;
+  color: rgb(255 255 255 / 0.76);
+  font-size: clamp(16px, 11px + 3.5cqw, 34px);
+  font-weight: 700;
+  line-height: 1.27;
+  letter-spacing: -0.012em;
   overflow-wrap: break-word;
+  text-wrap: pretty;
+  transition: color 260ms ease-out;
 }
 
+.lyrics-line[data-past='true'] {
+  color: rgb(255 255 255 / 0.62);
+}
+
+.lyrics-line[aria-current='true'] {
+  color: #fff;
+}
+
+.lyrics-line:first-child {
+  margin-top: 46cqh;
+}
+
+.lyrics-line:last-child {
+  margin-bottom: 46cqh;
+}
+
+/* A text without times is there to be read as a whole: smaller, and from the top. */
 .lyrics[data-synced='false'] .lyrics-line {
   min-height: 0.7em;
-  font-size: clamp(14px, 4.6cqw, 26px);
+  color: rgb(255 255 255 / 0.85);
+  font-size: clamp(14px, 10px + 1.6cqw, 24px);
   font-weight: 500;
-  opacity: 0.85;
+  letter-spacing: 0;
 }
 
-.lyrics[data-synced='true'] .lyrics-line {
-  opacity: 0.42;
-  transition:
-    opacity 260ms ease-out,
-    color 260ms ease-out;
+.lyrics[data-synced='false'] .lyrics-line:first-child {
+  margin-top: 16cqh;
 }
 
-.lyrics[data-synced='true'] .lyrics-line[data-past='true'] {
-  opacity: 0.26;
+.lyrics[data-synced='false'] .lyrics-line:last-child {
+  margin-bottom: 16cqh;
 }
 
-.lyrics[data-synced='true'] .lyrics-line[aria-current='true'] {
-  color: #fff;
-  opacity: 1;
-}
-
-.lyrics[data-synced='true'] .lyrics-line:first-child {
-  margin-top: 42cqh;
-}
-
-.lyrics[data-synced='true'] .lyrics-line:last-child {
-  margin-bottom: 42cqh;
+@media (prefers-reduced-motion: reduce) {
+  .lyrics-line {
+    transition: none;
+  }
 }
 
 /*
@@ -988,6 +1046,10 @@ body {
   .app[data-mode='full'] > .strip[data-over-player='true'] {
     transition: none;
   }
+}
+
+.app[data-mode='full'] > .lyrics {
+  margin: 12px 12px 12px 0;
 }
 
 /* A mouse at rest: no pointer (strip-presence.ts). */

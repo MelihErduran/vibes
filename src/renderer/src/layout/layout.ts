@@ -10,8 +10,9 @@
  * - room on one side: the lyrics there;
  * - no room: only the video, until the lyrics are asked for.
  *
- * With no video the cover takes its place, and shares the space with the lyrics. Lyrics the user
- * does not want are nowhere.
+ * With no video the cover takes its place. In full screen it shares the space with the lyrics; in
+ * the normal window they have the column they have beside a video, or the strip next to them would
+ * change its width whenever the cover takes over. Lyrics the user does not want are nowhere.
  */
 import type { ViewMode } from '@shared/view';
 
@@ -68,7 +69,7 @@ export interface LayoutInput {
 export interface Layout {
   /** Width of the panel with the cover and the track; 0 for none. */
   left: number;
-  /** Width of the panel with the lyrics; 0 for none. On an ultrawide it may be empty. */
+  /** Width of the lyrics' column, with the gap to it; 0 for none. On an ultrawide it may be empty. */
   right: number;
   /** The lyrics are in the right panel. */
   lyricsShown: boolean;
@@ -92,7 +93,11 @@ export function layoutFor(input: LayoutInput): Layout {
 
   if (!video) {
     if (!lyrics || width < SPLIT_MIN_WIDTH) return NO_PANELS;
-    return beside(Math.floor(width / 2), lyricsWanted !== false);
+    const { right } =
+      mode === 'full'
+        ? { right: Math.floor(width / 2) }
+        : layoutFor({ ...input, video: true, lyricsWanted: true });
+    return right === 0 ? NO_PANELS : beside(right, lyricsWanted !== false);
   }
 
   const spare = width - (height * 16) / 9;

@@ -15,7 +15,6 @@
  */
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { AppInfo } from '@shared/ipc';
-import { NO_LYRICS } from '@shared/lyrics';
 import type { Match } from '@shared/match';
 import { Backdrop } from './art/Backdrop';
 import { useCoverColours } from './art/useCoverColours';
@@ -226,7 +225,12 @@ export function App({ youtubeControls, debugPanel, demo }: AppProps) {
     />
   );
 
-  const colours = { '--accent': tint.colours.accent, '--base': tint.colours.base } as CSSProperties;
+  // The lyrics' panel is as high as the stage and the strip, and the strip ends beside it.
+  const style = {
+    '--accent': tint.colours.accent,
+    '--base': tint.colours.base,
+    gridTemplateColumns: `minmax(0, 1fr) ${String(layout.lyricsShown ? layout.right : 0)}px`,
+  } as CSSProperties;
 
   return (
     <div
@@ -235,7 +239,7 @@ export function App({ youtubeControls, debugPanel, demo }: AppProps) {
       data-mode={view.mode}
       data-debug={debugPanel}
       data-pointer={full ? presence : undefined}
-      style={colours}
+      style={style}
     >
       <Backdrop cover={tint} />
       {view.mode === 'normal' && <TitleBar />}
@@ -256,15 +260,15 @@ export function App({ youtubeControls, debugPanel, demo }: AppProps) {
           artworkUrl={artworkUrl}
           message={shownMessage}
         />
-        {layout.right > 0 && song !== null && (
-          <LyricsPanel
-            key={song.track.uri}
-            lyrics={layout.lyricsShown ? lyrics : NO_LYRICS}
-            anchor={song.anchor}
-            delaySeconds={outputLatencySeconds + showing.song.lyricsShiftSeconds}
-          />
-        )}
       </div>
+      {layout.lyricsShown && song !== null && (
+        <LyricsPanel
+          key={song.track.uri}
+          lyrics={lyrics}
+          anchor={song.anchor}
+          delaySeconds={outputLatencySeconds + showing.song.lyricsShiftSeconds}
+        />
+      )}
       <div
         ref={strip}
         className="strip"
