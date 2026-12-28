@@ -1102,3 +1102,23 @@ What the strip covers while it shows, from the same measurement:
 - **With YouTube's controls on,** one row of the menu under the gear: "Speed". "Quality", which the setting is for, lies just above the strip. The list it opens was not measured; the normal window shows it whole.
 
 `stripPlace` alone decides this (`src/renderer/src/layout/strip-place.ts`): where it says `overPlayer`, saying `needsRoom` brings D-060 back. Its tests hold the exception to full screen, to a strip that goes, and to displays without a bar for it. The smoke check (`--full`) compares the player's rectangle with the strip shown and gone.
+
+## D-075 · 2026-12-28 · Full screen on 16:10: a setting that fills the display
+
+On a display taller than 16:9, such as a MacBook's, the video has a bar above and below it. Melih asked for a setting that has it fill the display instead: "Fill the display with the video in full screen", off by default. The player gets larger until it covers the display, still 16:9 and in the middle, and the window cuts off what is too much. At 1512x945 that is 84 px, or 5% of the picture, on each side.
+
+**YouTube's terms do not allow this.** The Developer Policies forbid to "modify, build upon, or block any portion or functionality of a YouTube player" (III.I.6), and the Required Minimum Functionality forbids changes to the player "that are not explicitly described by the API documentation". Read on 2026-12-28.
+
+**Melih's decision, 2026-12-28,** knowing that: the app may do it where the user turned it on, in full screen, on a display taller than 16:9, and nowhere else. The normal window and the mini player never crop.
+
+**To be looked at again before** the application for YouTube's audit (D-073) and before any public release (D-067), like D-074.
+
+- **The strip** has no bar then, so it lies over the foot of the video as on a 16:9 display (D-074), and the video does not move for it. A strip that always shows keeps its own 40 px, and the video fills the rest.
+- **Not while YouTube's own controls are on** (D-063): the ends of their bar would be cut off.
+- **Not beside a panel.** With lyrics beside the video, filling a MacBook's display would cut off a third of the picture, and on an ultrawide a quarter or more. Those stay as they are.
+- **The player is not loaded again** when the setting changes: only its size does, and the frame keeps its place on the page (D-051).
+- **Stored by name,** `fit` or `fill`, and not as a yes or no, because a third choice is planned: the area beside a MacBook's notch too. A name this version does not know is read as `fit`.
+
+What the cut takes from YouTube's own title and logo, which show for the first 4 s of a video (D-062), measured with a player of 1680x945: the channel's picture, the edge of the title's first letter, the share button, and the right third of the logo. A larger display cuts more: at 1800x1130 it is 104 px on each side, which reaches further into the title and takes more than half of the logo.
+
+`src/renderer/src/layout/player-box.ts` decides it, and its tests hold it to these limits. The smoke check (`--full`) tries it on a page laid out as on a 16:10 display. On 2026-12-28 it was also looked at on a MacBook's own display, at 1800x1130, with the demo.
