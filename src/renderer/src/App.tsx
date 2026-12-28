@@ -21,7 +21,12 @@ import { useCoverColours } from './art/useCoverColours';
 import { DebugPanel } from './DebugPanel';
 import { DemoButtons } from './demo/DemoButtons';
 import { DEMO_TEXT } from './demo/demo-text';
-import { layoutFor, lyricsChoiceAfterPress, type LayoutInput } from './layout/layout';
+import {
+  layoutFor,
+  lyricsChoiceAfterPress,
+  SOURCE_LINE_HEIGHT,
+  type LayoutInput,
+} from './layout/layout';
 import { fillsStage } from './layout/player-box';
 import { stripPlace } from './layout/strip-place';
 import { TrackPanel } from './layout/TrackPanel';
@@ -131,8 +136,10 @@ export function App({ youtubeControls, demo }: AppProps) {
   const size = useSize(middle);
   // A song without a choice of its own does as every song does.
   const everySongsLyrics = view.lyricsBeside ? true : null;
+  const namesSource = view.mode === 'normal';
   const layoutInput: LayoutInput = {
-    ...size,
+    width: size.width,
+    height: size.height - (namesSource ? SOURCE_LINE_HEIGHT : 0),
     mode: view.mode,
     video: stage === 'player',
     lyrics: lyrics.status !== 'none',
@@ -217,6 +224,7 @@ export function App({ youtubeControls, demo }: AppProps) {
           fills={fills}
           makeRoom={stripShown && place.needsRoom}
           takesMouse={playerTakesMouse({ mode: view.mode, youtubeControls, phase: presence })}
+          namesSource={namesSource}
           artworkUrl={artworkUrl}
           message={shownMessage}
         />

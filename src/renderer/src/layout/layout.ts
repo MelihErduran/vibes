@@ -23,10 +23,13 @@ export const FORCED_MIN_WIDTH = 220;
 export const FORCED_MAX_WIDTH = 560;
 /** YouTube's smallest player, 356x200, with a little to spare. */
 export const PLAYER_MIN_WIDTH = 360;
+/** The line under the player that names YouTube, in the normal window; also in `styles.css`. */
+export const SOURCE_LINE_HEIGHT = 30;
 /** Narrower than this, the cover has the space to itself. */
 export const SPLIT_MIN_WIDTH = 600;
 
 export interface LayoutInput {
+  /** The room for the video and what goes beside it. */
   width: number;
   height: number;
   mode: ViewMode;

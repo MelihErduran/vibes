@@ -1,7 +1,7 @@
 import type { RefObject } from 'react';
 import { PLAYER_HOST_URL } from '@shared/app-identity';
 import { Artwork } from '../art/Artwork';
-import type { MatchMessage } from '../match/match-text';
+import { VIDEO_SOURCE, type MatchMessage } from '../match/match-text';
 
 export interface PlayerStageProps {
   /** `PlayerHost.frameRef`: the frame the player host page runs in. */
@@ -14,6 +14,8 @@ export interface PlayerStageProps {
   makeRoom: boolean;
   /** The player's frame takes the mouse, and YouTube answers it (strip-presence.ts). */
   takesMouse: boolean;
+  /** Name YouTube under the player, as the video's source (D-068). */
+  namesSource: boolean;
   /** There is a song: its cover, or null when Spotify gives none. Without a song, undefined. */
   artworkUrl: string | null | undefined;
   /** Why there is no video, under the cover; null for nothing to say. */
@@ -40,6 +42,7 @@ export function PlayerStage({
   fills,
   makeRoom,
   takesMouse,
+  namesSource,
   artworkUrl,
   message,
 }: PlayerStageProps) {
@@ -58,6 +61,7 @@ export function PlayerStage({
           allow="autoplay; encrypted-media; picture-in-picture"
         />
       </div>
+      {showPlayer && namesSource && <p className="player-source">{VIDEO_SOURCE}</p>}
       {!showPlayer && artworkUrl !== undefined && (
         <div className="cover-stage">
           <Artwork url={artworkUrl} className="cover" />

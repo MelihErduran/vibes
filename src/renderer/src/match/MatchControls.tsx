@@ -1,8 +1,7 @@
 /**
  * The user's say in which video goes with the song, in one row of its own under the
- * now-playing strip, never on top of the player: where the video is from, "Wrong video",
- * "Unpin", "Try again" and a field to paste a YouTube link to pin. "Library…" and "Settings…"
- * are at its end.
+ * now-playing strip, never on top of the player: "Wrong video", "Unpin", "Try again" and a field
+ * to paste a YouTube link to pin. "Library…" and "Settings…" are at its end.
  *
  * These act on vibes's choice of video only. vibes sends Spotify nothing (D-020), so nothing
  * here touches playback. What to show and what each action sends is decided in
@@ -13,7 +12,7 @@ import { useState } from 'react';
 import type { MatchSnapshot } from '@shared/match';
 import { videoIdFromInput } from '../player/video-link';
 import { matchActions } from './match-actions';
-import { describePinRefusal, VIDEO_SOURCE } from './match-text';
+import { describePinRefusal } from './match-text';
 
 /** A line next to a field: an answer, or a problem (shown in the error colour). */
 interface Note {
@@ -30,9 +29,6 @@ export function MatchControls({ snapshot }: MatchControlsProps) {
 
   return (
     <section className="controls" aria-label="Video for this song">
-      {snapshot.match.status === 'matched' && (
-        <span className="controls-source">{VIDEO_SOURCE}</span>
-      )}
       {wrongVideo && (
         <button
           type="button"

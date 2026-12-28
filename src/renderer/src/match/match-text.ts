@@ -109,7 +109,7 @@ export function describeMatch({ match, quota, apiKey }: MatchSnapshot): MatchMes
   }
 }
 
-/** At the start of the row under the player while a video shows: YouTube named as its source (D-068). */
+/** Under the player in the normal window: YouTube named as the video's source (D-068). */
 export const VIDEO_SOURCE = 'Video from YouTube';
 
 const API_KEY_STATUS: Readonly<Record<ApiKeyStatus, string>> = {

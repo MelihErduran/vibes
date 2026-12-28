@@ -6,12 +6,13 @@
  * now-playing strip, the match controls, the sync controls and the debug panel, which have fixed
  * heights so the arithmetic below always holds:
  *
- *   smallest window 520x403
- *   403 - 32 (title bar) - 72 (strip) - 2 x 23 (two control rows: 18 + 2 x 2 + 1 each)
+ *   smallest window 520x433
+ *   433 - 32 (title bar) - 30 (the line under the player) - 72 (strip)
+ *       - 2 x 23 (two control rows: 18 + 2 x 2 + 1 each)
  *       - 53 (debug: 2 x 18 + 4 + 2 x 6 + 1)
  *     = 200 >= 200, YouTube's minimum: a 356x200 player at the smallest window size
  *
- * The stage row is also floored at 200 px, so a window that is somehow shorter pushes the rows
+ * The stage row is also floored at 230 px, so a window that is somehow shorter pushes the rows
  * below out of view instead of cropping the player.
  *
  * The mini player has the stage and the strip; its measures are in src/shared/view.ts: 6 px around
@@ -85,7 +86,7 @@ body {
 
   position: relative;
   display: grid;
-  grid-template-rows: var(--title-bar-height) minmax(200px, 1fr) auto auto auto auto;
+  grid-template-rows: var(--title-bar-height) minmax(230px, 1fr) auto auto auto auto;
   height: 100%;
 }
 
@@ -195,10 +196,17 @@ body {
   }
 }
 
-/* The stage centres the player; whatever space is left over is the letterbox. */
+/*
+ * The stage centres the player, and the line under it with it; whatever space is left over is the
+ * letterbox.
+ */
 .stage {
+  --source-height: 0px;
+  --player-width: min(100cqw, (100cqh - var(--source-height)) * 16 / 9);
+
   container-type: size;
   display: grid;
+  place-content: center;
   place-items: center;
   min-width: 0;
   min-height: 0;
@@ -213,7 +221,7 @@ body {
  */
 .player {
   aspect-ratio: 16 / 9;
-  width: min(100cqw, 100cqh * 16 / 9);
+  width: var(--player-width);
   min-width: 356px;
   min-height: 200px;
   background: #000;
@@ -224,13 +232,10 @@ body {
  * that covers the stage, in its middle. What is too much is cut off, and not to be scrolled to.
  */
 .stage[data-fills='true'] {
-  place-content: center;
+  --player-width: max(100cqw, 100cqh * 16 / 9);
+
   overflow: clip;
   overflow-clip-margin: content-box;
-}
-
-.stage[data-fills='true'] .player {
-  width: max(100cqw, 100cqh * 16 / 9);
 }
 
 .player iframe {
@@ -243,6 +248,22 @@ body {
 /* With no video the player is stopped and taken out of the layout; the message replaces it. */
 .player[hidden] {
   display: none;
+}
+
+/* Where the video is from: under the player and in line with its left edge, never on it (D-068). */
+.app[data-mode='normal'] .stage {
+  --source-height: 30px;
+}
+
+.player-source {
+  width: var(--player-width);
+  min-width: 356px;
+  height: var(--source-height);
+  margin: 0;
+  padding: 6px 1px 0;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 18px;
 }
 
 /*
@@ -779,12 +800,6 @@ body {
   gap: 8px;
   align-items: center;
   margin: 0;
-}
-
-/* Where the video is from, before what can be done to it. */
-.controls-source {
-  flex: none;
-  color: var(--dim);
 }
 
 /* "Settings…" keeps to the far end of its row. */
