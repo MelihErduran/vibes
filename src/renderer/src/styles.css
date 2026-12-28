@@ -6,8 +6,8 @@
  * now-playing strip, the match controls, the sync controls and the debug panel, which have fixed
  * heights so the arithmetic below always holds:
  *
- *   smallest window 520x455
- *   455 - 32 (title bar) - 30 (the line under the player) - 6 - 76 (strip) - 12
+ *   smallest window 520x463
+ *   463 - 40 (title bar) - 30 (the line under the player) - 6 - 76 (strip) - 12
  *       - 2 x 23 (two control rows: 18 + 2 x 2 + 1 each)
  *       - 53 (debug: 2 x 18 + 4 + 2 x 6 + 1)
  *     = 200 >= 200, YouTube's minimum: a 356x200 player at the smallest window size
@@ -84,7 +84,7 @@ body {
 
   position: relative;
   display: grid;
-  grid-template-rows: var(--title-bar-height) minmax(230px, 1fr) auto auto auto auto;
+  grid-template-rows: 40px minmax(230px, 1fr) auto auto auto auto;
   height: 100%;
   color: var(--ink);
   font-size: 13px;
@@ -111,6 +111,19 @@ body {
 /* The window has no title bar of its own (src/main/window.ts): this row stands in for it. */
 .title-bar {
   -webkit-app-region: drag;
+}
+
+.app > .title-bar {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  justify-content: end;
+  margin: 0 -12px;
+  padding: 0 8px;
+}
+
+.title-bar .icon {
+  -webkit-app-region: no-drag;
 }
 
 /* Between the title bar and the strip: cover, player, lyrics. The widths come from layout.ts. */
@@ -860,11 +873,6 @@ body {
   gap: 8px;
   align-items: center;
   margin: 0;
-}
-
-/* "Settings…" keeps to the far end of its row. */
-.controls-end {
-  margin-left: auto;
 }
 
 .controls button,

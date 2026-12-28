@@ -29,6 +29,7 @@ import {
 } from './layout/layout';
 import { fillsStage } from './layout/player-box';
 import { stripPlace } from './layout/strip-place';
+import { TitleBar } from './layout/TitleBar';
 import { TrackPanel } from './layout/TrackPanel';
 import { useSize } from './layout/useSize';
 import { playerTakesMouse } from './layout/strip-presence';
@@ -209,7 +210,7 @@ export function App({ youtubeControls, demo }: AppProps) {
       style={colours}
     >
       <Backdrop cover={tint} />
-      {view.mode === 'normal' && <div className="title-bar" />}
+      {view.mode === 'normal' && <TitleBar />}
       <div
         ref={middle}
         className="middle"
