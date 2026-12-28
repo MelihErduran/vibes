@@ -2,10 +2,11 @@
  * The now-playing strip: album art, track, artist and album, whether Spotify is playing, and
  * the song clock with a thin progress line. When there is no song it says why instead.
  *
- * It sits in its own row under the player stage and never overlaps the player (YouTube's
- * rule: nothing may overlay or obscure it; CLAUDE.md). vibes only reflects what Spotify does,
- * so nothing here controls playback; the buttons at its end (`children`) are about vibes's own
- * window. In the mini player the strip is also what the window is dragged by (styles.css).
+ * It sits in its own row under the player stage. In full screen it comes and goes, and lies over
+ * the foot of the player where there is no other place for it (layout/strip-place.ts, D-074).
+ * vibes only reflects what Spotify does, so nothing here controls playback; the buttons at its
+ * end (`children`) are about vibes's own window. In the mini player the strip is also what the
+ * window is dragged by (styles.css).
  */
 import type { ReactNode } from 'react';
 import type { ClockAnchor, Playback, TrackInfo } from '@shared/now-playing';
