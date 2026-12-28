@@ -594,13 +594,14 @@ body {
   }
 }
 
-/* A mouse at rest: no pointer, and the player's frame lets a move through (strip-presence.ts). */
+/* A mouse at rest: no pointer (strip-presence.ts). */
 .app[data-pointer='hidden'],
 .app[data-pointer='hidden'] * {
   cursor: none;
 }
 
-.app:is([data-pointer='listening'], [data-pointer='hidden']) .player iframe {
+/* The page gets the mouse instead, and YouTube's title and logo do not come with it. */
+.stage[data-takes-mouse='false'] .player iframe {
   pointer-events: none;
 }
 

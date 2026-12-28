@@ -25,6 +25,7 @@ import { fillsStage } from './layout/player-box';
 import { stripPlace } from './layout/strip-place';
 import { TrackPanel } from './layout/TrackPanel';
 import { useSize } from './layout/useSize';
+import { playerTakesMouse } from './layout/strip-presence';
 import { useStripPresence } from './layout/useStripPresence';
 import { useView } from './layout/useView';
 import { ViewButtons } from './layout/ViewButtons';
@@ -206,6 +207,7 @@ export function App({ youtubeControls, demo }: AppProps) {
           showPlayer={stage === 'player'}
           fills={fills}
           makeRoom={stripShown && place.needsRoom}
+          takesMouse={playerTakesMouse({ mode: view.mode, youtubeControls, phase: presence })}
           artworkUrl={artworkUrl}
           message={shownMessage}
         />

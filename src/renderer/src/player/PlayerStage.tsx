@@ -12,6 +12,8 @@ export interface PlayerStageProps {
   fills: boolean;
   /** Leave room at the foot for the strip: one that stays, or one under the cover (strip-place.ts). */
   makeRoom: boolean;
+  /** The player's frame takes the mouse, and YouTube answers it (strip-presence.ts). */
+  takesMouse: boolean;
   /** There is a song: its cover, or null when Spotify gives none. Without a song, undefined. */
   artworkUrl: string | null | undefined;
   /** Why there is no video, under the cover; null for nothing to say. */
@@ -37,11 +39,17 @@ export function PlayerStage({
   showPlayer,
   fills,
   makeRoom,
+  takesMouse,
   artworkUrl,
   message,
 }: PlayerStageProps) {
   return (
-    <div className="stage" data-fills={fills} data-make-room={makeRoom}>
+    <div
+      className="stage"
+      data-fills={fills}
+      data-make-room={makeRoom}
+      data-takes-mouse={takesMouse}
+    >
       <div className="player" hidden={!showPlayer}>
         <iframe
           ref={frameRef}
