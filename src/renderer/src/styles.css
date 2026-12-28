@@ -282,7 +282,7 @@ body {
  */
 .cover-stage {
   display: grid;
-  gap: 14px;
+  gap: 16px;
   justify-items: center;
 }
 
@@ -290,15 +290,15 @@ body {
   display: block;
   width: min(640px, 86cqw, 100cqh - 84px);
   aspect-ratio: 1;
-  border-radius: 6px;
+  border-radius: 12px;
   object-fit: cover;
-  box-shadow: 0 18px 60px rgb(0 0 0 / 0.55);
+  box-shadow: 0 18px 50px rgb(0 0 0 / 0.35);
   user-select: none;
 }
 
 .stage-message {
   display: grid;
-  gap: 3px;
+  gap: 2px;
   max-width: 52ch;
   padding: 0 24px;
   text-align: center;
@@ -309,18 +309,16 @@ body {
 }
 
 .stage-message-title {
-  color: var(--text-strong);
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .stage-message-detail {
-  color: var(--text);
-  opacity: 0.75;
+  color: var(--ink-2);
 }
 
 .stage-message[data-attention='true'] .stage-message-title {
-  color: var(--attention);
+  color: var(--warn);
 }
 
 /* The cover and the song, beside the video. */
@@ -339,9 +337,9 @@ body {
   width: min(640px, 72cqw);
   aspect-ratio: 1;
   margin-bottom: 24px;
-  border-radius: 6px;
+  border-radius: 12px;
   object-fit: cover;
-  box-shadow: 0 18px 60px rgb(0 0 0 / 0.55);
+  box-shadow: 0 18px 50px rgb(0 0 0 / 0.35);
   user-select: none;
 }
 
@@ -354,15 +352,15 @@ body {
 }
 
 .track-panel-name {
-  color: var(--text-strong);
   font-size: clamp(16px, 4cqw, 34px);
   font-weight: 600;
+  line-height: normal;
 }
 
 .track-panel-artist {
-  color: var(--text);
+  color: var(--ink-2);
   font-size: clamp(13px, 2.8cqw, 24px);
-  opacity: 0.75;
+  line-height: normal;
 }
 
 /*
