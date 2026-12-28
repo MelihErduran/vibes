@@ -25,10 +25,12 @@
  *      (`npm run smoke -- dev --full`), because it takes the display from whoever runs this for
  *      about 20 seconds. The page is laid out as on a 16:9 display, whatever the display: the
  *      strip goes by itself and is back when the mouse moves, over the foot of the player, which
- *      stays exactly where it is (D-074). A strip that always shows has room of its own, and the
- *      video plays on while the player gives way for it and grows back. As on a 16:10 display,
- *      the strip lies under the player, until the player is to fill the display (D-075): then it
- *      covers it, still 16:9 and in the middle, and stays where it is as the strip goes.
+ *      stays exactly where it is (D-074). The player never takes the mouse there, or YouTube's
+ *      title and logo would come with it; in the normal window it does. A strip that always shows
+ *      has room of its own, and the video plays on while the player gives way for it and grows
+ *      back. As on a 16:10 display, the strip lies under the player, until the player is to fill
+ *      the display (D-075): then it covers it, still 16:9 and in the middle, and stays where it is
+ *      as the strip goes.
  *   8. the store works in this build: better-sqlite3's native module loads (in a packaged app,
  *      from outside the asar, D-016) and a row written to the database file reads back
  *      (`src/main/store/probe.ts`). The app opens the store as it starts and hands the probe's
@@ -160,6 +162,9 @@ interface FullStep extends ViewStep {
   playerWithoutStrip: Rectangle | null;
   /** The player was somewhere else, or another size, at any look in between. */
   playerMoved: boolean;
+  /** In the normal window, just before; and at any look in full screen. */
+  playerTakesMouseBefore: boolean;
+  playerTakesMouse: boolean;
   /** The strip that comes and goes lay over the foot of the player each time it was seen. */
   stripOverPlayer: boolean;
   stripWent: boolean;
@@ -447,6 +452,7 @@ export function createSmoke(outFile: string): Smoke {
     note('smoke: full screen');
     const startedStepAt = Date.now();
     const loadsBefore = loads;
+    const before = await stripNow(window);
     // A run that was cut short may have left them on.
     controller.setStripStays(false);
     controller.setFullVideo('fit');
@@ -466,6 +472,8 @@ export function createSmoke(outFile: string): Smoke {
       playerWithStrip: null,
       playerWithoutStrip: null,
       playerMoved: false,
+      playerTakesMouseBefore: before?.playerTakesMouse === true,
+      playerTakesMouse: false,
       stripOverPlayer: true,
       stripWent: false,
       stripCameBack: false,
@@ -490,6 +498,7 @@ export function createSmoke(outFile: string): Smoke {
     let player: Rectangle | null = null;
     const look = (strip: StripNow | null): void => {
       if (strip === null) return;
+      if (strip.playerTakesMouse) step.playerTakesMouse = true;
       player ??= strip.player;
       if (!sameBox(player, strip.player)) step.playerMoved = true;
       if (strip.shown) {
@@ -533,7 +542,9 @@ export function createSmoke(outFile: string): Smoke {
     moveMouse(window);
     const whileFilled: StripNow[] = [];
     const lookFilled = (strip: StripNow | null): void => {
-      if (strip !== null) whileFilled.push(strip);
+      if (strip === null) return;
+      if (strip.playerTakesMouse) step.playerTakesMouse = true;
+      whileFilled.push(strip);
     };
     const shownFilled = await untilStrip(window, true, 1_000, lookFilled);
     const filling = await playerBox(window);
@@ -565,6 +576,8 @@ export function createSmoke(outFile: string): Smoke {
     }
     if (step.player?.whole !== true) failures.push('player-not-whole-in-full-window');
     if (step.playerMoved) failures.push('player-moved-for-the-strip');
+    if (!step.playerTakesMouseBefore) failures.push('player-does-not-take-the-mouse');
+    if (step.playerTakesMouse) failures.push('player-takes-the-mouse-in-full-screen');
     if (!step.stripOverPlayer) failures.push('strip-not-over-the-foot-of-the-player');
     if (!step.roomForStripThatStays) failures.push('no-room-for-a-strip-that-stays');
     if (!shownFirst || !step.stripUnderPlayer) failures.push('strip-did-not-show');

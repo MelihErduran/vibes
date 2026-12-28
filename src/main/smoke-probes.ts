@@ -135,6 +135,8 @@ export interface StripNow {
   shown: boolean;
   overPlayer: boolean;
   player: Rectangle;
+  /** A mouse over the middle of the player is the player's, and YouTube answers it. */
+  playerTakesMouse: boolean;
 }
 
 const STRIP_PROBE = `(() => {
@@ -147,7 +149,13 @@ const STRIP_PROBE = `(() => {
     a.top >= b.bottom - 0.5 || a.bottom <= b.top + 0.5;
   const shown = getComputedStyle(strip).visibility === 'visible';
   const { x, y, width, height } = b;
-  return { shown, overPlayer: shown && !apart, player: { x, y, width, height } };
+  const under = document.elementFromPoint(x + width / 2, y + height / 2);
+  return {
+    shown,
+    overPlayer: shown && !apart,
+    player: { x, y, width, height },
+    playerTakesMouse: under !== null && under === player.querySelector('iframe'),
+  };
 })()`;
 
 /** Null if the page has no strip or no player, which is never right. */
