@@ -1147,6 +1147,7 @@ Melih approved a mockup and its values on 2026-12-28. Only the main window has t
 - **The CSP stays as it is.** Such an image still goes by `img-src`, which has allowed Spotify's image server since D-024. `connect-src 'none'` only rules out `fetch`. The server answers `access-control-allow-origin: *`.
 - **`TERMS_VERSION` stays as it is.** The second load came from the cache when it was tried. With an empty cache it is one more request for the same cover to the same server, which `PRIVACY.md` names. That server then also sees `Origin: vibes://app`, and the user agent names vibes already. The colours are worked out on the Mac and are neither kept nor sent.
 - **Where it cannot be read,** or there is no cover, the window has fixed greys.
+- **From song to song** the last colours stay until the new cover's are known. After an ad, an episode or a song without a cover, the window starts from the greys, however slowly the next cover loads (`art/cover-follower.ts`).
 
 **What keeps the text readable, whatever the cover:**
 

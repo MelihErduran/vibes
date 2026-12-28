@@ -11,7 +11,7 @@
  * `.backdrop`). With "reduce motion" on in macOS it stands still.
  */
 import { useState, type CSSProperties } from 'react';
-import type { CoverTint } from './useCoverColours';
+import type { CoverTint } from './cover-follower';
 
 export interface BackdropProps {
   /**
