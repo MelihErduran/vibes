@@ -165,9 +165,10 @@ body {
 }
 
 /*
- * The largest 16:9 box that fits the stage: never cropped, never stretched. The minimum is
- * YouTube's smallest allowed player (200 px on the short side). Nothing is positioned over
- * this box but the strip in full screen, where strip-place.ts says so (D-074).
+ * The largest 16:9 box that fits the stage: never stretched, and cropped only where the user
+ * chose to fill the display (below). The minimum is YouTube's smallest allowed player (200 px on
+ * the short side). Nothing is positioned over this box but the strip in full screen, where
+ * strip-place.ts says so (D-074).
  */
 .player {
   aspect-ratio: 16 / 9;
@@ -175,6 +176,20 @@ body {
   min-width: 356px;
   min-height: 200px;
   background: #000;
+}
+
+/*
+ * Full screen on a display taller than 16:9, filled (player-box.ts, D-075): the smallest 16:9 box
+ * that covers the stage, in its middle. What is too much is cut off, and not to be scrolled to.
+ */
+.stage[data-fills='true'] {
+  place-content: center;
+  overflow: clip;
+  overflow-clip-margin: content-box;
+}
+
+.stage[data-fills='true'] .player {
+  width: max(100cqw, 100cqh * 16 / 9);
 }
 
 .player iframe {

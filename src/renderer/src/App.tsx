@@ -21,6 +21,7 @@ import { DebugPanel } from './DebugPanel';
 import { DemoButtons } from './demo/DemoButtons';
 import { DEMO_TEXT } from './demo/demo-text';
 import { layoutFor, lyricsChoiceAfterPress, type LayoutInput } from './layout/layout';
+import { fillsStage } from './layout/player-box';
 import { stripPlace } from './layout/strip-place';
 import { TrackPanel } from './layout/TrackPanel';
 import { useSize } from './layout/useSize';
@@ -140,14 +141,15 @@ export function App({ youtubeControls, demo }: AppProps) {
   // there is none, so it stays.
   const full = view.mode === 'full';
   const strip = useRef<HTMLDivElement>(null);
-  const place = stripPlace({
+  const inFull = {
     ...size,
     mode: view.mode,
     layout,
     video: stage === 'player',
-    stays: view.stripStays,
     youtubeControls,
-  });
+  };
+  const fills = fillsStage({ ...inFull, fullVideo: view.fullVideo });
+  const place = stripPlace({ ...inFull, fills, stays: view.stripStays });
   const presence = useStripPresence({
     active: full,
     strip,
@@ -202,6 +204,7 @@ export function App({ youtubeControls, demo }: AppProps) {
         <PlayerStage
           frameRef={host.frameRef}
           showPlayer={stage === 'player'}
+          fills={fills}
           makeRoom={stripShown && place.needsRoom}
           artworkUrl={artworkUrl}
           message={shownMessage}

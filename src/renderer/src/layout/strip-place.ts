@@ -11,6 +11,7 @@
  */
 import type { ViewMode } from '@shared/view';
 import type { Layout } from './layout';
+import { playerBox } from './player-box';
 
 /** In pixels; `styles.css` has the same number. */
 export const FULL_STRIP_HEIGHT = 40;
@@ -32,6 +33,8 @@ export interface StripPlaceInput {
   layout: Pick<Layout, 'left' | 'right'>;
   /** The player is showing, not the cover. */
   video: boolean;
+  /** The player fills the display, which leaves no bar (player-box.ts). */
+  fills: boolean;
   /** The strip always shows (a setting), and would cover the video for good. */
   stays: boolean;
   /** YouTube's own controls are on (a setting, D-063), at the foot of the player. */
@@ -53,10 +56,11 @@ export interface StripPlace {
 const APART: StripPlace = { panelWidth: null, needsRoom: false, overPlayer: false, bottom: 0 };
 
 export function stripPlace(input: StripPlaceInput): StripPlace {
-  const { width, height, mode, layout, video, stays, youtubeControls } = input;
+  const { width, height, mode, layout, video, fills, stays, youtubeControls } = input;
   if (mode !== 'full' || width <= 0 || height <= 0) return APART;
   if (layout.left > 0) return { ...APART, panelWidth: layout.left };
-  const shown = video ? ((width - layout.left - layout.right) * 9) / 16 : COVER_STAGE_HEIGHT;
+  const stage = { width: width - layout.left - layout.right, height };
+  const shown = video ? playerBox(stage, fills).height : COVER_STAGE_HEIGHT;
   const under = Math.max(0, (height - shown) / 2);
   if (under >= FULL_STRIP_HEIGHT) return APART;
   if (!video || stays) return { ...APART, needsRoom: true };

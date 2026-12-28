@@ -61,6 +61,20 @@ export function Settings() {
           Otherwise its name shows for a moment when the song changes or the mouse moves, and the
           video has the whole height.
         </p>
+        <label className="field-row">
+          <input
+            type="checkbox"
+            checked={view.fullVideo === 'fill'}
+            onChange={(event) => {
+              window.vibes.setFullVideo(event.target.checked ? 'fill' : 'fit');
+            }}
+          />
+          Fill the display with the video in full screen
+        </label>
+        <p className="field-help">
+          For a display that is taller than the video, such as a MacBook’s: the left and right edges
+          of the picture are cut off. Not beside lyrics, or while YouTube’s own controls are on.
+        </p>
       </section>
       <section>
         <h2>Every song</h2>

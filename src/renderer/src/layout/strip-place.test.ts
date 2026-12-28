@@ -30,11 +30,23 @@ function place(width: number, height: number, more: More = {}) {
   });
   return {
     layout,
-    place: stripPlace({ width, height, mode, layout, video, stays, youtubeControls }),
+    place: stripPlace({
+      width,
+      height,
+      mode,
+      layout,
+      video,
+      fills: false,
+      stays,
+      youtubeControls,
+    }),
   };
 }
 
-/** The player's top and bottom, as `.stage` and `.player` in styles.css lay it out. */
+/**
+ * The player's top and bottom, as `.stage` and `.player` in styles.css lay it out. One that fills
+ * the display is in player-box.test.ts.
+ */
 function playerAt(
   width: number,
   height: number,
