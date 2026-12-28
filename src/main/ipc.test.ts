@@ -268,6 +268,7 @@ describe('registerIpc', () => {
     setMiniOnTop: vi.fn(),
     setLyricsBeside: vi.fn(),
     setStripStays: vi.fn(),
+    setFullVideo: vi.fn(),
     displaysChanged: vi.fn(),
   } satisfies ViewController;
   const showing = {
@@ -372,6 +373,7 @@ describe('registerIpc', () => {
     view.setMiniOnTop,
     view.setLyricsBeside,
     view.setStripStays,
+    view.setFullVideo,
     ...Object.values(settings),
     ...Object.values(setup),
     ...Object.values(demo),
@@ -505,6 +507,7 @@ describe('registerIpc', () => {
       [IPC.setMiniOnTop, true],
       [IPC.setLyricsBeside, true],
       [IPC.setStripStays, true],
+      [IPC.setFullVideo, 'fill'],
       [IPC.setCover, TRACK, true],
       [IPC.setLyricsShown, TRACK, false],
       [IPC.setLyricsShift, TRACK, 0.5],
@@ -773,6 +776,7 @@ describe('registerIpc', () => {
       call(IPC.setMiniOnTop, fromUi, value);
       call(IPC.setLyricsBeside, fromUi, value);
       call(IPC.setStripStays, fromUi, value);
+      call(IPC.setFullVideo, fromUi, value);
     }
     expectNoAction();
 
@@ -781,11 +785,13 @@ describe('registerIpc', () => {
     call(IPC.setMiniOnTop, fromUi, false);
     call(IPC.setLyricsBeside, fromUi, true);
     call(IPC.setStripStays, fromUi, true);
+    call(IPC.setFullVideo, fromUi, 'fill');
     expect(view.setMode).toHaveBeenCalledExactlyOnceWith('mini');
     expect(view.chooseFullScreenDisplay).toHaveBeenCalledOnce();
     expect(view.setMiniOnTop).toHaveBeenCalledExactlyOnceWith(false);
     expect(view.setLyricsBeside).toHaveBeenCalledExactlyOnceWith(true);
     expect(view.setStripStays).toHaveBeenCalledExactlyOnceWith(true);
+    expect(view.setFullVideo).toHaveBeenCalledExactlyOnceWith('fill');
   });
 
   describe('the library', () => {

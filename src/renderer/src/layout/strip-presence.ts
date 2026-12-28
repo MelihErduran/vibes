@@ -2,19 +2,37 @@
  * When the strip and the mouse pointer show in full screen: for a while after the mouse has
  * moved, a key was pressed or the song has changed.
  *
- * A page is not told of a mouse that moves over a frame of another origin, such as the player's.
- * So before the strip goes there is a moment, `listening`, in which the player's frame lets the
- * mouse through (`pointer-events`, styles.css): a mouse still moving over the video is noticed
- * then, and the strip stays. It goes on letting it through while the strip is away, and stops
- * at the first move, so nobody can find the player not answering to a click.
+ * YouTube answers a mouse over its player with its title, its logo and a pause button. So in full
+ * screen the player's frame does not take the mouse at all (`playerTakesMouse`): only the strip
+ * comes, and a click on the video does nothing there (D-074).
+ *
+ * With YouTube's own controls on it has to take it, and a page is not told of a mouse that moves
+ * over a frame of another origin. So before the strip goes there is a moment, `listening`, in
+ * which the frame lets the mouse through: a mouse still moving over the video is noticed then,
+ * and the strip stays. The frame goes on letting it through while the strip is away, and stops at
+ * the first move, so those controls answer to every click. Without them that moment changes
+ * nothing, and is only part of the time the strip stays.
  *
  * Pure: the timers come in as an argument, and the DOM is the hook's (useStripPresence.ts).
  */
+import type { ViewMode } from '@shared/view';
 
 export type StripPhase = 'shown' | 'listening' | 'hidden';
 
 /** How long the strip stays, in milliseconds. */
 export const STRIP_MS = { moved: 2_500, song: 6_000, listening: 600 } as const;
+
+export interface PlayerMouseInput {
+  mode: ViewMode;
+  /** YouTube's own controls are on (a setting, D-063). */
+  youtubeControls: boolean;
+  phase: StripPhase;
+}
+
+/** Whether the player's frame takes the mouse, rather than the page around it. */
+export function playerTakesMouse({ mode, youtubeControls, phase }: PlayerMouseInput): boolean {
+  return mode !== 'full' || (youtubeControls && phase === 'shown');
+}
 
 export interface StripTimers {
   /** Milliseconds, from any start. */

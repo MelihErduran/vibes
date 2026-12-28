@@ -173,6 +173,9 @@ const bridge: VibesBridge = {
   setStripStays: (stays) => {
     ipcRenderer.send(IPC.setStripStays, stays);
   },
+  setFullVideo: (fullVideo) => {
+    ipcRenderer.send(IPC.setFullVideo, fullVideo);
+  },
 
   getAppSettings: (): Promise<AppSettings> =>
     request(parseAppSettings, 'settings', IPC.getAppSettings),

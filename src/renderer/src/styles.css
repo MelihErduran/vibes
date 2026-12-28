@@ -16,7 +16,7 @@
  *
  * The mini player has the stage and the strip; its measures are in src/shared/view.ts: 6 px around
  * the video, 44 for the strip. Full screen has the stage alone, and the strip lies where the video
- * is not (src/renderer/src/layout/strip-place.ts).
+ * is not, or over its foot where there is no such place (src/renderer/src/layout/strip-place.ts).
  */
 :root {
   color-scheme: dark;
@@ -165,9 +165,10 @@ body {
 }
 
 /*
- * The largest 16:9 box that fits the stage: never cropped, never stretched. The minimum is
- * YouTube's smallest allowed player (200 px on the short side). Nothing is positioned over
- * this box.
+ * The largest 16:9 box that fits the stage: never stretched, and cropped only where the user
+ * chose to fill the display (below). The minimum is YouTube's smallest allowed player (200 px on
+ * the short side). Nothing is positioned over this box but the strip in full screen, where
+ * strip-place.ts says so (D-074).
  */
 .player {
   aspect-ratio: 16 / 9;
@@ -175,6 +176,20 @@ body {
   min-width: 356px;
   min-height: 200px;
   background: #000;
+}
+
+/*
+ * Full screen on a display taller than 16:9, filled (player-box.ts, D-075): the smallest 16:9 box
+ * that covers the stage, in its middle. What is too much is cut off, and not to be scrolled to.
+ */
+.stage[data-fills='true'] {
+  place-content: center;
+  overflow: clip;
+  overflow-clip-margin: content-box;
+}
+
+.stage[data-fills='true'] .player {
+  width: max(100cqw, 100cqh * 16 / 9);
 }
 
 .player iframe {
@@ -522,9 +537,9 @@ body {
 
 /*
  * Full screen: the strip lies at the foot, in the left panel or in the black bar under the video.
- * Where that bar is too thin, the stage gives way while the strip shows, and takes the room back
- * once it has gone, so the two are never on top of each other. A fade is therefore only for a
- * strip that lies apart from the video anyway.
+ * Where that bar is too thin it lies over the foot of the player, which stays as it is (D-074).
+ * Only for a strip that always shows, and for the cover, does the stage give way. There a fade
+ * would lie over what is growing back, so the strip has none.
  */
 .app[data-mode='full'] > .strip {
   position: absolute;
@@ -533,7 +548,7 @@ body {
   width: 100%;
 }
 
-.app[data-mode='full'] > .strip[data-apart='true'] {
+.app[data-mode='full'] > .strip[data-fades='true'] {
   transition:
     opacity 250ms ease-out,
     visibility 250ms;
@@ -548,13 +563,45 @@ body {
   padding-bottom: var(--full-strip-height);
 }
 
-/* A mouse at rest: no pointer, and the player's frame lets a move through (strip-presence.ts). */
+/*
+ * Over the player: on a shade that is soft towards the picture and dark enough for the text on a
+ * white one. The shade reaches above the strip, and lets the mouse through there.
+ */
+.app[data-mode='full'] > .strip[data-over-player='true']::before {
+  position: absolute;
+  inset: -32px 0 0;
+  background: linear-gradient(
+    transparent,
+    rgb(8 8 10 / 0.3) 16px,
+    rgb(8 8 10 / 0.72) 34px,
+    rgb(8 8 10 / 0.84)
+  );
+  content: '';
+  pointer-events: none;
+}
+
+.strip[data-over-player='true'] .now-playing {
+  background: none;
+}
+
+.strip[data-over-player='true'] :is(.np-detail, .np-tag, .np-time) {
+  color: var(--text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app[data-mode='full'] > .strip[data-over-player='true'] {
+    transition: none;
+  }
+}
+
+/* A mouse at rest: no pointer (strip-presence.ts). */
 .app[data-pointer='hidden'],
 .app[data-pointer='hidden'] * {
   cursor: none;
 }
 
-.app:is([data-pointer='listening'], [data-pointer='hidden']) .player iframe {
+/* The page gets the mouse instead, and YouTube's title and logo do not come with it. */
+.stage[data-takes-mouse='false'] .player iframe {
   pointer-events: none;
 }
 

@@ -36,7 +36,7 @@ It is an Electron app in TypeScript and React. The parts that decide things (son
 
 **Library.** A second window lists every song vibes has kept something for. There you can choose another of a song's videos, pin one by its link, turn one down or allow it again, set a video's offset, and choose the cover instead, for any song and not only the one playing ([D-066](docs/DECISIONS.md)).
 
-**The player.** YouTube's script runs on a page of its own, on another origin than the interface, and the two exchange [validated messages](src/shared/player-protocol.ts). YouTube's code can therefore reach neither the interface nor the app's main process (D-005). Only the official embedded player is used, nothing covers it, it is always muted, and it pauses when it cannot be seen.
+**The player.** YouTube's script runs on a page of its own, on another origin than the interface, and the two exchange [validated messages](src/shared/player-protocol.ts). YouTube's code can therefore reach neither the interface nor the app's main process (D-005). Only the official embedded player is used, it is always muted, and it pauses when it cannot be seen. Nothing covers it, with one exception that YouTube's rules do not allow: in full screen, where the video leaves no black bar under it, the strip with the song's name lies over its foot for a few seconds ([D-074](docs/DECISIONS.md)). Nothing crops it either, unless you turn on "Fill the display with the video in full screen", which cuts off its left and right edges on a display taller than 16:9, such as a MacBook's. YouTube's rules do not allow that either, and it is off by default (D-075).
 
 ## Setup
 
@@ -111,6 +111,7 @@ If you pass on a fork, change the bundle ID, the contact address and the reposit
 - **100 YouTube searches a day** is what Google gives a key. A new song takes one or two, or three when no video turns up. Results are stored, so playing a song again usually takes none. When the searches run out, new songs show their cover and are looked up the next day.
 - **Videos with an intro need a hand.** vibes assumes that song and video start together. Where they do not, press "Song starts now" or nudge the video, and it remembers.
 - **YouTube's title** lies over the video for the first 4 seconds or so. YouTube's rules do not allow hiding it.
+- **In full screen a click on the video does nothing,** a "Skip" button on an ad included. Otherwise YouTube's title and logo would come up with every move of the mouse. The video takes clicks in the normal window, and in full screen with "Show its own controls over the video" on (D-074).
 - **Some videos cannot be embedded,** because their owner or an age limit forbids it. vibes then takes the next best one.
 
 ## Tests

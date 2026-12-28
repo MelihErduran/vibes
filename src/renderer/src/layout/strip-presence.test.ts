@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createStripPresence, STRIP_MS, type StripPhase } from './strip-presence';
+import { createStripPresence, playerTakesMouse, STRIP_MS, type StripPhase } from './strip-presence';
 
 /** One timer at a time is all the strip may have, so one is all this holds. */
 function harness() {
@@ -99,5 +99,32 @@ describe('the strip in full screen', () => {
     h.presence.rest();
     expect(h.presence.phase()).toBe('shown');
     expect(h.timers()).toBe(0);
+  });
+});
+
+describe('the mouse over the player', () => {
+  const PHASES: readonly StripPhase[] = ['shown', 'listening', 'hidden'];
+
+  it("is never the player's in full screen, whatever the strip does", () => {
+    for (const phase of PHASES) {
+      expect(playerTakesMouse({ mode: 'full', youtubeControls: false, phase })).toBe(false);
+    }
+  });
+
+  it("is the player's while the strip shows, with YouTube's own controls on", () => {
+    const taking = PHASES.filter((phase) =>
+      playerTakesMouse({ mode: 'full', youtubeControls: true, phase }),
+    );
+    expect(taking).toEqual(['shown']);
+  });
+
+  it("is always the player's in the normal window and the mini player", () => {
+    for (const mode of ['normal', 'mini'] as const) {
+      for (const youtubeControls of [false, true]) {
+        for (const phase of PHASES) {
+          expect(playerTakesMouse({ mode, youtubeControls, phase })).toBe(true);
+        }
+      }
+    }
   });
 });

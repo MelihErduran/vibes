@@ -816,7 +816,7 @@ The sync row has −5 s and +5 s next to the four nudges it had. The offset besi
 
 In the smallest window (520 px) everything up to "Song starts now" still fits without scrolling. The hotkeys keep their 0.1 s.
 
-## D-060 · 2026-12-16 · Full screen: the video has the whole height
+## D-060 · 2026-12-16 · Full screen: the video has the whole height (its 16:9 part, and the mouse over the player, superseded by D-074)
 
 YouTube forbids a name laid over the video, see-through or not, so the strip goes where the video is not (`src/renderer/src/layout/strip-place.ts`, pure):
 
@@ -1079,6 +1079,51 @@ D-067 has Melih send YouTube the open questions, and the draft named a form for 
 - **The sentences quoted in D-017 and D-031 still stand.** The policies page was last updated on 2026-11-06, the guide on 2026-09-14.
 
 **Melih's decision, 2026-12-27:** he works on the application for the audit himself. Open until YouTube answers; "source only" (D-065) stays the rule until then.
+
+## D-074 · 2026-12-28 · Full screen on 16:9: the strip lies over the foot of the video
+
+This replaces what D-060 says about a 16:9 display and about the mouse over the player. On 16:9 the video gave way by 40 px when the strip came and took them back about 3 s later, each in a single frame. Melih saw it as a snap with every move of the mouse and wanted it gone.
+
+**YouTube's terms forbid this.** The Required Minimum Functionality, read again on 2026-12-28: "You must not display overlays, frames, or other visual elements in front of any part of a YouTube embedded player, including player controls." The Developer Policies add that a client must not obscure links in the player (III.I.4) or YouTube's attribution (III.F.2.c).
+
+**Melih's decision, 2026-12-28,** knowing that: the strip may lie over the player. It holds for this one strip, in full screen, where there is no other place for it, and for nothing else. Every other rule about the player stays, but for the mouse in full screen (below).
+
+**To be looked at again before** the application for YouTube's audit (D-073) and before any public release (D-067). `docs/YOUTUBE-QUESTIONS.md` says it as it is.
+
+- **On a 16:9 display** the strip fades in over the foot of the video and out again, in 250 ms, and the player's rectangle stays the same. A dark shade, soft towards the picture, keeps the text readable on a white video. While the strip is away it does not catch the mouse. With "reduce motion" on in macOS it comes and goes without the fade.
+- **A strip that always shows** (the setting in D-060) still has 40 px of its own under the video. Nothing jumps there, and the video would otherwise be covered for good.
+- **With YouTube's own controls on** (D-063) the strip lies above them, 128 px from the foot. They take the lowest 126 px of the player, measured with players 1280, 1920 and 2560 px wide.
+- **The mouse brings only the strip,** on every display. Melih saw YouTube's overlay come up together with it. YouTube's player answers a mouse over it with its title, a pause button, "More videos" and its logo, and the frame took the mouse again at the first move (D-060). In full screen it now never takes it, and the page sees every move itself. Tried with the real player and a made-up mouse: before, all of the overlay was there within 0.3 s of the first move; since, none of it. The player did not pause, play or seek either time.
+- **What that costs:** in full screen a click on the video does nothing. That goes for the links in the player and for the "Skip" button of an ad, although the Developer Policies forbid to disable links in the player (III.I.4) or to "block any portion or functionality" of it (III.I.6). It is part of what has to be looked at again. The player takes the mouse as always in the normal window and the mini player, and in full screen with YouTube's own controls on.
+- **An ultrawide and a 16:10 display** are otherwise as in D-060, and so are the times the strip stays. The cover still gives way on a display lower than 804 px.
+
+What the strip covers while it shows, from the same measurement:
+
+- **YouTube's logo and "More videos",** 12 to 60 px from the foot. YouTube shows them for the first 4 s of a video (D-062), and the strip comes with every new song.
+- **Part of the lower line of captions,** if they are on.
+- **With YouTube's controls on,** one row of the menu under the gear: "Speed". "Quality", which the setting is for, lies just above the strip. The list it opens was not measured; the normal window shows it whole.
+
+`stripPlace` alone decides this (`src/renderer/src/layout/strip-place.ts`): where it says `overPlayer`, saying `needsRoom` brings D-060 back. Its tests hold the exception to full screen, to a strip that goes, and to displays without a bar for it. The smoke check (`--full`) compares the player's rectangle with the strip shown and gone, and fails if the player takes the mouse. When it does is decided by `playerTakesMouse` (`strip-presence.ts`).
+
+## D-075 · 2026-12-28 · Full screen on 16:10: a setting that fills the display
+
+On a display taller than 16:9, such as a MacBook's, the video has a bar above and below it. Melih asked for a setting that has it fill the display instead: "Fill the display with the video in full screen", off by default. The player gets larger until it covers the display, still 16:9 and in the middle, and the window cuts off what is too much. At 1512x945 that is 84 px, or 5% of the picture, on each side.
+
+**YouTube's terms do not allow this.** The Developer Policies forbid to "modify, build upon, or block any portion or functionality of a YouTube player" (III.I.6), and the Required Minimum Functionality forbids changes to the player "that are not explicitly described by the API documentation". Read on 2026-12-28.
+
+**Melih's decision, 2026-12-28,** knowing that: the app may do it where the user turned it on, in full screen, on a display taller than 16:9, and nowhere else. The normal window and the mini player never crop.
+
+**To be looked at again before** the application for YouTube's audit (D-073) and before any public release (D-067), like D-074.
+
+- **The strip** has no bar then, so it lies over the foot of the video as on a 16:9 display (D-074), and the video does not move for it. A strip that always shows keeps its own 40 px, and the video fills the rest.
+- **Not while YouTube's own controls are on** (D-063): the ends of their bar would be cut off.
+- **Not beside a panel.** With lyrics beside the video, filling a MacBook's display would cut off a third of the picture, and on an ultrawide a quarter or more. Those stay as they are.
+- **The player is not loaded again** when the setting changes: only its size does, and the frame keeps its place on the page (D-051).
+- **Stored by name,** `fit` or `fill`, and not as a yes or no, because a third choice is planned: the area beside a MacBook's notch too. A name this version does not know is read as `fit`.
+
+What the cut takes from YouTube's own title and logo, which show for the first 4 s of a video (D-062), measured with a player of 1680x945: the channel's picture, the edge of the title's first letter, the share button, and the right third of the logo. A larger display cuts more: at 1800x1130 it is 104 px on each side, which reaches further into the title and takes more than half of the logo.
+
+`src/renderer/src/layout/player-box.ts` decides it, and its tests hold it to these limits. The smoke check (`--full`) tries it on a page laid out as on a 16:10 display. On 2026-12-28 it was also looked at on a MacBook's own display, at 1800x1130, with the demo.
 
 ## D-076 · 2026-12-28 · The logo: Melih's rounded V
 

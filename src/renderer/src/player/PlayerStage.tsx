@@ -8,8 +8,12 @@ export interface PlayerStageProps {
   frameRef: RefObject<HTMLIFrameElement | null>;
   /** Show the player (stage-plan.ts, `stageContent`); otherwise the album art takes its place. */
   showPlayer: boolean;
-  /** Leave room at the foot for the strip, which would lie over the player (strip-place.ts). */
+  /** Cover the whole stage, with the player's edges cut off (player-box.ts). */
+  fills: boolean;
+  /** Leave room at the foot for the strip: one that stays, or one under the cover (strip-place.ts). */
   makeRoom: boolean;
+  /** The player's frame takes the mouse, and YouTube answers it (strip-presence.ts). */
+  takesMouse: boolean;
   /** There is a song: its cover, or null when Spotify gives none. Without a song, undefined. */
   artworkUrl: string | null | undefined;
   /** Why there is no video, under the cover; null for nothing to say. */
@@ -18,8 +22,10 @@ export interface PlayerStageProps {
 
 /**
  * The area the video lives in. The player is letterboxed to the largest 16:9 rectangle that
- * fits and is never cropped. Nothing may be drawn over it (a YouTube requirement): anything
- * else on screen belongs outside this component's `.player` box.
+ * fits and is never cropped, unless the user chose to fill a display that is taller (D-075).
+ * Nothing may be drawn over it (a YouTube requirement): anything else on screen belongs outside
+ * this component's `.player` box. The one exception is the strip in full screen, where there is no
+ * other place for it (strip-place.ts, D-074).
  *
  * When the song has no video, or has gone past the end of its video, the player is hidden and
  * the album art takes its place, with a line under it that says why: cover and player are never
@@ -31,12 +37,19 @@ export interface PlayerStageProps {
 export function PlayerStage({
   frameRef,
   showPlayer,
+  fills,
   makeRoom,
+  takesMouse,
   artworkUrl,
   message,
 }: PlayerStageProps) {
   return (
-    <div className="stage" data-make-room={makeRoom}>
+    <div
+      className="stage"
+      data-fills={fills}
+      data-make-room={makeRoom}
+      data-takes-mouse={takesMouse}
+    >
       <div className="player" hidden={!showPlayer}>
         <iframe
           ref={frameRef}
