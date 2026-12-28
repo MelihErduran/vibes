@@ -91,7 +91,13 @@ function TrackStrip({ track, anchor, tag, children }: TrackStripProps) {
           {tag !== null && <span className="np-tag">{tag}</span>}
         </p>
         <p className="np-detail" title={byline}>
-          {byline}
+          {track.artist}
+          {/* On its own, so that the smaller strips can do without it (styles.css). */}
+          {track.album !== '' && (
+            <span className="np-album">
+              {track.artist === '' ? track.album : ` · ${track.album}`}
+            </span>
+          )}
         </p>
       </div>
       <div className="np-clock">

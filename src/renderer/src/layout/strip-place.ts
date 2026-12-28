@@ -22,6 +22,9 @@ export const FULL_STRIP_HEIGHT = 40;
  */
 export const YOUTUBE_CONTROLS_HEIGHT = 128;
 
+/** The strip's distance from the foot of the window, where there is room for it. */
+export const STRIP_FOOT = 24;
+
 /** The largest cover and the message under it (`.cover-stage` in styles.css). */
 const COVER_STAGE_HEIGHT = 640 + 84;
 
@@ -42,7 +45,7 @@ export interface StripPlaceInput {
 }
 
 export interface StripPlace {
-  /** In the left panel, which names the song already: as wide as that. Null: the whole width. */
+  /** In the left panel, which names the song already: as wide as that. Null: under the video. */
   panelWidth: number | null;
   /** The stage has to give way while the strip shows. */
   needsRoom: boolean;
@@ -62,8 +65,10 @@ export function stripPlace(input: StripPlaceInput): StripPlace {
   const stage = { width: width - layout.left - layout.right, height };
   const shown = video ? playerBox(stage, fills).height : COVER_STAGE_HEIGHT;
   const under = Math.max(0, (height - shown) / 2);
-  if (under >= FULL_STRIP_HEIGHT) return APART;
+  if (under >= FULL_STRIP_HEIGHT) {
+    return { ...APART, bottom: Math.min(STRIP_FOOT, Math.floor((under - FULL_STRIP_HEIGHT) / 2)) };
+  }
   if (!video || stays) return { ...APART, needsRoom: true };
-  const bottom = youtubeControls ? Math.ceil(under) + YOUTUBE_CONTROLS_HEIGHT : 0;
+  const bottom = youtubeControls ? Math.ceil(under) + YOUTUBE_CONTROLS_HEIGHT : STRIP_FOOT;
   return { ...APART, overPlayer: true, bottom };
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { FullVideo, ViewMode } from '@shared/view';
 import { layoutFor } from './layout';
 import { fillsStage, playerBox } from './player-box';
-import { FULL_STRIP_HEIGHT, stripPlace } from './strip-place';
+import { FULL_STRIP_HEIGHT, STRIP_FOOT, stripPlace } from './strip-place';
 
 interface More {
   mode?: ViewMode;
@@ -71,7 +71,12 @@ describe('the player on a 16:10 display', () => {
 
   it('has the strip over it when it fills, and does not move for it', () => {
     const { stage, strip } = full(...MACBOOK, 'fill');
-    expect(strip).toEqual({ panelWidth: null, needsRoom: false, overPlayer: true, bottom: 0 });
+    expect(strip).toEqual({
+      panelWidth: null,
+      needsRoom: false,
+      overPlayer: true,
+      bottom: STRIP_FOOT,
+    });
     expect(stage.height).toBe(945);
     expect(full(...MACBOOK, 'fit').strip.overPlayer).toBe(false);
   });

@@ -22,8 +22,6 @@
   color-scheme: dark;
   --bg: #08080a;
   --panel: #0e0e12;
-  /* The strip, over the backdrop. */
-  --panel-clear: rgb(14 14 18 / 0.72);
   --line: #1c1c23;
   --text: #c8c8d0;
   --text-strong: #ececf1;
@@ -121,7 +119,7 @@ body {
 }
 
 .app > .strip {
-  grid-column: 1;
+  grid-column: 1 / 2;
 }
 
 .app > .lyrics {
@@ -979,13 +977,9 @@ body {
   }
 }
 
-/* Full screen and the mini player: a smaller strip, without the cover. */
-.app:not([data-mode='normal']) .np-art {
+/* Full screen and the mini player: a smaller strip, with the artist but not the album. */
+.app:not([data-mode='normal']) .np-album {
   display: none;
-}
-
-.app:not([data-mode='normal']) .now-playing {
-  background: var(--panel-clear);
 }
 
 .app:not([data-mode='normal']) .now-playing[data-empty='true'] .np-detail {
@@ -994,16 +988,23 @@ body {
 }
 
 /*
- * Full screen: the strip lies at the foot, in the left panel or in the black bar under the video.
- * Where that bar is too thin it lies over the foot of the player, which stays as it is (D-074).
- * Only for a strip that always shows, and for the cover, does the stage give way. There a fade
- * would lie over what is growing back, so the strip has none.
+ * Full screen: the strip lies at the foot, in the left panel or in the bar under the video, and in
+ * the middle of the video's column. Where that bar is too thin it lies over the foot of the player,
+ * which stays as it is (D-074). Only for a strip that always shows, and for the cover, does the
+ * stage give way. There a fade would lie over what is growing back, so the strip has none.
  */
 .app[data-mode='full'] > .strip {
   position: absolute;
+  right: 0;
   bottom: 0;
   left: 0;
-  width: 100%;
+  width: min(760px, 100% - 48px);
+  margin: 0 auto;
+}
+
+/* Without a song it says why, and what to do. */
+.app[data-mode='full'] > .strip:has([data-empty='true']) {
+  width: min(1100px, 100% - 48px);
 }
 
 .app[data-mode='full'] > .strip[data-fades='true'] {
@@ -1022,28 +1023,24 @@ body {
 }
 
 /*
- * Over the player: on a shade that is soft towards the picture and dark enough for the text on a
- * white one. The shade reaches above the strip, and lets the mouse through there.
+ * Over the player: a plate dark enough for the text on a white video by its fill alone. The blur
+ * only makes it calmer.
  */
-.app[data-mode='full'] > .strip[data-over-player='true']::before {
-  position: absolute;
-  inset: -32px 0 0;
-  background: linear-gradient(
-    transparent,
-    rgb(8 8 10 / 0.3) 16px,
-    rgb(8 8 10 / 0.72) 34px,
-    rgb(8 8 10 / 0.84)
+.app[data-mode='full'] > .strip[data-over-player='true'] {
+  border-radius: 12px;
+  background: color-mix(
+    in srgb,
+    color-mix(in oklab, var(--base) 45%, rgb(14 14 17)) 78%,
+    transparent
   );
-  content: '';
-  pointer-events: none;
-}
-
-.app[data-mode='full'] > .strip[data-over-player='true'] .now-playing {
-  background: none;
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.2),
+    0 6px 24px rgb(0 0 0 / 0.24);
+  backdrop-filter: blur(24px) saturate(1.3);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app[data-mode='full'] > .strip[data-over-player='true'] {
+  .app[data-mode='full'] > .strip[data-fades='true'] {
     transition: none;
   }
 }
@@ -1063,14 +1060,25 @@ body {
   pointer-events: none;
 }
 
-/* The panel above it names the song. */
-.strip[data-in-panel='true'] .np-text {
+/* The panel above it shows the song. */
+.app[data-mode='full'] > .strip[data-in-panel='true'] {
+  margin: 0;
+}
+
+.strip[data-in-panel='true'] :is(.np-art, .np-text) {
   visibility: hidden;
 }
 
 /* One line: the song, its artist, the clock. */
 .app[data-mode='full'] .now-playing {
   height: var(--full-strip-height);
+  padding: 0 7px 3px 8px;
+}
+
+.app[data-mode='full'] .np-art {
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
 }
 
 .app[data-mode='full'] .np-text {
@@ -1080,17 +1088,32 @@ body {
 }
 
 .app[data-mode='full'] .np-title {
-  flex: none;
-  max-width: 60%;
   font-size: 14px;
 }
 
-.app:not([data-mode='normal']) .np-progress {
-  right: 0;
-  bottom: 0;
-  left: 0;
+.app[data-mode='full'] .np-detail {
+  flex: none;
+  max-width: 40%;
+}
+
+.app[data-mode='full'] [data-empty='true'] .np-title {
+  flex: none;
+}
+
+.app[data-mode='full'] [data-empty='true'] .np-detail {
+  flex: 1;
+  max-width: none;
+}
+
+.app[data-mode='full'] .np-progress {
+  right: 11px;
+  bottom: 3px;
+  left: 11px;
   height: 2px;
-  border-radius: 0;
+}
+
+.app:not([data-mode='normal']) .view-buttons {
+  margin-right: 0;
 }
 
 .app[data-mode='full'] .icon {
@@ -1111,6 +1134,11 @@ body {
   height: var(--mini-strip-height);
   padding: 2px 10px 0 12px;
   -webkit-app-region: drag;
+}
+
+/* The window is small enough to do without the cover. */
+.app[data-mode='mini'] .np-art {
+  display: none;
 }
 
 .app[data-mode='mini'] .np-title {
