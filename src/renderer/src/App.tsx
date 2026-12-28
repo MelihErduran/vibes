@@ -1,8 +1,8 @@
 /**
  * The window, over a blurred copy of the album art. From the top: the title bar's row, the player
- * stage with room for the cover and the lyrics at its sides (layout.ts), the now-playing strip,
- * the match controls, the sync controls and the debug panel. Each has its own place in a grid,
- * so nothing is drawn over the player (CLAUDE.md, YouTube rules). Full screen and the mini
+ * stage with room for the cover and the lyrics at its sides (layout.ts), the now-playing strip with
+ * a drawer for the controls of the video and its sync, and the debug panel. Each has its own place
+ * in a grid, so nothing is drawn over the player (CLAUDE.md, YouTube rules). Full screen and the mini
  * player are the same page with fewer rows: the player must stay where it is in the tree, or its
  * frame would load again. In full screen the strip comes and goes (strip-presence.ts), beside or
  * under the video, or over its foot where there is no other place (strip-place.ts, D-074).
@@ -21,12 +21,7 @@ import { useCoverColours } from './art/useCoverColours';
 import { DebugPanel } from './DebugPanel';
 import { DemoButtons } from './demo/DemoButtons';
 import { DEMO_TEXT } from './demo/demo-text';
-import {
-  layoutFor,
-  lyricsChoiceAfterPress,
-  SOURCE_LINE_HEIGHT,
-  type LayoutInput,
-} from './layout/layout';
+import { layoutFor, lyricsChoiceAfterPress, roomFor, type LayoutInput } from './layout/layout';
 import { fillsStage } from './layout/player-box';
 import { stripPlace } from './layout/strip-place';
 import { TitleBar } from './layout/TitleBar';
@@ -50,6 +45,7 @@ import { createStatusForwarder } from './player/status-reports';
 import { usePlayerHost } from './player/usePlayerHost';
 import { usePlayerVisibility } from './player/usePlayerVisibility';
 import { useShowing } from './showing/useShowing';
+import { syncActions } from './sync/sync-actions';
 import { SyncControls } from './sync/SyncControls';
 import { VIDEO_OVER } from './sync/sync-text';
 import { useSyncLock } from './sync/useSyncLock';
@@ -90,6 +86,7 @@ export function App({ youtubeControls, demo }: AppProps) {
   const videoId = videoToShow(shownMatch);
   const stage = stageContent(videoId, sync);
   const [info, setInfo] = useState<AppInfo | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   // Tells the resolver once about a matched video that cannot play here, so it can move on.
   const [reportUnplayable] = useState(() =>
     createUnplayableReporter((id, code) => {
@@ -133,14 +130,12 @@ export function App({ youtubeControls, demo }: AppProps) {
 
   const view = useView();
   const lyrics = useLyrics(songUri);
-  const middle = useRef<HTMLDivElement>(null);
-  const size = useSize(middle);
+  const app = useRef<HTMLDivElement>(null);
+  const size = useSize(app);
   // A song without a choice of its own does as every song does.
   const everySongsLyrics = view.lyricsBeside ? true : null;
-  const namesSource = view.mode === 'normal';
   const layoutInput: LayoutInput = {
-    width: size.width,
-    height: size.height - (namesSource ? SOURCE_LINE_HEIGHT : 0),
+    ...roomFor(size, view.mode),
     mode: view.mode,
     video: stage === 'player',
     lyrics: lyrics.status !== 'none',
@@ -173,9 +168,37 @@ export function App({ youtubeControls, demo }: AppProps) {
     stage === 'video-over' ? VIDEO_OVER : describeMatch({ ...match, match: shownMatch });
   const shownMessage = view.mode === 'normal' || message?.needsAction === true ? message : null;
 
+  // The drawer over the strip, with what can be done about the video and its sync. Its rows are
+  // always there in the normal window, and shown while it is open.
+  const lyricsTimes =
+    songUri !== null && layout.lyricsShown && lyrics.status === 'synced' ? (
+      // Its key must differ from that of the pin field, which it stands beside.
+      <LyricsTimes
+        key={`lyrics ${songUri}`}
+        seconds={showing.song.lyricsShiftSeconds}
+        onSet={(seconds) => {
+          window.vibes.setLyricsShift(songUri, seconds);
+        }}
+      />
+    ) : null;
+  const drawerFilled = shownMatch.status !== 'none' || lyricsTimes !== null;
+  const drawerShown = drawerOpen && drawerFilled;
+
   const viewButtons = (
     <ViewButtons
       view={view}
+      drawer={
+        view.mode !== 'normal'
+          ? null
+          : {
+              on: drawerShown,
+              press: () => {
+                setDrawerOpen(!drawerOpen);
+              },
+              enabled: drawerFilled,
+              unconfirmed: syncActions(shownMatch, sync.phase).unconfirmed,
+            }
+      }
       cover={
         songUri === null
           ? null
@@ -204,6 +227,7 @@ export function App({ youtubeControls, demo }: AppProps) {
 
   return (
     <div
+      ref={app}
       className="app"
       data-mode={view.mode}
       data-pointer={full ? presence : undefined}
@@ -212,7 +236,6 @@ export function App({ youtubeControls, demo }: AppProps) {
       <Backdrop cover={tint} />
       {view.mode === 'normal' && <TitleBar />}
       <div
-        ref={middle}
         className="middle"
         style={{
           gridTemplateColumns: `${String(layout.left)}px minmax(0, 1fr) ${String(layout.right)}px`,
@@ -225,7 +248,7 @@ export function App({ youtubeControls, demo }: AppProps) {
           fills={fills}
           makeRoom={stripShown && place.needsRoom}
           takesMouse={playerTakesMouse({ mode: view.mode, youtubeControls, phase: presence })}
-          namesSource={namesSource}
+          namesSource={view.mode === 'normal'}
           artworkUrl={artworkUrl}
           message={shownMessage}
         />
@@ -247,6 +270,18 @@ export function App({ youtubeControls, demo }: AppProps) {
         data-over-player={place.overPlayer}
         style={full ? { width: place.panelWidth ?? undefined, bottom: place.bottom } : undefined}
       >
+        {view.mode === 'normal' && (
+          <div className="drawer" data-long={lyricsTimes !== null} hidden={!drawerShown}>
+            <SyncControls
+              match={shownMatch}
+              phase={sync.phase}
+              status={status}
+              nowPlaying={nowPlaying}
+              settings={syncSettings}
+            />
+            <MatchControls snapshot={{ ...match, match: shownMatch }}>{lyricsTimes}</MatchControls>
+          </div>
+        )}
         <NowPlaying
           playback={playback}
           devBuild={info?.packaged === false}
@@ -257,40 +292,20 @@ export function App({ youtubeControls, demo }: AppProps) {
         </NowPlaying>
       </div>
       {view.mode === 'normal' && (
-        <>
-          <MatchControls snapshot={{ ...match, match: shownMatch }} />
-          <SyncControls
-            match={shownMatch}
-            phase={sync.phase}
-            status={status}
-            nowPlaying={nowPlaying}
-            settings={syncSettings}
-          >
-            {songUri !== null && layout.lyricsShown && lyrics.status === 'synced' && (
-              <LyricsTimes
-                key={songUri}
-                seconds={showing.song.lyricsShiftSeconds}
-                onSet={(seconds) => {
-                  window.vibes.setLyricsShift(songUri, seconds);
-                }}
-              />
-            )}
-          </SyncControls>
-          <DebugPanel
-            info={info}
-            hostReady={host.ready}
-            status={status}
-            quality={host.quality}
-            error={error}
-            visibility={visibility}
-            nowPlaying={nowPlaying}
-            match={match}
-            videoId={videoId}
-            lock={sync}
-            outputLatencySeconds={outputLatencySeconds}
-            lyrics={lyrics}
-          />
-        </>
+        <DebugPanel
+          info={info}
+          hostReady={host.ready}
+          status={status}
+          quality={host.quality}
+          error={error}
+          visibility={visibility}
+          nowPlaying={nowPlaying}
+          match={match}
+          videoId={videoId}
+          lock={sync}
+          outputLatencySeconds={outputLatencySeconds}
+          lyrics={lyrics}
+        />
       )}
     </div>
   );

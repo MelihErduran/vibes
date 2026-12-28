@@ -12,12 +12,12 @@ export interface MainWindowOptions {
 /**
  * Smallest window that still leaves room for a 16:9 player of at least 356x200, the minimum
  * YouTube allows (the player viewport must be at least 200 px on each side). The arithmetic is
- * in src/renderer/src/styles.css: under the player there are 30 px that name YouTube, below the
- * stage 193 px of fixed rows (the strip and the gaps around it, two control rows, the debug
- * panel) and above it a 40 px title bar, so 200 + 30 + 193 + 40 = 463. The mini player has a minimum of its own
+ * in src/renderer/src/styles.css: the title bar, the line under the player, the strip with the
+ * gaps around it and the debug panel take 217 px, so 417 is the least. The other 63 show part of
+ * the strip's drawer while it is open; it scrolls. The mini player has a minimum of its own
  * (src/main/view.ts).
  */
-export const WINDOW_MINIMUM = { width: 520, height: 463 } as const;
+export const WINDOW_MINIMUM = { width: 520, height: 480 } as const;
 
 export function createMainWindow({
   preload,

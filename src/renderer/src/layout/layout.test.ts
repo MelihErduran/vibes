@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { layoutFor, lyricsChoiceAfterPress, PLAYER_MIN_WIDTH, type LayoutInput } from './layout';
+import {
+  layoutFor,
+  lyricsChoiceAfterPress,
+  PLAYER_MIN_WIDTH,
+  roomFor,
+  type LayoutInput,
+} from './layout';
 
 const NONE = { left: 0, right: 0, lyricsShown: false, lyricsButton: false };
 
@@ -82,6 +88,16 @@ describe('layoutFor', () => {
         );
       }
     }
+  });
+});
+
+describe('roomFor', () => {
+  it('leaves out the rows of the normal window, and only there', () => {
+    const window = { width: 1256, height: 800 };
+    expect(roomFor(window, 'normal')).toEqual({ width: 1256, height: 583 });
+    expect(roomFor(window, 'full')).toEqual(window);
+    expect(roomFor(window, 'mini')).toEqual(window);
+    expect(roomFor({ width: 0, height: 0 }, 'normal')).toEqual({ width: 0, height: 0 });
   });
 });
 

@@ -107,10 +107,10 @@ const STRIP_GONE_TIMEOUT_MS = 12_000;
 const RELAYOUT_MS = 400;
 /**
  * The smoke window: small, but with room for a player larger than YouTube's recommended 480x270.
- * Of 540 px, 40 go to the title bar, 30 to the line under the player and 193 to the rows under the
- * stage (src/renderer/src/styles.css), which leaves a 492x277 player.
+ * Of 500 px, 217 go to the rows around the player (src/renderer/src/styles.css), which leaves a
+ * 503x283 player.
  */
-const WINDOW_SIZE = { width: 640, height: 540 };
+const WINDOW_SIZE = { width: 640, height: 500 };
 const SCREEN_MARGIN = 16;
 
 const EXIT_CODE = { pass: 0, fail: 2, inconclusive: 3 } as const;

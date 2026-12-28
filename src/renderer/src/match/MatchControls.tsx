@@ -1,14 +1,14 @@
 /**
- * The user's say in which video goes with the song, in one row of its own under the
- * now-playing strip, never on top of the player: "Wrong video", "Unpin", "Try again" and a field
- * to paste a YouTube link to pin.
+ * The user's say in which video goes with the song, the second row of the drawer over the strip,
+ * never on top of the player: "Wrong video", "Unpin", "Try again" and a field to paste a YouTube
+ * link to pin.
  *
  * These act on vibes's choice of video only. vibes sends Spotify nothing (D-020), so nothing
  * here touches playback. What to show and what each action sends is decided in
  * match-actions.ts; the words are in match-text.ts. Results come back as a new match snapshot,
  * except the answer to pinning, which is shown next to its field.
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { MatchSnapshot } from '@shared/match';
 import { videoIdFromInput } from '../player/video-link';
 import { matchActions } from './match-actions';
@@ -22,16 +22,23 @@ interface Note {
 
 export interface MatchControlsProps {
   snapshot: MatchSnapshot;
+  /** The times of the lyrics, at the end of the row (LyricsTimes.tsx); null for none. */
+  children: ReactNode;
 }
 
-export function MatchControls({ snapshot }: MatchControlsProps) {
+export function MatchControls({ snapshot, children }: MatchControlsProps) {
   const { trackUri, wrongVideo, unpin, retry } = matchActions(snapshot.match);
 
   return (
-    <section className="controls" aria-label="Video for this song">
+    <section
+      className="drawer-row"
+      aria-label="Video for this song"
+      hidden={trackUri === null && children === null}
+    >
       {wrongVideo && (
         <button
           type="button"
+          className="text-button"
           onClick={() => {
             window.vibes.wrongVideo(wrongVideo.trackUri, wrongVideo.videoId);
           }}
@@ -42,6 +49,7 @@ export function MatchControls({ snapshot }: MatchControlsProps) {
       {unpin && (
         <button
           type="button"
+          className="text-button"
           onClick={() => {
             window.vibes.unpinVideo(unpin.trackUri);
           }}
@@ -52,6 +60,7 @@ export function MatchControls({ snapshot }: MatchControlsProps) {
       {retry && (
         <button
           type="button"
+          className="text-button"
           onClick={() => {
             window.vibes.retryMatch(retry.trackUri);
           }}
@@ -61,6 +70,7 @@ export function MatchControls({ snapshot }: MatchControlsProps) {
       )}
       {/* Keyed by track: a new song starts with an empty field and no old answer. */}
       {trackUri !== null && <PinForm key={trackUri} trackUri={trackUri} />}
+      {children}
     </section>
   );
 }
@@ -81,7 +91,7 @@ function PinForm({ trackUri }: PinFormProps) {
 
   return (
     <form
-      className="controls-form"
+      className="pin-form"
       onSubmit={(event) => {
         event.preventDefault();
         if (busy) return;
@@ -111,7 +121,7 @@ function PinForm({ trackUri }: PinFormProps) {
       }}
     >
       <input
-        className="controls-pin"
+        className="pin"
         value={draft}
         onChange={(event) => {
           setDraft(event.target.value);
@@ -127,7 +137,7 @@ function PinForm({ trackUri }: PinFormProps) {
         autoCapitalize="off"
       />
       {note && (
-        <span className="controls-note" data-bad={note.bad} role="status">
+        <span className="pin-note" data-bad={note.bad} role="status">
           {note.text}
         </span>
       )}

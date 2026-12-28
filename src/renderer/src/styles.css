@@ -2,15 +2,14 @@
  * The window's styles. Dark and restrained, with one neutral palette; visual taste is Melih's
  * call, so nothing here is meant to be final.
  *
- * Layout: six rows. The player stage takes what is left after the title bar's row, the
- * now-playing strip, the match controls, the sync controls and the debug panel, which have fixed
- * heights so the arithmetic below always holds:
+ * Layout: four rows. The player stage takes what is left after the title bar's row, the strip
+ * and the debug panel, whose heights are fixed while the strip's drawer is closed (layout.ts has
+ * the same numbers):
  *
- *   smallest window 520x463
- *   463 - 40 (title bar) - 30 (the line under the player) - 6 - 76 (strip) - 12
- *       - 2 x 23 (two control rows: 18 + 2 x 2 + 1 each)
+ *   smallest window 520x480
+ *   480 - 40 (title bar) - 30 (the line under the player) - 6 - 76 (strip) - 12
  *       - 53 (debug: 2 x 18 + 4 + 2 x 6 + 1)
- *     = 200 >= 200, YouTube's minimum: a 356x200 player at the smallest window size
+ *     = 263: a 356x200 player, YouTube's minimum, and 63 px of the open drawer, which scrolls
  *
  * The stage row is also floored at 230 px, so a window that is somehow shorter pushes the rows
  * below out of view instead of cropping the player.
@@ -32,7 +31,6 @@
   --bad: #ff6b6b;
   --attention: #d9a95f;
   --debug-row: 18px;
-  --controls-height: 23px;
   --title-bar-height: 32px;
   --mini-inset: 6px;
   --mini-strip-height: 44px;
@@ -84,7 +82,7 @@ body {
 
   position: relative;
   display: grid;
-  grid-template-rows: 40px minmax(230px, 1fr) auto auto auto auto;
+  grid-template-rows: 40px minmax(230px, 1fr) auto auto;
   height: 100%;
   color: var(--ink);
   font-size: 13px;
@@ -448,6 +446,193 @@ body {
   box-shadow: var(--glass-edge);
 }
 
+/*
+ * The drawer: a row for the sync and one for the video, over the song, which stays where it is when
+ * they open. The video gives way for them, down to its smallest size; what is too much scrolls.
+ */
+.drawer {
+  display: grid;
+  gap: 10px;
+  max-height: calc(100vh - 417px);
+  padding: 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.drawer[hidden],
+.drawer-row[hidden] {
+  display: none;
+}
+
+.drawer:not([hidden]) + .now-playing::before {
+  position: absolute;
+  top: 0;
+  right: 14px;
+  left: 14px;
+  height: 0.5px;
+  background: rgb(255 255 255 / 0.16);
+  content: '';
+}
+
+.drawer-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+/* A value between the buttons that change it, in the order of a number line. */
+.stepper-pair {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.stepper-pair .controls-label {
+  color: var(--ink-2);
+}
+
+.stepper {
+  display: flex;
+  height: 30px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--well);
+  font-variant-numeric: tabular-nums;
+}
+
+.stepper button {
+  min-width: 42px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.stepper button:hover {
+  background: var(--lift);
+  color: var(--ink);
+}
+
+/* After the hover rule, so that a disabled button does not light up. */
+.stepper button:disabled {
+  background: none;
+  color: rgb(255 255 255 / 0.36);
+}
+
+/* Wide enough for any value, so that the buttons after it do not move under the pointer. */
+.stepper input {
+  width: 82px;
+  margin: 0 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: var(--lift-more);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 500;
+  text-align: center;
+}
+
+.lyrics-times .stepper input {
+  width: 66px;
+}
+
+.stepper input::placeholder,
+.pin::placeholder {
+  color: var(--ink-2);
+}
+
+/* No offset is in force: no video, or a clip that plays freely. */
+.stepper input:placeholder-shown {
+  background: rgb(255 255 255 / 0.06);
+}
+
+:is(.stepper input, .pin)[aria-invalid='true'] {
+  box-shadow: inset 0 0 0 1px var(--wrong);
+}
+
+/* What the sync is, with the dot of the drawer's button. */
+.sync-state {
+  display: flex;
+  flex: none;
+  gap: 7px;
+  align-items: center;
+  margin-left: 6px;
+}
+
+.sync-state::before,
+.icon-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.sync-state::before {
+  content: '';
+}
+
+.sync-state[data-quiet='true']::before {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--ink-2);
+}
+
+/* The field and its note are part of the row, and wrap with it. */
+.pin-form {
+  display: contents;
+}
+
+.pin {
+  flex: 0 1 250px;
+  min-width: 210px;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--well);
+  color: var(--ink);
+  font: inherit;
+}
+
+.pin-note {
+  color: var(--ink-2);
+}
+
+.pin-note[data-bad='true'] {
+  color: var(--wrong);
+}
+
+.lyrics-times {
+  margin-left: auto;
+}
+
+/*
+ * Wide enough for both rows side by side, which is one less for the video to give way to. By the
+ * panel's width and not by wrapping, so that nothing jumps under the mouse when a button comes or
+ * goes.
+ */
+@container (width >= 1236px) {
+  .drawer[data-long='false'] {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .drawer[data-long='false'] .drawer-row:last-child {
+    justify-content: end;
+  }
+}
+
+@container (width >= 1480px) {
+  .drawer {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+}
+
 /* Now playing: cover, song, clock, buttons, and the progress line at the foot. */
 .now-playing {
   position: relative;
@@ -599,6 +784,22 @@ body {
   background: var(--lift-more);
 }
 
+.text-button-main {
+  background: var(--accent);
+  color: #101012;
+  font-weight: 600;
+}
+
+.text-button-main:hover {
+  background: color-mix(in oklab, var(--accent) 88%, white);
+}
+
+/* After the hover rules, so that a disabled button does not light up. */
+.text-button:disabled {
+  background: rgb(255 255 255 / 0.05);
+  color: rgb(255 255 255 / 0.4);
+}
+
 /* A button with an icon in place of its word (icons/IconButton.tsx). */
 .icon {
   position: relative;
@@ -653,6 +854,13 @@ body {
   color: rgb(255 255 255 / 0.3);
 }
 
+/* The sync is not confirmed: on the icon of the drawer. */
+.icon-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+}
+
 /* The arrow beside "Full screen". */
 .icon-more {
   width: 18px;
@@ -689,6 +897,10 @@ body {
 
   .icon-gap {
     width: 4px;
+  }
+
+  .lyrics-times {
+    margin-left: 0;
   }
 }
 
@@ -844,113 +1056,6 @@ body {
 /* No message under the cover there, as a rule: the cover can have its room. */
 .app:not([data-mode='normal']) .cover:only-child {
   width: min(640px, 86cqw, 100cqh - 24px);
-}
-
-/*
- * The controls: two fixed-height rows, the match's and the sync's, for the song that is playing.
- * Buttons and fields share one look, that of the old text field in the debug panel. What does
- * not fit scrolls sideways instead of wrapping, like the debug rows.
- */
-.controls {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  margin: 0 -12px;
-  height: var(--controls-height);
-  padding: 2px 14px;
-  border-top: 1px solid var(--line);
-  background: var(--panel);
-  font-size: 11px;
-  line-height: var(--debug-row);
-  overflow-x: auto;
-  scrollbar-width: none;
-  white-space: nowrap;
-}
-
-.controls-form {
-  display: flex;
-  flex: none;
-  gap: 8px;
-  align-items: center;
-  margin: 0;
-}
-
-.controls button,
-.controls input {
-  flex: none;
-  height: var(--debug-row);
-  padding: 0 6px;
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
-}
-
-.controls button:hover,
-.controls button:focus-visible,
-.controls input:focus {
-  border-color: var(--dim);
-  outline: none;
-}
-
-.controls input::placeholder {
-  color: var(--dim);
-}
-
-.controls input[aria-invalid='true'] {
-  border-color: var(--bad);
-}
-
-/* After the hover rule, so that a disabled button does not light up. */
-.controls button:disabled {
-  border-color: var(--line);
-  color: var(--dim);
-}
-
-.controls-pin {
-  width: 28ch;
-}
-
-/*
- * Signed seconds in force: wide enough for any, so that the nudges after the field do not move
- * under the pointer as it changes.
- */
-.controls .controls-seconds {
-  width: 11ch;
-  color: var(--text-strong);
-  font-variant-numeric: tabular-nums;
-}
-
-.controls .controls-seconds:disabled {
-  color: var(--dim);
-}
-
-/* The nudges, close together. */
-.controls-group {
-  display: flex;
-  flex: none;
-  gap: 3px;
-}
-
-/* "unconfirmed sync", in the strip's tag style. */
-.controls-tag {
-  flex: none;
-  padding: 0 5px;
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  color: var(--attention);
-  font-size: 10px;
-  line-height: 14px;
-}
-
-.controls-label,
-.controls-note {
-  color: var(--dim);
-}
-
-.controls-note[data-bad='true'] {
-  color: var(--bad);
 }
 
 /* Debug panel: two fixed-height rows. What does not fit scrolls sideways instead of wrapping. */

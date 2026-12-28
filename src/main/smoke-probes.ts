@@ -202,8 +202,8 @@ export type Press = 'pressed' | 'missing' | 'disabled';
 
 /**
  * Presses the button labelled `label` in the sync controls row: a click on the element, which
- * runs the same handler a person's click does. The row may be scrolled sideways in the small
- * smoke window (D-044); a click on the element does not need it in view.
+ * runs the same handler a person's click does. The row is in the strip's drawer, which is closed;
+ * a click on the element does not need it in view.
  */
 export async function pressSyncButton(window: BrowserWindow, label: string): Promise<Press> {
   const script = `(() => {

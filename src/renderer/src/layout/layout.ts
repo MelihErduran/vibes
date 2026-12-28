@@ -1,7 +1,7 @@
 /**
  * Where things go around the video: pure, so every window size can be tested.
  *
- * The space is the window without its title bar and the rows below. The video is the largest
+ * The space is the window without its fixed rows (`roomFor`). The video is the largest
  * 16:9 rectangle that fits; lyrics and the cover go into what is left beside it, never over it
  * (a YouTube requirement) and, unless the user asked for lyrics, never at its expense:
  *
@@ -23,13 +23,33 @@ export const FORCED_MIN_WIDTH = 220;
 export const FORCED_MAX_WIDTH = 560;
 /** YouTube's smallest player, 356x200, with a little to spare. */
 export const PLAYER_MIN_WIDTH = 360;
-/** The line under the player that names YouTube, in the normal window; also in `styles.css`. */
-export const SOURCE_LINE_HEIGHT = 30;
 /** Narrower than this, the cover has the space to itself. */
 export const SPLIT_MIN_WIDTH = 600;
 
+/**
+ * The normal window's fixed rows, in pixels, as in `styles.css`: the title bar, the line under the
+ * player that names YouTube, and the strip with the gaps above and below it.
+ */
+export const NORMAL_ROWS_HEIGHT = 40 + 30 + 6 + 76 + 12;
+/** The debug panel, the normal window's last row. */
+export const DEBUG_PANEL_HEIGHT = 53;
+
+/**
+ * The room for the video and what goes beside it, in a window of this size. In the normal window
+ * it is what is left while the drawer over the strip is closed, also while it is open: the video
+ * then gets smaller, and the room that leaves at its sides is not for panels to come into.
+ */
+export function roomFor(
+  window: { width: number; height: number },
+  mode: ViewMode,
+): { width: number; height: number } {
+  if (mode !== 'normal') return window;
+  const { width, height } = window;
+  return { width, height: Math.max(0, height - NORMAL_ROWS_HEIGHT - DEBUG_PANEL_HEIGHT) };
+}
+
 export interface LayoutInput {
-  /** The room for the video and what goes beside it. */
+  /** The room there is (`roomFor`). */
   width: number;
   height: number;
   mode: ViewMode;

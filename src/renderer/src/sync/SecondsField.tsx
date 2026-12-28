@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { secondsEntry } from './sync-actions';
 import { SYNC_TEXT, formatOffset } from './sync-text';
 
@@ -12,14 +12,19 @@ interface SecondsFieldProps {
   /** What may be set. */
   isAllowed: (seconds: number) => boolean;
   disabled?: boolean;
+  /**
+   * Buttons that change the value, at both sides of the field in the order of a number line. The
+   * three are one control, called `name`.
+   */
+  stepper?: { name: string; before: ReactNode; after: ReactNode };
   onSet: (seconds: number) => void;
 }
 
 /**
- * Signed seconds in a controls row: the value in force, and a place to type another. Carried out
+ * Signed seconds: the value in force, and a place to type another. Carried out
  * on Return or on leaving the field; something that is not allowed is refused and marked, and
  * Escape puts back the one in force. While nothing is being typed the field follows the value, so
- * the nudges beside it show in it.
+ * the buttons beside it show in it.
  */
 export function SecondsField({
   label,
@@ -28,6 +33,7 @@ export function SecondsField({
   seconds,
   isAllowed,
   disabled = false,
+  stepper,
   onSet,
 }: SecondsFieldProps) {
   const id = useId();
@@ -47,37 +53,55 @@ export function SecondsField({
     if (entry.kind === 'set') onSet(entry.seconds);
   };
 
+  const name = (
+    <label className="controls-label" htmlFor={id} title={shownTitle}>
+      {label}
+    </label>
+  );
+  const field = (
+    <input
+      id={id}
+      type="text"
+      className="controls-seconds"
+      inputMode="decimal"
+      autoComplete="off"
+      placeholder={SYNC_TEXT.offset.none}
+      value={draft ?? (seconds === null ? '' : formatOffset(seconds))}
+      disabled={disabled}
+      aria-invalid={invalid}
+      title={shownTitle}
+      onFocus={(event) => {
+        event.target.select();
+      }}
+      onChange={(event) => {
+        setDraft(event.target.value);
+        setInvalid(false);
+      }}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') commit();
+        if (event.key !== 'Escape') return;
+        setDraft(null);
+        setInvalid(false);
+      }}
+    />
+  );
+  if (stepper === undefined) {
+    return (
+      <>
+        {name}
+        {field}
+      </>
+    );
+  }
   return (
-    <>
-      <label className="controls-label" htmlFor={id} title={shownTitle}>
-        {label}
-      </label>
-      <input
-        id={id}
-        type="text"
-        className="controls-seconds"
-        inputMode="decimal"
-        autoComplete="off"
-        placeholder={SYNC_TEXT.offset.none}
-        value={draft ?? (seconds === null ? '' : formatOffset(seconds))}
-        disabled={disabled}
-        aria-invalid={invalid}
-        title={shownTitle}
-        onFocus={(event) => {
-          event.target.select();
-        }}
-        onChange={(event) => {
-          setDraft(event.target.value);
-          setInvalid(false);
-        }}
-        onBlur={commit}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') commit();
-          if (event.key !== 'Escape') return;
-          setDraft(null);
-          setInvalid(false);
-        }}
-      />
-    </>
+    <div className="stepper-pair">
+      {name}
+      <div className="stepper" role="group" aria-label={stepper.name}>
+        {stepper.before}
+        {field}
+        {stepper.after}
+      </div>
+    </div>
   );
 }
