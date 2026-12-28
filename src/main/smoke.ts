@@ -533,8 +533,9 @@ export function createSmoke(outFile: string): Smoke {
     await shapePage(window, 16 / 10);
     await delay(RELAYOUT_MS);
     moveMouse(window);
+    const overWithBar: StripNow[] = [];
     step.stripUnderPlayer = await untilStrip(window, true, 1_000, (strip) => {
-      if (strip?.overPlayer === true) failures.push('strip-over-player-with-a-bar-under-it');
+      if (strip?.overPlayer === true) overWithBar.push(strip);
     });
 
     controller.setFullVideo('fill');
@@ -573,7 +574,11 @@ export function createSmoke(outFile: string): Smoke {
     } else {
       if (played !== 'met') failures.push('did-not-play-in-full-window');
       if (step.interruptions.length > 0) failures.push('resizing-interrupted-the-video');
-      // It goes by what the strip did, and that waits while macOS has the window hidden.
+      // These go by what the strip did, and that waits while macOS has the window hidden.
+      if (!shownFirst || !step.stripUnderPlayer) failures.push('strip-did-not-show');
+      if (!step.stripWent) failures.push('strip-stayed-in-full-screen');
+      if (!step.stripCameBack) failures.push('strip-did-not-come-back');
+      if (overWithBar.length > 0) failures.push('strip-over-player-with-a-bar-under-it');
       if (!step.filled) failures.push('player-did-not-fill-the-display');
     }
     if (step.player?.whole !== true) failures.push('player-not-whole-in-full-window');
@@ -582,9 +587,6 @@ export function createSmoke(outFile: string): Smoke {
     if (step.playerTakesMouse) failures.push('player-takes-the-mouse-in-full-screen');
     if (!step.stripOverPlayer) failures.push('strip-not-over-the-foot-of-the-player');
     if (!step.roomForStripThatStays) failures.push('no-room-for-a-strip-that-stays');
-    if (!shownFirst || !step.stripUnderPlayer) failures.push('strip-did-not-show');
-    if (!step.stripWent) failures.push('strip-stayed-in-full-screen');
-    if (!step.stripCameBack) failures.push('strip-did-not-come-back');
     if (loads !== loadsBefore) failures.push('player-reloaded-for-full-window');
 
     note('smoke: out of full screen');
