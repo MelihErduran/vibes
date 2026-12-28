@@ -99,6 +99,8 @@ export interface PlayerBox {
   height: number;
   /** All of it is inside the window and inside the stage, so nothing crops it. */
   whole: boolean;
+  /** It leaves no bar on the stage, and reaches past opposite edges by the same. */
+  covers: boolean;
 }
 
 const PLAYER_BOX_PROBE = `(() => {
@@ -110,10 +112,16 @@ const PLAYER_BOX_PROBE = `(() => {
     box.left >= outer.left - 0.5 && box.top >= outer.top - 0.5 &&
     box.right <= outer.right + 0.5 && box.bottom <= outer.bottom + 0.5;
   const page = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+  const around = stage.getBoundingClientRect();
+  const past = [
+    [around.left - box.left, box.right - around.right],
+    [around.top - box.top, box.bottom - around.bottom],
+  ];
   return {
     width: box.width,
     height: box.height,
-    whole: inside(page) && inside(stage.getBoundingClientRect()),
+    whole: inside(page) && inside(around),
+    covers: past.every(([a, b]) => a > -0.5 && b > -0.5 && Math.abs(a - b) < 0.5),
   };
 })()`;
 

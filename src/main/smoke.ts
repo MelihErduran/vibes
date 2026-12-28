@@ -27,7 +27,8 @@
  *      strip goes by itself and is back when the mouse moves, over the foot of the player, which
  *      stays exactly where it is (D-074). A strip that always shows has room of its own, and the
  *      video plays on while the player gives way for it and grows back. As on a 16:10 display,
- *      the strip lies under the player.
+ *      the strip lies under the player, until the player is to fill the display (D-075): then it
+ *      covers it, still 16:9 and in the middle, and stays where it is as the strip goes.
  *   8. the store works in this build: better-sqlite3's native module loads (in a packaged app,
  *      from outside the asar, D-016) and a row written to the database file reads back
  *      (`src/main/store/probe.ts`). The app opens the store as it starts and hands the probe's
@@ -168,6 +169,9 @@ interface FullStep extends ViewStep {
   roomForStripThatStays: boolean;
   /** As on a 16:10 display: the strip is in the bar under the player. */
   stripUnderPlayer: boolean;
+  /** The same with the player filling the display. */
+  playerThatFills: PlayerBox | null;
+  filled: boolean;
   /** States other than `playing` while the player changed its size, with the video's time. */
   interruptions: [string, number][];
 }
@@ -395,6 +399,17 @@ export function createSmoke(outFile: string): Smoke {
     });
   }
 
+  /** Next to the result, under its name with another ending. A missing one is not a failure. */
+  async function takePicture(window: BrowserWindow, ending: string): Promise<void> {
+    mkdirSync(dirname(outFile), { recursive: true });
+    try {
+      const image = await window.webContents.capturePage();
+      writeFileSync(outFile.replace(/\.json$/, ending), image.toPNG());
+    } catch {
+      // The run goes on without it.
+    }
+  }
+
   /** Looks at the strip until it is shown, or not, as `wanted`, and hands on what it sees. */
   async function untilStrip(
     window: BrowserWindow,
@@ -432,8 +447,9 @@ export function createSmoke(outFile: string): Smoke {
     note('smoke: full screen');
     const startedStepAt = Date.now();
     const loadsBefore = loads;
-    // A run that was cut short may have left it on.
+    // A run that was cut short may have left them on.
     controller.setStripStays(false);
+    controller.setFullVideo('fit');
     // With more displays than one, the controller may ask which: a menu, and nobody to answer it.
     // The window then goes full screen where it is, as with the green button.
     if (controller.current().manyDisplays) window.setFullScreen(true);
@@ -456,6 +472,8 @@ export function createSmoke(outFile: string): Smoke {
       playerWithStripThatStays: null,
       roomForStripThatStays: true,
       stripUnderPlayer: false,
+      playerThatFills: null,
+      filled: false,
       interruptions: [],
     };
     details.fullScreen = step;
@@ -502,7 +520,6 @@ export function createSmoke(outFile: string): Smoke {
         }
       }
     }
-    listeners.delete(listener);
 
     await shapePage(window, 16 / 10);
     await delay(RELAYOUT_MS);
@@ -510,6 +527,32 @@ export function createSmoke(outFile: string): Smoke {
     step.stripUnderPlayer = await untilStrip(window, true, 1_000, (strip) => {
       if (strip?.overPlayer === true) failures.push('strip-over-player-with-a-bar-under-it');
     });
+
+    controller.setFullVideo('fill');
+    await delay(1_200);
+    moveMouse(window);
+    const whileFilled: StripNow[] = [];
+    const lookFilled = (strip: StripNow | null): void => {
+      if (strip !== null) whileFilled.push(strip);
+    };
+    const shownFilled = await untilStrip(window, true, 1_000, lookFilled);
+    const filling = await playerBox(window);
+    step.playerThatFills = filling;
+    await takePicture(window, '-full.png');
+    const wentFilled = await untilStrip(window, false, STRIP_GONE_TIMEOUT_MS, lookFilled);
+    const [firstFilled] = whileFilled;
+    step.filled =
+      shownFilled &&
+      wentFilled &&
+      filling?.covers === true &&
+      Math.abs(filling.width / filling.height - 16 / 9) < 0.01 &&
+      whileFilled.every(
+        ({ shown, overPlayer, player: now }) =>
+          shown === overPlayer && firstFilled !== undefined && sameBox(now, firstFilled.player),
+      );
+    controller.setFullVideo('fit');
+    await delay(1_200);
+    listeners.delete(listener);
     await shapePage(window, null);
 
     // Someone switched to another Space or minimized the window: the player paused, as it must.
@@ -525,6 +568,7 @@ export function createSmoke(outFile: string): Smoke {
     if (!step.stripOverPlayer) failures.push('strip-not-over-the-foot-of-the-player');
     if (!step.roomForStripThatStays) failures.push('no-room-for-a-strip-that-stays');
     if (!shownFirst || !step.stripUnderPlayer) failures.push('strip-did-not-show');
+    if (!step.filled) failures.push('player-did-not-fill-the-display');
     if (!step.stripWent) failures.push('strip-stayed-in-full-screen');
     if (!step.stripCameBack) failures.push('strip-did-not-come-back');
     if (loads !== loadsBefore) failures.push('player-reloaded-for-full-window');
@@ -563,13 +607,7 @@ export function createSmoke(outFile: string): Smoke {
       audible,
     });
 
-    mkdirSync(dirname(outFile), { recursive: true });
-    try {
-      const image = await window.webContents.capturePage();
-      writeFileSync(outFile.replace(/\.json$/, '.png'), image.toPNG());
-    } catch {
-      // A missing screenshot is not a failure.
-    }
+    await takePicture(window, '.png');
 
     // 2. Both pages run under a policy.
     const mainFrame = window.webContents.mainFrame;
