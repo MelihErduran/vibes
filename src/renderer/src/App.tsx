@@ -201,7 +201,7 @@ export function App({ youtubeControls, demo }: AppProps) {
       data-pointer={full ? presence : undefined}
       style={colours}
     >
-      <Backdrop url={artworkUrl ?? null} />
+      <Backdrop cover={tint} />
       {view.mode === 'normal' && <div className="title-bar" />}
       <div
         ref={middle}

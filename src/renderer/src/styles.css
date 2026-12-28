@@ -117,10 +117,19 @@ body {
   position: absolute;
   inset: 0;
   overflow: hidden;
+  background: var(--base);
+  transition: background-color 1.2s ease-out;
 }
 
 .app > :not(.backdrop) {
   position: relative;
+}
+
+/* How much of the cover comes through: once for both covers, or the one below would add to it. */
+.backdrop-cover {
+  position: absolute;
+  inset: 0;
+  opacity: 0.32;
 }
 
 /*
@@ -135,27 +144,27 @@ body {
   width: 10%;
   height: 10%;
   object-fit: cover;
-  filter: blur(6px) saturate(1.3);
+  filter: blur(16px) saturate(0.85) brightness(var(--dim-by));
   will-change: transform, opacity;
   animation:
     backdrop-drift 70s ease-in-out infinite alternate,
     backdrop-in 1.2s ease-out both;
 }
 
-/* Dark enough for the text on it, darker towards the bottom, where the text is. */
-.backdrop-shade {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(rgb(8 8 10 / 0.55), rgb(8 8 10 / 0.8));
+/* The last song's cover: once the new one is there, its soft edges must not let this through. */
+.backdrop-image:not(:last-child) {
+  animation:
+    backdrop-drift 70s ease-in-out infinite alternate,
+    backdrop-out 1.2s ease-out 1.2s both;
 }
 
 @keyframes backdrop-drift {
   from {
-    transform: scale(14) translate(-1.2%, -0.8%) rotate(0deg);
+    transform: scale(18) translate(-1.2%, -0.8%);
   }
 
   to {
-    transform: scale(16) translate(1.2%, 0.8%) rotate(4deg);
+    transform: scale(20) translate(1.2%, 0.8%) rotate(4deg);
   }
 }
 
@@ -163,16 +172,26 @@ body {
   from {
     opacity: 0;
   }
+}
 
+@keyframes backdrop-out {
   to {
-    opacity: 1;
+    opacity: 0;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .backdrop {
+    transition: none;
+  }
+
   .backdrop-image {
-    transform: scale(14);
+    transform: scale(18);
     animation: none;
+  }
+
+  .backdrop-image:not(:last-child) {
+    display: none;
   }
 }
 
