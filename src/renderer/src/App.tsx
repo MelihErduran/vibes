@@ -2,10 +2,10 @@
  * The window, over a blurred copy of the album art. From the top: the title bar's row, the player
  * stage with room for the cover and the lyrics at its sides (layout.ts), the now-playing strip,
  * the match controls, the sync controls and the debug panel. Each has its own place in a grid,
- * so nothing is ever drawn over the player (CLAUDE.md, YouTube rules). Full screen and the mini
+ * so nothing is drawn over the player (CLAUDE.md, YouTube rules). Full screen and the mini
  * player are the same page with fewer rows: the player must stay where it is in the tree, or its
- * frame would load again. In full screen the strip lies beside or under the video and comes and
- * goes (strip-place.ts, strip-presence.ts).
+ * frame would load again. In full screen the strip comes and goes (strip-presence.ts), beside or
+ * under the video, or over its foot where there is no other place (strip-place.ts, D-074).
  *
  * The video is the one the resolver in the main process matched to the song (useMatch), and the
  * sync lock (useSyncLock) keeps it with the song: it alone tells the player what to do. With no
@@ -140,7 +140,14 @@ export function App({ youtubeControls, demo }: AppProps) {
   // there is none, so it stays.
   const full = view.mode === 'full';
   const strip = useRef<HTMLDivElement>(null);
-  const place = stripPlace({ ...size, layout, video: stage === 'player' });
+  const place = stripPlace({
+    ...size,
+    mode: view.mode,
+    layout,
+    video: stage === 'player',
+    stays: view.stripStays,
+    youtubeControls,
+  });
   const presence = useStripPresence({
     active: full,
     strip,
@@ -195,7 +202,7 @@ export function App({ youtubeControls, demo }: AppProps) {
         <PlayerStage
           frameRef={host.frameRef}
           showPlayer={stage === 'player'}
-          makeRoom={full && stripShown && place.needsRoom}
+          makeRoom={stripShown && place.needsRoom}
           artworkUrl={artworkUrl}
           message={shownMessage}
         />
@@ -212,9 +219,10 @@ export function App({ youtubeControls, demo }: AppProps) {
         ref={strip}
         className="strip"
         data-shown={stripShown}
-        data-apart={!place.needsRoom}
-        data-in-panel={full && place.panelWidth !== null}
-        style={full && place.panelWidth !== null ? { width: place.panelWidth } : undefined}
+        data-fades={!place.needsRoom}
+        data-in-panel={place.panelWidth !== null}
+        data-over-player={place.overPlayer}
+        style={full ? { width: place.panelWidth ?? undefined, bottom: place.bottom } : undefined}
       >
         <NowPlaying
           playback={playback}

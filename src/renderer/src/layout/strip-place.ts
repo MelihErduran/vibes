@@ -1,15 +1,25 @@
 /**
  * Where the strip goes in full screen: pure, like layout.ts, whose panels it is given.
  *
- * The video has the whole height there. The strip lies where the video is not: at the foot of the
- * left panel on an ultrawide, or in the black bar under the video. Only where that bar is too
- * thin does the video give way, by the strip's height and only while the strip shows. It is never
- * over the player (a YouTube requirement).
+ * The video has the whole height there, and it stays as it is when the strip comes and goes. The
+ * strip lies where the video is not, if there is such a place: at the foot of the left panel on
+ * an ultrawide, or in the black bar under the video. Where that bar is too thin, it lies over the
+ * foot of the player for as long as it shows. That is the one thing that ever does (D-074).
+ *
+ * The stage gives way by the strip's height only for a strip that always shows, which would cover
+ * the video for good, and for the cover, which has a message at its foot.
  */
+import type { ViewMode } from '@shared/view';
 import type { Layout } from './layout';
 
 /** In pixels; `styles.css` has the same number. */
 export const FULL_STRIP_HEIGHT = 40;
+
+/**
+ * How much of the player's foot YouTube's own controls take: the time, the line under it, and the
+ * row with the logo. Measured at 126 px for players of 1280, 1920 and 2560 px (D-074).
+ */
+export const YOUTUBE_CONTROLS_HEIGHT = 128;
 
 /** The largest cover and the message under it (`.cover-stage` in styles.css). */
 const COVER_STAGE_HEIGHT = 640 + 84;
@@ -18,9 +28,14 @@ export interface StripPlaceInput {
   /** The window's, in full screen. */
   width: number;
   height: number;
+  mode: ViewMode;
   layout: Pick<Layout, 'left' | 'right'>;
   /** The player is showing, not the cover. */
   video: boolean;
+  /** The strip always shows (a setting), and would cover the video for good. */
+  stays: boolean;
+  /** YouTube's own controls are on (a setting, D-063), at the foot of the player. */
+  youtubeControls: boolean;
 }
 
 export interface StripPlace {
@@ -28,11 +43,23 @@ export interface StripPlace {
   panelWidth: number | null;
   /** The stage has to give way while the strip shows. */
   needsRoom: boolean;
+  /** It lies over the foot of the player while it shows. */
+  overPlayer: boolean;
+  /** From the foot of the window, in pixels. */
+  bottom: number;
 }
 
-export function stripPlace({ width, height, layout, video }: StripPlaceInput): StripPlace {
-  if (layout.left > 0) return { panelWidth: layout.left, needsRoom: false };
+/** Apart from the player, at the foot: also in the other views, where the strip has its own row. */
+const APART: StripPlace = { panelWidth: null, needsRoom: false, overPlayer: false, bottom: 0 };
+
+export function stripPlace(input: StripPlaceInput): StripPlace {
+  const { width, height, mode, layout, video, stays, youtubeControls } = input;
+  if (mode !== 'full' || width <= 0 || height <= 0) return APART;
+  if (layout.left > 0) return { ...APART, panelWidth: layout.left };
   const shown = video ? ((width - layout.left - layout.right) * 9) / 16 : COVER_STAGE_HEIGHT;
-  const under = (height - shown) / 2;
-  return { panelWidth: null, needsRoom: under < FULL_STRIP_HEIGHT };
+  const under = Math.max(0, (height - shown) / 2);
+  if (under >= FULL_STRIP_HEIGHT) return APART;
+  if (!video || stays) return { ...APART, needsRoom: true };
+  const bottom = youtubeControls ? Math.ceil(under) + YOUTUBE_CONTROLS_HEIGHT : 0;
+  return { ...APART, overPlayer: true, bottom };
 }
