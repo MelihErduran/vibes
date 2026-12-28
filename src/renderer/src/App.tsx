@@ -12,11 +12,12 @@
  * video, once the song has gone past the end of its video, or because the user chose so
  * (useShowing), the stage shows the album art, and the player has been stopped.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { AppInfo } from '@shared/ipc';
 import { NO_LYRICS } from '@shared/lyrics';
 import type { Match } from '@shared/match';
 import { Backdrop } from './art/Backdrop';
+import { useCoverColours } from './art/useCoverColours';
 import { DebugPanel } from './DebugPanel';
 import { DemoButtons } from './demo/DemoButtons';
 import { DEMO_TEXT } from './demo/demo-text';
@@ -121,6 +122,7 @@ export function App({ youtubeControls, demo }: AppProps) {
   }, [reportUnplayable, error, match.match]);
 
   const artworkUrl = song?.track.artworkUrl;
+  const tint = useCoverColours(artworkUrl ?? null);
   const { outputLatencySeconds } = syncSettings.settings;
 
   const view = useView();
@@ -190,8 +192,15 @@ export function App({ youtubeControls, demo }: AppProps) {
     />
   );
 
+  const colours = { '--accent': tint.colours.accent, '--base': tint.colours.base } as CSSProperties;
+
   return (
-    <div className="app" data-mode={view.mode} data-pointer={full ? presence : undefined}>
+    <div
+      className="app"
+      data-mode={view.mode}
+      data-pointer={full ? presence : undefined}
+      style={colours}
+    >
       <Backdrop url={artworkUrl ?? null} />
       {view.mode === 'normal' && <div className="title-bar" />}
       <div
