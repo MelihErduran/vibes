@@ -178,6 +178,42 @@ describe('the mini player', () => {
   });
 });
 
+describe('the normal window’s minimum', () => {
+  const MORE = { width: 520, height: 456 };
+  const SMALL: Box = { x: 100, y: 540, width: 520, height: 403 };
+
+  it('is there from the start, and a window that has become too small grows on its display', () => {
+    const { controller, window } = harness({ normalMinimum: MORE });
+    expect(window.minimum).toEqual(MORE);
+    controller.setNormalMinimum(NORMAL);
+    expect(window.minimum).toEqual(NORMAL);
+    expect(window.bounds).toEqual(HOME);
+
+    window.bounds = SMALL;
+    controller.setNormalMinimum(MORE);
+    expect(window.bounds).toEqual({ x: 100, y: 524, width: 520, height: 456 });
+  });
+
+  it('waits for the normal window', () => {
+    const { controller, window } = harness();
+    window.bounds = SMALL;
+    controller.setMode('mini');
+    const mini = window.minimum;
+    controller.setNormalMinimum(MORE);
+    expect(window.minimum).toEqual(mini);
+    controller.setMode('normal');
+    expect(window.minimum).toEqual(MORE);
+    expect(window.bounds.height).toBe(456);
+
+    controller.setMode('full');
+    controller.setNormalMinimum(NORMAL);
+    expect(window.minimum).toEqual(MORE);
+    window.emit('enter-full-screen');
+    window.emit('leave-full-screen');
+    expect(window.minimum).toEqual(NORMAL);
+  });
+});
+
 describe('full screen', () => {
   it('is in force when macOS says so, whoever asked', () => {
     const { controller, window } = harness();

@@ -31,7 +31,7 @@ export const SPLIT_MIN_WIDTH = 600;
  * player that names YouTube, and the strip with the gaps above and below it.
  */
 export const NORMAL_ROWS_HEIGHT = 40 + 30 + 6 + 76 + 12;
-/** The debug panel, the normal window's last row. */
+/** The debug panel, the normal window's last row while it is switched on. */
 export const DEBUG_PANEL_HEIGHT = 53;
 
 /**
@@ -42,10 +42,12 @@ export const DEBUG_PANEL_HEIGHT = 53;
 export function roomFor(
   window: { width: number; height: number },
   mode: ViewMode,
+  debugPanel: boolean,
 ): { width: number; height: number } {
   if (mode !== 'normal') return window;
   const { width, height } = window;
-  return { width, height: Math.max(0, height - NORMAL_ROWS_HEIGHT - DEBUG_PANEL_HEIGHT) };
+  const rows = NORMAL_ROWS_HEIGHT + (debugPanel ? DEBUG_PANEL_HEIGHT : 0);
+  return { width, height: Math.max(0, height - rows) };
 }
 
 export interface LayoutInput {

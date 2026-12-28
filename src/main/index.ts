@@ -67,7 +67,7 @@ import { createSyncSettings } from './sync-settings';
 import { tracerFromEnvironment } from './trace';
 import { createTrackGate } from './track-gate';
 import { createViewController, type ViewController } from './view';
-import { createMainWindow, WINDOW_MINIMUM } from './window';
+import { createMainWindow, windowMinimum } from './window';
 import { watchWindowShown, type WindowShownWatcher } from './window-shown';
 
 app.setName(APP_NAME);
@@ -272,7 +272,7 @@ function chooseLyrics(store: ShowingAndLyricsStore): LyricsService {
 function createView(store: AppStore['store']): ViewController {
   const controller = createViewController({
     store,
-    normalMinimum: WINDOW_MINIMUM,
+    normalMinimum: windowMinimum(false),
     displays: () => screen.getAllDisplays(),
     displayOf: (bounds) => screen.getDisplayMatching(bounds),
     askForDisplay: (displays, checkedId, chosen) => {
@@ -616,9 +616,11 @@ if (!app.requestSingleInstanceLock()) {
       hotkeys: hotkeysOwner,
       store,
       onChange: (next) => {
+        viewOwner.setNormalMinimum(windowMinimum(next.debugPanel));
         sendToAllWindows(IPC.appSettings, next);
       },
     });
+    viewOwner.setNormalMinimum(windowMinimum(settings.current().debugPanel));
     const settingsWindow = createSettingsWindow({
       preload: join(__dirname, '../preload/index.js'),
       url: uiUrl,

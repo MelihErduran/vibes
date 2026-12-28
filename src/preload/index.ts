@@ -186,6 +186,9 @@ const bridge: VibesBridge = {
   setYouTubeControls: (show) => {
     ipcRenderer.send(IPC.setYouTubeControls, show);
   },
+  setDebugPanel: (show) => {
+    ipcRenderer.send(IPC.setDebugPanel, show);
+  },
   setHotkey: (command, accelerator) => {
     ipcRenderer.send(IPC.setHotkey, command, accelerator);
   },

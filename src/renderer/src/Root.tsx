@@ -40,11 +40,12 @@ function MainWindow() {
   const demo = useBridgeState<DemoState | null>(null, getDemo, onDemo);
   if (step === null || settings === null || demo === null) return null;
   if (step !== 'done' && !demo.running) return <Setup step={step} />;
-  const { youtubeControls } = settings;
+  const { youtubeControls, debugPanel } = settings;
   return (
     <App
       key={String(youtubeControls)}
       youtubeControls={youtubeControls}
+      debugPanel={debugPanel}
       demo={demo.running ? (step === 'done' ? 'app' : 'setup') : null}
     />
   );

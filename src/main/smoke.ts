@@ -107,8 +107,8 @@ const STRIP_GONE_TIMEOUT_MS = 12_000;
 const RELAYOUT_MS = 400;
 /**
  * The smoke window: small, but with room for a player larger than YouTube's recommended 480x270.
- * Of 500 px, 217 go to the rows around the player (src/renderer/src/styles.css), which leaves a
- * 503x283 player.
+ * Of 500 px, 164 go to the rows around the player and 53 to the debug panel, if it shows
+ * (src/renderer/src/styles.css): the player is at least 503x283.
  */
 const WINDOW_SIZE = { width: 640, height: 500 };
 const SCREEN_MARGIN = 16;

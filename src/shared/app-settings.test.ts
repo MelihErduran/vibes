@@ -8,7 +8,7 @@ const hotkeys = Object.fromEntries(
 
 describe('the settings on the bridge', () => {
   it('are taken as a whole or not at all', () => {
-    const whole = { openAtLogin: null, hotkeys, youtubeControls: true };
+    const whole = { openAtLogin: null, hotkeys, youtubeControls: true, debugPanel: false };
     expect(parseAppSettings({ ...whole, extra: 1 })).toEqual(whole);
     for (const bad of [
       null,
@@ -17,6 +17,7 @@ describe('the settings on the bridge', () => {
       { ...whole, openAtLogin: 1 },
       { ...whole, hotkeys: {} },
       { ...whole, youtubeControls: undefined },
+      { ...whole, debugPanel: 'on' },
     ])
       expect(parseAppSettings(bad)).toBeNull();
   });

@@ -1,6 +1,6 @@
 /**
- * The settings of the app as a whole (src/shared/app-settings.ts): open at login, the hotkeys, and
- * YouTube's own controls.
+ * The settings of the app as a whole (src/shared/app-settings.ts): open at login, the hotkeys,
+ * YouTube's own controls and the debug panel.
  *
  * Open at login is macOS's own setting (System Settings > General > Login Items), read when asked
  * for and never stored here, so that the two cannot disagree.
@@ -11,6 +11,7 @@ import type { HotkeysOwner } from './hotkeys';
 import type { Store } from './store/store';
 
 const YOUTUBE_CONTROLS_KEY = 'youtube-controls';
+const DEBUG_PANEL_KEY = 'debug-panel';
 
 export interface LoginItem {
   /** Null where vibes cannot be a login item: in development. */
@@ -22,6 +23,7 @@ export interface AppSettingsOwner {
   current(): AppSettings;
   setOpenAtLogin(open: boolean): void;
   setYouTubeControls(show: boolean): void;
+  setDebugPanel(show: boolean): void;
   setHotkey(command: HotkeyCommand, accelerator: string | null): void;
   resetHotkeys(): void;
   recordHotkey(recording: boolean): void;
@@ -40,12 +42,21 @@ export function createAppSettings({
   store,
   onChange,
 }: AppSettingsOptions): AppSettingsOwner {
-  let youtubeControls = readYouTubeControls(store);
+  let youtubeControls = readSwitch(store, YOUTUBE_CONTROLS_KEY);
+  let debugPanel = readSwitch(store, DEBUG_PANEL_KEY);
   const current = (): AppSettings => ({
     openAtLogin: login.get(),
     hotkeys: hotkeys.current(),
     youtubeControls,
+    debugPanel,
   });
+  const keep = (key: string, on: boolean, name: string): void => {
+    try {
+      store.setSetting(key, on);
+    } catch (error) {
+      console.error(`[settings] ${name}: not stored:`, error);
+    }
+  };
   return {
     current,
     setOpenAtLogin(open) {
@@ -57,11 +68,13 @@ export function createAppSettings({
     setYouTubeControls(show) {
       if (show === youtubeControls) return;
       youtubeControls = show;
-      try {
-        store.setSetting(YOUTUBE_CONTROLS_KEY, show);
-      } catch (error) {
-        console.error('[settings] YouTube’s controls: not stored:', error);
-      }
+      keep(YOUTUBE_CONTROLS_KEY, show, 'YouTube’s controls');
+      onChange(current());
+    },
+    setDebugPanel(show) {
+      if (show === debugPanel) return;
+      debugPanel = show;
+      keep(DEBUG_PANEL_KEY, show, 'the debug panel');
       onChange(current());
     },
     setHotkey(command, accelerator) {
@@ -79,9 +92,9 @@ export function createAppSettings({
 }
 
 /** Off until asked for, and where what is stored cannot be read. */
-function readYouTubeControls(store: AppSettingsOptions['store']): boolean {
+function readSwitch(store: AppSettingsOptions['store'], key: string): boolean {
   try {
-    return store.getSetting(YOUTUBE_CONTROLS_KEY) === true;
+    return store.getSetting(key) === true;
   } catch {
     return false;
   }

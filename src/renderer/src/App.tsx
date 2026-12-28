@@ -1,11 +1,12 @@
 /**
  * The window, over a blurred copy of the album art. From the top: the title bar's row, the player
  * stage with room for the cover and the lyrics at its sides (layout.ts), the now-playing strip with
- * a drawer for the controls of the video and its sync, and the debug panel. Each has its own place
- * in a grid, so nothing is drawn over the player (CLAUDE.md, YouTube rules). Full screen and the mini
- * player are the same page with fewer rows: the player must stay where it is in the tree, or its
- * frame would load again. In full screen the strip comes and goes (strip-presence.ts), beside or
- * under the video, or over its foot where there is no other place (strip-place.ts, D-074).
+ * a drawer for the controls of the video and its sync, and the debug panel if the settings ask for
+ * it. Each has its own place in a grid, so nothing is drawn over the player (CLAUDE.md, YouTube
+ * rules). Full screen and the mini player are the same page with fewer rows: the player must stay
+ * where it is in the tree, or its frame would load again. In full screen the strip comes and goes
+ * (strip-presence.ts), beside or under the video, or over its foot where there is no other place
+ * (strip-place.ts, D-074).
  *
  * The video is the one the resolver in the main process matched to the song (useMatch), and the
  * sync lock (useSyncLock) keeps it with the song: it alone tells the player what to do. With no
@@ -57,6 +58,8 @@ const NO_MATCH: Match = { status: 'none' };
 interface AppProps {
   /** Fixed for the component's life: usePlayerHost.ts. */
   youtubeControls: boolean;
+  /** The normal window ends with the debug panel. */
+  debugPanel: boolean;
   /**
    * The demo plays (D-070): begun during the setup, which goes on when it ends, or after it.
    * Null when it does not.
@@ -64,7 +67,7 @@ interface AppProps {
   demo: 'setup' | 'app' | null;
 }
 
-export function App({ youtubeControls, demo }: AppProps) {
+export function App({ youtubeControls, debugPanel, demo }: AppProps) {
   const host = usePlayerHost(youtubeControls);
   const { status, error, onStatus } = host;
   const visibility = usePlayerVisibility();
@@ -135,7 +138,7 @@ export function App({ youtubeControls, demo }: AppProps) {
   // A song without a choice of its own does as every song does.
   const everySongsLyrics = view.lyricsBeside ? true : null;
   const layoutInput: LayoutInput = {
-    ...roomFor(size, view.mode),
+    ...roomFor(size, view.mode, debugPanel),
     mode: view.mode,
     video: stage === 'player',
     lyrics: lyrics.status !== 'none',
@@ -230,6 +233,7 @@ export function App({ youtubeControls, demo }: AppProps) {
       ref={app}
       className="app"
       data-mode={view.mode}
+      data-debug={debugPanel}
       data-pointer={full ? presence : undefined}
       style={colours}
     >
@@ -291,7 +295,7 @@ export function App({ youtubeControls, demo }: AppProps) {
           {viewButtons}
         </NowPlaying>
       </div>
-      {view.mode === 'normal' && (
+      {debugPanel && view.mode === 'normal' && (
         <DebugPanel
           info={info}
           hostReady={host.ready}

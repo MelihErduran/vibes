@@ -269,6 +269,7 @@ describe('registerIpc', () => {
     setLyricsBeside: vi.fn(),
     setStripStays: vi.fn(),
     setFullVideo: vi.fn(),
+    setNormalMinimum: vi.fn(),
     displaysChanged: vi.fn(),
   } satisfies ViewController;
   const showing = {
@@ -286,6 +287,7 @@ describe('registerIpc', () => {
     current: vi.fn(),
     setOpenAtLogin: vi.fn(),
     setYouTubeControls: vi.fn(),
+    setDebugPanel: vi.fn(),
     setHotkey: vi.fn(),
     resetHotkeys: vi.fn(),
     recordHotkey: vi.fn(),
@@ -513,6 +515,7 @@ describe('registerIpc', () => {
       [IPC.setLyricsShift, TRACK, 0.5],
       [IPC.setCoverAlways, true],
       [IPC.setYouTubeControls, true],
+      [IPC.setDebugPanel, true],
     ];
     for (const [channel, ...args] of messages) {
       call(channel, fromPlayerHost, ...args);
@@ -731,11 +734,16 @@ describe('registerIpc', () => {
     expect(sync.setOutputLatency.mock.calls).toEqual([[0], [MAX_OUTPUT_LATENCY_SECONDS]]);
   });
 
-  it('switches YouTube’s controls on and off, and nothing in between', () => {
-    for (const value of [undefined, null, 1, 'true']) call(IPC.setYouTubeControls, fromUi, value);
+  it('switches YouTube’s controls and the debug panel on and off, and nothing in between', () => {
+    for (const value of [undefined, null, 1, 'true']) {
+      call(IPC.setYouTubeControls, fromUi, value);
+      call(IPC.setDebugPanel, fromUi, value);
+    }
     expectNoAction();
     call(IPC.setYouTubeControls, fromUi, true);
     expect(settings.setYouTubeControls).toHaveBeenCalledExactlyOnceWith(true);
+    call(IPC.setDebugPanel, fromUi, true);
+    expect(settings.setDebugPanel).toHaveBeenCalledExactlyOnceWith(true);
   });
 
   it('passes on what to show with a song, checked', () => {

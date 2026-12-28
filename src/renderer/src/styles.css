@@ -6,10 +6,10 @@
  * and the debug panel, whose heights are fixed while the strip's drawer is closed (layout.ts has
  * the same numbers):
  *
- *   smallest window 520x480
- *   480 - 40 (title bar) - 30 (the line under the player) - 6 - 76 (strip) - 12
- *       - 53 (debug: 2 x 18 + 4 + 2 x 6 + 1)
+ *   smallest window 520x427 (src/main/window.ts)
+ *   427 - 40 (title bar) - 30 (the line under the player) - 6 - 76 (strip) - 12
  *     = 263: a 356x200 player, YouTube's minimum, and 63 px of the open drawer, which scrolls
+ *   with the debug panel 520x480: 53 more (2 x 18 + 4 + 2 x 6 + 1)
  *
  * The stage row is also floored at 230 px, so a window that is somehow shorter pushes the rows
  * below out of view instead of cropping the player.
@@ -80,6 +80,8 @@ body {
   --warn: #e9b970;
   --wrong: #ffb4ab;
 
+  --debug-height: 0px;
+
   position: relative;
   display: grid;
   grid-template-rows: 40px minmax(230px, 1fr) auto auto;
@@ -96,6 +98,10 @@ body {
 
 .app[data-mode='normal'] {
   padding: 0 12px;
+}
+
+.app[data-debug='true'] {
+  --debug-height: 53px;
 }
 
 .app[data-mode='mini'] {
@@ -453,7 +459,7 @@ body {
 .drawer {
   display: grid;
   gap: 10px;
-  max-height: calc(100vh - 417px);
+  max-height: calc(100vh - 364px - var(--debug-height));
   padding: 12px;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -883,8 +889,13 @@ body {
     gap: 10px;
   }
 
-  .now-playing:has(.demo-buttons) .np-clock {
+  /* The demo's buttons need the clock's place, and the tag that of the artist. */
+  .now-playing:has(.demo-buttons) :is(.np-clock, .np-detail) {
     display: none;
+  }
+
+  .now-playing:has(.demo-buttons) .np-title {
+    flex-wrap: wrap;
   }
 
   .now-playing .icon {
@@ -901,6 +912,12 @@ body {
 
   .lyrics-times {
     margin-left: 0;
+  }
+}
+
+@container (width < 560px) {
+  .now-playing:has(.demo-buttons) .np-art {
+    display: none;
   }
 }
 

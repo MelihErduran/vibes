@@ -27,7 +27,7 @@ export function Settings() {
   const view = useView();
   const showing = useShowing(null, null);
   if (settings === null) return null;
-  const { openAtLogin, hotkeys, youtubeControls } = settings;
+  const { openAtLogin, hotkeys, youtubeControls, debugPanel } = settings;
 
   return (
     <main className="settings">
@@ -75,6 +75,17 @@ export function Settings() {
           For a display that is taller than the video, such as a MacBook’s: the left and right edges
           of the picture are cut off. Not beside lyrics, or while YouTube’s own controls are on.
         </p>
+        <label className="field-row">
+          <input
+            type="checkbox"
+            checked={debugPanel}
+            onChange={(event) => {
+              window.vibes.setDebugPanel(event.target.checked);
+            }}
+          />
+          Show the debug panel
+          <span className="field-note">The clock, the sync and the match in numbers</span>
+        </label>
       </section>
       <section>
         <h2>Every song</h2>
