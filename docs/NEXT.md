@@ -18,7 +18,7 @@ Last updated: 2026-12-28.
 | M6: Spotify login                                           | blocked on a policy decision (D-017)             |
 | M9: other platforms                                         | the source is public (D-065), the rest is open   |
 
-**What last passed, on 2026-12-28:** `npm run check`, and `npm run smoke -- preview --full` on a 1920x1080 display: the player's rectangle is the same with the strip shown and gone, and the video plays on while it makes room for a strip that stays and while it fills a 16:10 page (D-074, D-075). `npm run smoke -- packaged` last passed on 2026-12-18, on a build with demo mode in it (the smoke check plays its own song, not the demo). Three small nudges go by speed, with no seek.
+**What last passed, on 2026-12-28:** `npm run check`, and `npm run smoke -- preview --full` on a 1920x1080 display: the player's rectangle is the same with the strip shown and gone, and the video plays on while it makes room for a strip that stays and while it fills a 16:10 page (D-074, D-075). The player does not take the mouse in full screen, and does in the normal window. `npm run smoke -- packaged` last passed on 2026-12-18, on a build with demo mode in it (the smoke check plays its own song, not the demo). Three small nudges go by speed, with no seek.
 
 **Not passed since D-064 changed the sync engine:** `npm run live -- --lock` and `npm run live -- --plays`. The first was tried on 2026-12-16 and proved nothing: something other than the test paused Spotify 4 to 5 s after each of its three plays. The app sends Spotify nothing (D-020). The cause was not looked into, by Melih's decision, and the second was not run. If the sync ever seems off with the real Spotify, start with these two.
 
