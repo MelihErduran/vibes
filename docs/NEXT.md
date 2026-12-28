@@ -2,7 +2,7 @@
 
 Where vibes stands, what is planned, what is still open, and which checks need a person at the screen. Read it at the start of a session and update it whenever work stops: at the end of a milestone, or midway if a session ends early. The milestones come from `docs/BRIEF.md`; "D-0xx" is an entry in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-27.
+Last updated: 2026-12-28.
 
 ## Status
 
@@ -27,7 +27,7 @@ Last updated: 2026-12-27.
 ### Next
 
 - **The README's animations,** recorded again with `VIBES_DEMO=1` (D-070). The two there are from 2026-12-16, before "Video from YouTube" was under the player.
-- **A release people can install** (D-067, `docs/RELEASE.md`): signed and notarized, installed with Homebrew, everyone with their own key. Its first three steps are done (D-068, D-069, D-070, D-072): the terms accepted in the setup, YouTube named as the source, an About window, version 0.1.0, a changelog, a security contact, a bug-report form, a guided key step with a check at once, and the demo as a new user's first screen. With Melih: the application for YouTube's compliance audit, the only way found to ask it the policy questions (D-073), and the Apple Developer Program. Before the first release: the two live checks that have not passed since D-064 (above).
+- **A release people can install** (D-067, `docs/RELEASE.md`): signed and notarized, installed with Homebrew, everyone with their own key. Its first three steps are done (D-068, D-069, D-070, D-072): the terms accepted in the setup, YouTube named as the source, an About window, version 0.1.0, a changelog, a security contact, a bug-report form, a guided key step with a check at once, and the demo as a new user's first screen. With Melih: the application for YouTube's compliance audit, the only way found to ask it the policy questions (D-073), and the Apple Developer Program. Before the first release: the two live checks that have not passed since D-064 (above), and another look at the strip over the player (D-074), which also comes before the application.
 
 ### Later
 
@@ -58,10 +58,11 @@ Last updated: 2026-12-27.
 2. Scoring and classifying YouTube's videos (D-031). Both this and the first question are for YouTube to answer, and so is the fourth.
 3. The duties in D-031, point 3, are met (D-068). Its privacy policy (`PRIVACY.md`) was written from the code, not by a lawyer.
 4. Every user's own key in a project of their own, where the policies ask for one project for each app (D-073).
+5. The strip over the foot of the player in full screen, which YouTube's terms forbid (D-074). Melih's decision, to be looked at again before the audit application or a public release.
 
 **Look and wording,** kept neutral until Melih settles them:
 
-- "Cover", the settings' sections, the lyrics' field at the end of the sync row, and how long the strip stays in full screen (`STRIP_MS` in `src/renderer/src/layout/strip-presence.ts`).
+- "Cover", the settings' sections, the lyrics' field at the end of the sync row, how long the strip stays in full screen (`STRIP_MS` in `src/renderer/src/layout/strip-presence.ts`), and the shade under it on a video (D-074, `styles.css`).
 - The size and weight of the lyrics, how dark the backdrop is and how fast it drifts (`styles.css`), and the buttons' words (`src/renderer/src/layout/ViewButtons.tsx`).
 - Everything in `src/renderer/src/sync/sync-text.ts` (D-044) and `src/renderer/src/match/match-text.ts` (D-037), and the debug panel's fields (D-025).
 - The Library (D-066): every word in `src/renderer/src/library/library-text.ts`, the ⌘L shortcut, the three columns of a row and the look of an open one (`styles.css`).
@@ -108,7 +109,7 @@ A window that lists every song vibes kept something for, and gives the user thei
 D-058 refers to these by number.
 
 1. **Nudges** of 5 s, and an offset that can be typed (D-059).
-2. **Full screen:** the video has the whole height; the song's name comes for a few seconds with a new song or the mouse, and can be made to stay in the settings (D-060). The mouse pointer hides with it.
+2. **Full screen:** the video has the whole height; the song's name comes for a few seconds with a new song or the mouse, and can be made to stay in the settings (D-060). The mouse pointer hides with it. On a 16:9 display it lies over the foot of the video (D-074).
 3. **"Cover"** beside "Lyrics", ⌃⌥⌘C, and in the menus; for every song in the settings. No search is spent on a song that shows its cover (D-061).
 4. **Kept per song:** cover or video, lyrics or not, and a shift of the lyrics' times (D-061).
 5. **YouTube's own controls,** a setting (D-063). One press of CC, or one choice of quality, lasts with the setting off again, so it is needed once.

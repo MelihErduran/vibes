@@ -47,7 +47,7 @@ YouTube's terms shape the UI, so do not work around these:
 
 - Official IFrame Player API only, with documented parameters and methods. No yt-dlp, scrapers, Invidious, Piped or other unofficial sources. Never download or store video or audio.
 - The player is always muted, with `player.mute()`: `mute` is not a documented parameter.
-- Nothing overlays or obscures any part of the player: no lyrics on top, no cropping to fill the screen. Letterbox it, and put everything else outside its rectangle.
+- Nothing overlays or obscures any part of the player: no lyrics on top, no cropping to fill the screen. Letterbox it, and put everything else outside its rectangle. The one exception, by Melih's decision against the terms: in full screen, where there is no bar for it, the strip lies over the foot of the player while it shows (D-074).
 - Name YouTube as the source wherever the app shows a video or a video's title. Text only, no YouTube logo (D-068).
 - The player is at least 200x200 (a 16:9 mini player at least 356x200).
 - Playback starts only while the player is visible, and pauses when the window is hidden or minimized. Anything that starts or resumes it goes through `usePlayerVisibility`, because `document.visibilityState` alone is not enough on macOS (D-015). One playing player at a time.
