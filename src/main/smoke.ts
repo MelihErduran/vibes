@@ -23,8 +23,11 @@
  *   7. the mini player and back (src/main/view.ts): the video plays on in the same player,
  *      whole and no smaller than YouTube allows. Full screen only with `VIBES_SMOKE_FULL=1`
  *      (`npm run smoke -- dev --full`), because it takes the display from whoever runs this for
- *      about 20 seconds: the strip never lies over the player, goes by itself and is back when the
- *      mouse moves, and the video plays on while the player gives way for the strip and grows back.
+ *      about 20 seconds. The page is laid out as on a 16:9 display, whatever the display: the
+ *      strip goes by itself and is back when the mouse moves, over the foot of the player, which
+ *      stays exactly where it is (D-074). A strip that always shows has room of its own, and the
+ *      video plays on while the player gives way for it and grows back. As on a 16:10 display,
+ *      the strip lies under the player.
  *   8. the store works in this build: better-sqlite3's native module loads (in a packaged app,
  *      from outside the asar, D-016) and a row written to the database file reads back
  *      (`src/main/store/probe.ts`). The app opens the store as it starts and hands the probe's
@@ -63,13 +66,15 @@ import type { ViewController } from './view';
 import {
   contains,
   coverBounds,
-  makeRoomForStrip,
   pageVisibility,
   playerBox,
   type PlayerBox,
   probeCsp,
+  sameBox,
+  shapePage,
   stageNow,
   stripNow,
+  type StripNow,
   windowState,
   type StageNow,
 } from './smoke-probes';
@@ -95,6 +100,8 @@ const HARD_TIMEOUT_MS = 165_000;
 const FULL_SCREEN_EXTRA_MS = 45_000;
 /** The strip's longest stay in full screen, and time for macOS to get there. */
 const STRIP_GONE_TIMEOUT_MS = 12_000;
+/** For the page to lay itself out again, and the strip's fade (250 ms). */
+const RELAYOUT_MS = 400;
 /**
  * The smoke window: small, but with room for a player larger than YouTube's recommended 480x270.
  * Of 480 px, 32 go to the title bar and 171 to the rows under the stage (src/renderer/src/
@@ -145,12 +152,22 @@ interface NoVideoStep {
   stageAfterwards: StageNow;
 }
 
-/** Full screen: the strip's comings and goings, and the player's size changing. */
+/** Full screen: the strip's comings and goings, and what the player makes of them. */
 interface FullStep extends ViewStep {
-  /** At any moment it was looked at. */
+  /** As on a 16:9 display: where the player is with the strip shown, and with it gone. */
+  playerWithStrip: Rectangle | null;
+  playerWithoutStrip: Rectangle | null;
+  /** The player was somewhere else, or another size, at any look in between. */
+  playerMoved: boolean;
+  /** The strip that comes and goes lay over the foot of the player each time it was seen. */
   stripOverPlayer: boolean;
   stripWent: boolean;
   stripCameBack: boolean;
+  /** The strip that always shows: the player beside it, whole, and never under it. */
+  playerWithStripThatStays: PlayerBox | null;
+  roomForStripThatStays: boolean;
+  /** As on a 16:10 display: the strip is in the bar under the player. */
+  stripUnderPlayer: boolean;
   /** States other than `playing` while the player changed its size, with the video's time. */
   interruptions: [string, number][];
 }
@@ -228,6 +245,8 @@ export function createSmoke(outFile: string): Smoke {
   const sync = { reports: 0, last: null as SyncReport | null, lockedDriftMs: [] as number[] };
   /** Videos loaded into the player so far. */
   let loads = 0;
+  /** Moves of the mouse made by the check. */
+  let mouseMoves = 0;
   let lastSyncPhase: SyncPhase | undefined;
   let storeProbe: StoreProbe | undefined;
   let matchControl: SmokeMatch | undefined;
@@ -376,28 +395,49 @@ export function createSmoke(outFile: string): Smoke {
     });
   }
 
-  /** Looks at the strip until it is shown, or not, as `wanted`; notes it lying over the player. */
+  /** Looks at the strip until it is shown, or not, as `wanted`, and hands on what it sees. */
   async function untilStrip(
     window: BrowserWindow,
     wanted: boolean,
     timeoutMs: number,
-    step: { stripOverPlayer: boolean },
+    seen: (strip: StripNow | null) => void,
   ): Promise<boolean> {
     const end = Date.now() + timeoutMs;
     while (Date.now() < end) {
       const strip = await stripNow(window);
-      if (strip?.overPlayer !== false) step.stripOverPlayer = true;
+      seen(strip);
       if (strip?.shown === wanted) return true;
       await delay(100);
     }
     return false;
   }
 
+  /**
+   * Moves the mouse near the middle of the page, to another place each time: the page ignores a
+   * move to where the mouse was on the screen, which has to be given for that.
+   */
+  function moveMouse(window: BrowserWindow): void {
+    const { x, y, width, height } = window.getContentBounds();
+    mouseMoves += 1;
+    const at = { x: Math.round(width / 2) + 10 * mouseMoves, y: Math.round(height / 2) };
+    window.webContents.sendInputEvent({
+      type: 'mouseMove',
+      ...at,
+      globalX: x + at.x,
+      globalY: y + at.y,
+    });
+  }
+
   async function fullScreen(window: BrowserWindow, controller: ViewController): Promise<void> {
     note('smoke: full screen');
     const startedStepAt = Date.now();
     const loadsBefore = loads;
-    controller.setMode('full');
+    // A run that was cut short may have left it on.
+    controller.setStripStays(false);
+    // With more displays than one, the controller may ask which: a menu, and nobody to answer it.
+    // The window then goes full screen where it is, as with the green button.
+    if (controller.current().manyDisplays) window.setFullScreen(true);
+    else controller.setMode('full');
     const played = await until(playedFor(2), RESUME_TIMEOUT_MS);
     // macOS hides the window for about half a second while it moves it to a Space of its own, so
     // only what happens once the video plays there says that somebody left it.
@@ -407,9 +447,15 @@ export function createSmoke(outFile: string): Smoke {
       played,
       player: await playerBox(window),
       window: window.getBounds(),
-      stripOverPlayer: false,
+      playerWithStrip: null,
+      playerWithoutStrip: null,
+      playerMoved: false,
+      stripOverPlayer: true,
       stripWent: false,
       stripCameBack: false,
+      playerWithStripThatStays: null,
+      roomForStripThatStays: true,
+      stripUnderPlayer: false,
       interruptions: [],
     };
     details.fullScreen = step;
@@ -418,27 +464,53 @@ export function createSmoke(outFile: string): Smoke {
       environment.push('no-full-screen');
       return;
     }
-    step.stripWent = await untilStrip(window, false, STRIP_GONE_TIMEOUT_MS, step);
-    const { width, height } = window.getContentBounds();
-    for (const x of [width / 2, width / 2 + 40]) {
-      window.webContents.sendInputEvent({
-        type: 'mouseMove',
-        x: Math.round(x),
-        y: Math.round(height / 2),
-      });
-    }
-    step.stripCameBack = await untilStrip(window, true, 1_000, step);
+
+    await shapePage(window, 16 / 9);
+    await delay(RELAYOUT_MS);
+    moveMouse(window);
+    /** Where the player was first seen, which is where it has to stay. */
+    let player: Rectangle | null = null;
+    const look = (strip: StripNow | null): void => {
+      if (strip === null) return;
+      player ??= strip.player;
+      if (!sameBox(player, strip.player)) step.playerMoved = true;
+      if (strip.shown) {
+        step.playerWithStrip = strip.player;
+        if (!strip.overPlayer) step.stripOverPlayer = false;
+      } else step.playerWithoutStrip = strip.player;
+    };
+    const shownFirst = await untilStrip(window, true, 1_000, look);
+    step.stripWent = await untilStrip(window, false, STRIP_GONE_TIMEOUT_MS, look);
+    moveMouse(window);
+    step.stripCameBack = await untilStrip(window, true, 1_000, look);
 
     const listener = (report: PlayerEventReport): void => {
       if (report.kind !== 'status' || report.status.state === 'playing') return;
       step.interruptions.push([report.status.state, report.status.videoTime]);
     };
     listeners.add(listener);
-    for (const room of [true, false, true, false]) {
-      await makeRoomForStrip(window, room);
+    for (const stays of [true, false, true, false]) {
+      controller.setStripStays(stays);
       await delay(1_200);
+      const strip = await stripNow(window);
+      if (!stays) look(strip);
+      else {
+        const box = await playerBox(window);
+        step.playerWithStripThatStays = box;
+        if (strip?.shown !== true || strip.overPlayer || box?.whole !== true) {
+          step.roomForStripThatStays = false;
+        }
+      }
     }
     listeners.delete(listener);
+
+    await shapePage(window, 16 / 10);
+    await delay(RELAYOUT_MS);
+    moveMouse(window);
+    step.stripUnderPlayer = await untilStrip(window, true, 1_000, (strip) => {
+      if (strip?.overPlayer === true) failures.push('strip-over-player-with-a-bar-under-it');
+    });
+    await shapePage(window, null);
 
     // Someone switched to another Space or minimized the window: the player paused, as it must.
     const left = windowEvents.some(([at, event]) => at >= settledAt && event === 'hide');
@@ -449,7 +521,10 @@ export function createSmoke(outFile: string): Smoke {
       if (step.interruptions.length > 0) failures.push('resizing-interrupted-the-video');
     }
     if (step.player?.whole !== true) failures.push('player-not-whole-in-full-window');
-    if (step.stripOverPlayer) failures.push('strip-over-player');
+    if (step.playerMoved) failures.push('player-moved-for-the-strip');
+    if (!step.stripOverPlayer) failures.push('strip-not-over-the-foot-of-the-player');
+    if (!step.roomForStripThatStays) failures.push('no-room-for-a-strip-that-stays');
+    if (!shownFirst || !step.stripUnderPlayer) failures.push('strip-did-not-show');
     if (!step.stripWent) failures.push('strip-stayed-in-full-screen');
     if (!step.stripCameBack) failures.push('strip-did-not-come-back');
     if (loads !== loadsBefore) failures.push('player-reloaded-for-full-window');
