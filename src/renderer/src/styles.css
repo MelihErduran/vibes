@@ -15,7 +15,7 @@
  * below out of view instead of cropping the player.
  *
  * The mini player has the stage and the strip; its measures are in src/shared/view.ts: 6 px around
- * the video, 44 for the strip. Full screen has the stage alone, and the strip lies where the video
+ * the video, 50 for the strip. Full screen has the stage alone, and the strip lies where the video
  * is not, or over its foot where there is no such place (src/renderer/src/layout/strip-place.ts).
  */
 :root {
@@ -31,7 +31,7 @@
   --debug-row: 18px;
   --title-bar-height: 32px;
   --mini-inset: 6px;
-  --mini-strip-height: 44px;
+  --mini-strip-height: 50px;
   --full-strip-height: 40px;
   font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
   font-size: 12px;
@@ -1132,7 +1132,7 @@ body {
 
 .app[data-mode='mini'] .now-playing {
   height: var(--mini-strip-height);
-  padding: 2px 10px 0 12px;
+  padding: 0 8px 6px 14px;
   -webkit-app-region: drag;
 }
 
@@ -1158,6 +1158,11 @@ body {
 
 .app[data-mode='mini'] .np-clock {
   display: none;
+}
+
+.app[data-mode='mini'] .np-progress {
+  bottom: 6px;
+  height: 2px;
 }
 
 /* No message under the cover there, as a rule: the cover can have its room. */

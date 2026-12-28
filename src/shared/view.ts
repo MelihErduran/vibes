@@ -52,7 +52,7 @@ export const INITIAL_VIEW: ViewState = {
  * at 16:9 and it recommends 480x270.
  */
 export const MINI_INSET = 6;
-export const MINI_STRIP_HEIGHT = 44;
+export const MINI_STRIP_HEIGHT = 50;
 export const MINI_PLAYER_MIN_WIDTH = 360;
 export const MINI_PLAYER_WIDTH = 480;
 

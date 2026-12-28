@@ -127,8 +127,8 @@ describe('the mini player', () => {
   it('is a small window on top, in the corner, and leads back to where the window was', () => {
     const { controller, window, states } = harness();
     controller.setMode('mini');
-    expect(window.bounds).toEqual({ x: 1004, y: 644, width: 492, height: 320 });
-    expect(window.minimum).toEqual({ width: 372, height: 253 });
+    expect(window.bounds).toEqual({ x: 1004, y: 638, width: 492, height: 326 });
+    expect(window.minimum).toEqual({ width: 372, height: 259 });
     expect(window).toMatchObject({ onTop: true, buttons: false, ratio: 16 / 9 });
 
     controller.setMode('normal');
@@ -143,7 +143,7 @@ describe('the mini player', () => {
     first.controller.setMode('mini');
     first.controller.setMiniOnTop(false);
     expect(first.window.onTop).toBe(false);
-    const moved = { x: 40, y: 60, width: 652, height: 410 };
+    const moved = { x: 40, y: 60, width: 652, height: 416 };
     first.window.bounds = moved;
     first.window.emit('moved');
     first.controller.setMode('normal');
@@ -157,15 +157,24 @@ describe('the mini player', () => {
     expect(second.window.onTop).toBe(false);
   });
 
+  it('fits its strip after a run whose strip was lower', () => {
+    const { store } = harness();
+    const mini = { x: 40, y: 60, width: 652, height: 410 };
+    store.setSetting(VIEW_SETTINGS_KEY, { mini });
+    const { controller, window } = harness({ store });
+    controller.setMode('mini');
+    expect(window.bounds).toEqual({ ...mini, height: 416 });
+  });
+
   it('comes back onto a display when the one it was on is gone', () => {
     const { controller, window, store } = harness({}, [BUILT_IN, WIDE]);
     controller.setMode('mini');
-    window.bounds = { x: 6000, y: 900, width: 492, height: 320 };
+    window.bounds = { x: 6000, y: 900, width: 492, height: 326 };
     window.emit('moved');
 
     const later = harness({ store });
     later.controller.setMode('mini');
-    expect(later.window.bounds).toEqual({ x: 1020, y: 660, width: 492, height: 320 });
+    expect(later.window.bounds).toEqual({ x: 1020, y: 654, width: 492, height: 326 });
   });
 
   it('stays on top in every view when the run wants that', () => {

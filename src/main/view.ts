@@ -405,12 +405,14 @@ function parseSaved(value: unknown): Saved {
   };
 }
 
+/** The width is the user's. The height goes with it: an earlier version's strip was lower. */
 function parseMini(value: unknown): Box | null {
   if (typeof value !== 'object' || value === null) return null;
   const { x, y, width, height } = value as Record<string, unknown>;
   const smallest = miniWindowSize(MINI_PLAYER_MIN_WIDTH);
   if (!isWhole(x) || !isWhole(y) || !isWhole(width) || !isWhole(height)) return null;
-  return width >= smallest.width && height >= smallest.height ? { x, y, width, height } : null;
+  if (width < smallest.width) return null;
+  return { x, y, ...miniWindowSize(width - MINI_EXTRA.width) };
 }
 
 function parseDisplay(value: unknown): Saved['display'] {
