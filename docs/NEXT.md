@@ -58,7 +58,7 @@ Last updated: 2026-12-28.
 2. Scoring and classifying YouTube's videos (D-031). Both this and the first question are for YouTube to answer, and so is the fourth.
 3. The duties in D-031, point 3, are met (D-068). Its privacy policy (`PRIVACY.md`) was written from the code, not by a lawyer.
 4. Every user's own key in a project of their own, where the policies ask for one project for each app (D-073).
-5. The strip over the foot of the player in full screen (D-074), and the setting that fills a 16:10 display by cropping the player (D-075). YouTube's terms forbid both. Melih's decisions, to be looked at again before the audit application or a public release.
+5. The strip over the foot of the player in full screen, where the player does not take the mouse either (D-074), and the setting that fills a 16:10 display by cropping the player (D-075). YouTube's terms forbid all three. To be looked at again before the audit application or a public release.
 
 **Look and wording,** kept neutral until Melih settles them:
 
@@ -161,7 +161,7 @@ Use the debug panel: "on screen" says whether the player may play, "spotify" say
    - The app's own full screen (the green button), in and out: "yes" and playing in both.
    - Cover the window completely with another app's window and uncover it; Cmd+H and click the Dock icon; Cmd+M and restore: each should end in "yes" and playing. (Covered by one of the app's own windows is part of the smoke check.)
    - If any of these fails, the useful evidence is the trace: `VIBES_TRACE=1 npm run dev` prints a `window` line for every change.
-4. **A real mouse in full screen:** moving it over the player brings the strip back, and the pointer hides again when it rests. The smoke check moves a made-up one.
+4. **A real mouse in full screen:** moving it over the player brings the strip back, without YouTube's title and logo (D-074), and the pointer hides again when it rests. The smoke check moves a made-up one.
 5. **Sleep and wake with a song playing.** Close the lid or run `pmset sleepnow`, wait a minute, wake the Mac. The strip should show the right position within a second or two, and "event" should not show a seek. (The stand-in, freezing the app for 25 s, is part of the live check.)
 6. **Demo mode** (D-070), in `npm run dev` or the packaged app:
    - PureSnow's offset (0 s) is not measured: if the singing and the lyrics disagree, its number goes into `src/main/demo/songs.ts` as `offsetSeconds`.

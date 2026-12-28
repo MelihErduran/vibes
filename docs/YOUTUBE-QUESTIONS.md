@@ -15,7 +15,7 @@ If Melih applies, the message below goes into the form's description of the work
 
 - Read the quoted sentences again on YouTube's own pages. They were last read, unchanged, on 2026-12-27; the policies page said it was last updated on 2026-11-06.
 - Fill in the name, the contact address and the Google Cloud project number.
-- Decide about the strip over the player (D-074) and the setting that crops it (D-075). YouTube's rules forbid both, so either they go before this is sent, or the message says it, as it does now.
+- Decide about the strip over the player (D-074) and the setting that crops it (D-075). YouTube's rules forbid both, and also that the player does not take the mouse in full screen (D-074). Either these go before this is sent, or the message says it, as it does now.
 - Keep the third question. The policies ask for "exactly one (1) API Project" for each API client (III.D.1.c), and vibes has every user make their own (D-073).
 
 ## The message
@@ -32,6 +32,7 @@ I am the developer of vibes, an open-source app for macOS (MIT license, <https:/
 - The player is always muted, with `player.mute()`. The sound the user hears comes from their own Spotify app.
 - The app keeps the video in time with the song by calling `seekTo` and `setPlaybackRate`.
 - In full screen, where the video leaves no black bar under it, a strip with the song's name lies over the foot of the player for a few seconds, when the song changes or the mouse moves. Nothing else is drawn over the player.
+- In full screen the player does not receive the mouse, so its links and buttons cannot be used there, unless the user turns on the player's own controls in the settings.
 - A setting, off by default, makes the player larger than a display that is taller than 16:9, in full screen. The left and right edges of the player are then outside the window.
 - It plays only while it is visible, and there is one player.
 - Every embed request carries a Referer that identifies the app.

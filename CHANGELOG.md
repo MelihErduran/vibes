@@ -20,7 +20,7 @@ The first version. There is no download yet: you build it from the source, as th
 **The window**
 
 - Normal, full screen and a mini player.
-- In full screen the song's name fades in for a few seconds when the song changes or the mouse moves, and the video stays as it is. A setting keeps the name there.
+- In full screen the song's name fades in for a few seconds when the song changes or the mouse moves, and the video stays as it is. A setting keeps the name there. YouTube's title and logo do not come up with the mouse there, and a click on the video does nothing.
 - A setting that fills a MacBook's display with the video in full screen, by cutting off its left and right edges.
 - Synced lyrics from LRCLIB beside the video or the cover. Their times can be shifted for each song.
 - "Cover" shows the album cover instead of the video, for one song or for all of them.

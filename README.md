@@ -111,6 +111,7 @@ If you pass on a fork, change the bundle ID, the contact address and the reposit
 - **100 YouTube searches a day** is what Google gives a key. A new song takes one or two, or three when no video turns up. Results are stored, so playing a song again usually takes none. When the searches run out, new songs show their cover and are looked up the next day.
 - **Videos with an intro need a hand.** vibes assumes that song and video start together. Where they do not, press "Song starts now" or nudge the video, and it remembers.
 - **YouTube's title** lies over the video for the first 4 seconds or so. YouTube's rules do not allow hiding it.
+- **In full screen a click on the video does nothing,** a "Skip" button on an ad included. Otherwise YouTube's title and logo would come up with every move of the mouse. The video takes clicks in the normal window, and in full screen with "Show its own controls over the video" on (D-074).
 - **Some videos cannot be embedded,** because their owner or an age limit forbids it. vibes then takes the next best one.
 
 ## Tests
