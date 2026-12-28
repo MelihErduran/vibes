@@ -510,16 +510,76 @@ body {
 
 /*
  * The drawer: a row for the sync and one for the video, over the song, which stays where it is when
- * they open. The video gives way for them, down to its smallest size; what is too much scrolls.
+ * they open. The video gives way for them, down to its smallest size; what is too much scrolls. Two
+ * things say so: a slim scrollbar, and the rows fade out at the edge that has more of them. The two
+ * lengths follow the scrolling, and are 0 where all of it fits.
  */
+@property --more-above {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --more-below {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
 .drawer {
+  --edge: 16px;
+
   display: grid;
   gap: 10px;
   max-height: calc(100vh - 364px - var(--debug-height));
-  padding: 12px;
-  overflow-y: auto;
+  /* The scrollbar's room is the padding on the right, so the rows are as wide with it as without. */
+  padding: 12px 0 12px 12px;
+  overflow: hidden auto;
   overscroll-behavior: contain;
-  scrollbar-width: none;
+  scrollbar-gutter: stable;
+  /* A control that takes the focus comes to rest clear of the fade. */
+  scroll-padding-block: var(--edge);
+  mask-image: linear-gradient(
+    transparent,
+    #000 var(--more-above),
+    #000 calc(100% - var(--more-below)),
+    transparent
+  );
+  animation:
+    more-above linear both,
+    more-below linear both;
+  animation-timeline: scroll(self);
+  animation-range:
+    0 var(--edge),
+    calc(100% - var(--edge)) 100%;
+}
+
+.drawer::-webkit-scrollbar {
+  width: 12px;
+}
+
+.drawer::-webkit-scrollbar-track {
+  margin-block: 12px 6px;
+}
+
+/* The middle 4 px of it show, with round ends. */
+.drawer::-webkit-scrollbar-thumb {
+  border: solid transparent;
+  border-width: 0 4px;
+  border-radius: 6px / 2px;
+  background: rgb(255 255 255 / 0.36) content-box;
+}
+
+@keyframes more-above {
+  to {
+    --more-above: var(--edge);
+  }
+}
+
+@keyframes more-below {
+  from {
+    --more-below: var(--edge);
+  }
 }
 
 .drawer[hidden],
@@ -692,6 +752,14 @@ body {
 @container (width >= 1480px) {
   .drawer {
     grid-template-columns: auto minmax(0, 1fr);
+  }
+}
+
+/* The smallest strip, with the lyrics beside it: the offset and its buttons still fit in a row. */
+@container (width < 380px) {
+  .stepper button {
+    min-width: 38px;
+    padding: 0 3px;
   }
 }
 

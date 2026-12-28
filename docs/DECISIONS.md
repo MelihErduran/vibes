@@ -1163,6 +1163,7 @@ Melih approved a mockup and its values on 2026-12-28. Only the main window has t
 - **Beside the cover** the lyrics have the column they have beside a video. In full screen they still take half.
 - **The player keeps its place in the page** (D-051): the drawer, Lyrics, Cover and the mini player were tried one after the other, and its frame did not load again.
 - **The debug panel** is off until "Show the debug panel" is on in Settings. The smallest window is 520x427 without it and 520x480 with it: the player's 200 px, the rows around it, and 63 px for the drawer, which scrolls.
+- **A drawer with more in it than shows** says so with a slim scrollbar, and its rows fade out at the edge that has more. The fade alone was not enough: at 604x430 with the lyrics open, the edge falls right after a row. A control that takes the focus from the keyboard scrolls into view, clear of the fade.
 
 **Full screen.** Where the strip goes and when it shows stays as in D-074 and D-075. Its look replaces D-074's shade: a plate of at most 760 px in the middle of the video's column, 24 px from the foot. Its fill alone carries the text on a white video, and the blur makes it calmer.
 
