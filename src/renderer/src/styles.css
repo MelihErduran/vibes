@@ -977,6 +977,27 @@ body {
   }
 }
 
+/* The strip beside the lyrics in a small window. The buttons come first: they have no other place. */
+@container (width < 480px) {
+  .app[data-mode='normal'] .np-clock,
+  .now-playing:has(.demo-buttons) .np-text {
+    display: none;
+  }
+
+  .now-playing:has(.demo-buttons) {
+    justify-content: end;
+  }
+
+  .now-playing .text-button {
+    padding: 0 8px;
+  }
+
+  .stepper-pair {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+}
+
 /* Full screen and the mini player: a smaller strip, with the artist but not the album. */
 .app:not([data-mode='normal']) .np-album {
   display: none;
