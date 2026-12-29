@@ -24,6 +24,7 @@ const WIDE: ViewDisplay = {
 };
 const HOME: Box = { x: 100, y: 100, width: 1280, height: 800 };
 const NORMAL = { width: 520, height: 403 };
+const BUTTONS = { x: 16, y: 14 };
 
 /** A window that does as it is told, and goes full screen when the test says it has. */
 class FakeWindow implements ViewWindow {
@@ -33,6 +34,7 @@ class FakeWindow implements ViewWindow {
   onTop = false;
   ratio = 0;
   buttons = true;
+  buttonsAt: { x: number; y: number } | null = BUTTONS;
   destroyed = false;
   private readonly listeners = new Map<string, (() => void)[]>();
 
@@ -58,6 +60,10 @@ class FakeWindow implements ViewWindow {
   setMaximizable = () => undefined;
   setWindowButtonVisibility = (visible: boolean) => {
     this.buttons = visible;
+    this.buttonsAt = null;
+  };
+  setWindowButtonPosition = (position: { x: number; y: number }) => {
+    this.buttonsAt = position;
   };
   on = (event: string, listener: () => void) => {
     this.listeners.set(event, [...(this.listeners.get(event) ?? []), listener]);
@@ -75,6 +81,7 @@ function harness(more: Partial<ViewOptions> = {}, screens: ViewDisplay[] = [BUIL
   const controller = createViewController({
     store,
     normalMinimum: NORMAL,
+    buttons: BUTTONS,
     displays: () => screens,
     displayOf: ({ x }) =>
       screens.find(({ workArea }) => x >= workArea.x && x < workArea.x + workArea.width) ??
@@ -127,14 +134,14 @@ describe('the mini player', () => {
   it('is a small window on top, in the corner, and leads back to where the window was', () => {
     const { controller, window, states } = harness();
     controller.setMode('mini');
-    expect(window.bounds).toEqual({ x: 1004, y: 644, width: 492, height: 320 });
-    expect(window.minimum).toEqual({ width: 372, height: 253 });
+    expect(window.bounds).toEqual({ x: 1004, y: 638, width: 492, height: 326 });
+    expect(window.minimum).toEqual({ width: 372, height: 259 });
     expect(window).toMatchObject({ onTop: true, buttons: false, ratio: 16 / 9 });
 
     controller.setMode('normal');
     expect(window.bounds).toEqual(HOME);
     expect(window.minimum).toEqual(NORMAL);
-    expect(window).toMatchObject({ onTop: false, buttons: true, ratio: 0 });
+    expect(window).toMatchObject({ onTop: false, buttons: true, buttonsAt: BUTTONS, ratio: 0 });
     expect(states.map(({ mode }) => mode)).toEqual(['mini', 'normal']);
   });
 
@@ -143,7 +150,7 @@ describe('the mini player', () => {
     first.controller.setMode('mini');
     first.controller.setMiniOnTop(false);
     expect(first.window.onTop).toBe(false);
-    const moved = { x: 40, y: 60, width: 652, height: 410 };
+    const moved = { x: 40, y: 60, width: 652, height: 416 };
     first.window.bounds = moved;
     first.window.emit('moved');
     first.controller.setMode('normal');
@@ -157,15 +164,24 @@ describe('the mini player', () => {
     expect(second.window.onTop).toBe(false);
   });
 
+  it('fits its strip after a run whose strip was lower', () => {
+    const { store } = harness();
+    const mini = { x: 40, y: 60, width: 652, height: 410 };
+    store.setSetting(VIEW_SETTINGS_KEY, { mini });
+    const { controller, window } = harness({ store });
+    controller.setMode('mini');
+    expect(window.bounds).toEqual({ ...mini, height: 416 });
+  });
+
   it('comes back onto a display when the one it was on is gone', () => {
     const { controller, window, store } = harness({}, [BUILT_IN, WIDE]);
     controller.setMode('mini');
-    window.bounds = { x: 6000, y: 900, width: 492, height: 320 };
+    window.bounds = { x: 6000, y: 900, width: 492, height: 326 };
     window.emit('moved');
 
     const later = harness({ store });
     later.controller.setMode('mini');
-    expect(later.window.bounds).toEqual({ x: 1020, y: 660, width: 492, height: 320 });
+    expect(later.window.bounds).toEqual({ x: 1020, y: 654, width: 492, height: 326 });
   });
 
   it('stays on top in every view when the run wants that', () => {
@@ -175,6 +191,42 @@ describe('the mini player', () => {
     expect(window.onTop).toBe(true);
     controller.setMode('normal');
     expect(window.onTop).toBe(true);
+  });
+});
+
+describe('the normal window’s minimum', () => {
+  const MORE = { width: 520, height: 456 };
+  const SMALL: Box = { x: 100, y: 540, width: 520, height: 403 };
+
+  it('is there from the start, and a window that has become too small grows on its display', () => {
+    const { controller, window } = harness({ normalMinimum: MORE });
+    expect(window.minimum).toEqual(MORE);
+    controller.setNormalMinimum(NORMAL);
+    expect(window.minimum).toEqual(NORMAL);
+    expect(window.bounds).toEqual(HOME);
+
+    window.bounds = SMALL;
+    controller.setNormalMinimum(MORE);
+    expect(window.bounds).toEqual({ x: 100, y: 524, width: 520, height: 456 });
+  });
+
+  it('waits for the normal window', () => {
+    const { controller, window } = harness();
+    window.bounds = SMALL;
+    controller.setMode('mini');
+    const mini = window.minimum;
+    controller.setNormalMinimum(MORE);
+    expect(window.minimum).toEqual(mini);
+    controller.setMode('normal');
+    expect(window.minimum).toEqual(MORE);
+    expect(window.bounds.height).toBe(456);
+
+    controller.setMode('full');
+    controller.setNormalMinimum(NORMAL);
+    expect(window.minimum).toEqual(MORE);
+    window.emit('enter-full-screen');
+    window.emit('leave-full-screen');
+    expect(window.minimum).toEqual(NORMAL);
   });
 });
 

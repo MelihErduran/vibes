@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { layoutFor, lyricsChoiceAfterPress, PLAYER_MIN_WIDTH, type LayoutInput } from './layout';
+import {
+  layoutFor,
+  lyricsChoiceAfterPress,
+  PLAYER_MIN_WIDTH,
+  roomFor,
+  type LayoutInput,
+} from './layout';
 
 const NONE = { left: 0, right: 0, lyricsShown: false, lyricsButton: false };
 
@@ -48,13 +54,27 @@ describe('layoutFor', () => {
     expect(layout(1280, 597, { lyrics: false, lyricsWanted: true })).toEqual(NONE);
   });
 
-  it('splits the space between cover and lyrics when there is no video', () => {
-    expect(layout(1280, 597, { video: false })).toEqual({
+  it('splits a full screen between cover and lyrics when there is no video', () => {
+    expect(layout(1920, 1080, { video: false, mode: 'full' })).toEqual({
       left: 0,
-      right: 640,
+      right: 960,
       lyricsShown: true,
       lyricsButton: true,
     });
+  });
+
+  it('gives lyrics the same column beside the cover as beside a video in the normal window', () => {
+    for (const [width, height] of [
+      [1280, 597],
+      [1600, 700],
+      [2560, 900],
+      [600, 263],
+    ] as const) {
+      const besideVideo = layout(width, height, { lyricsWanted: true });
+      const besideCover = layout(width, height, { video: false });
+      expect(besideVideo.right).toBeGreaterThan(0);
+      expect(besideCover).toEqual({ ...besideVideo, left: 0 });
+    }
     expect(layout(1280, 597, { video: false, lyricsWanted: false })).toEqual({
       ...NONE,
       lyricsButton: true,
@@ -82,6 +102,17 @@ describe('layoutFor', () => {
         );
       }
     }
+  });
+});
+
+describe('roomFor', () => {
+  it('leaves out the rows of the normal window, and only there', () => {
+    const window = { width: 1256, height: 800 };
+    expect(roomFor(window, 'normal', false)).toEqual({ width: 1256, height: 636 });
+    expect(roomFor(window, 'normal', true)).toEqual({ width: 1256, height: 583 });
+    expect(roomFor(window, 'full', true)).toEqual(window);
+    expect(roomFor(window, 'mini', true)).toEqual(window);
+    expect(roomFor({ width: 0, height: 0 }, 'normal', false)).toEqual({ width: 0, height: 0 });
   });
 });
 

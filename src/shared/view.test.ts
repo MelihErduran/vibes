@@ -24,6 +24,6 @@ describe('the view', () => {
   it('gives the mini player at least the size YouTube asks for', () => {
     expect(MINI_PLAYER_MIN_WIDTH).toBeGreaterThanOrEqual(356);
     expect((MINI_PLAYER_MIN_WIDTH * 9) / 16).toBeGreaterThanOrEqual(200);
-    expect(miniWindowSize(MINI_PLAYER_WIDTH)).toEqual({ width: 492, height: 320 });
+    expect(miniWindowSize(MINI_PLAYER_WIDTH)).toEqual({ width: 492, height: 326 });
   });
 });

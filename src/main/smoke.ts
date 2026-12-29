@@ -107,10 +107,10 @@ const STRIP_GONE_TIMEOUT_MS = 12_000;
 const RELAYOUT_MS = 400;
 /**
  * The smoke window: small, but with room for a player larger than YouTube's recommended 480x270.
- * Of 480 px, 32 go to the title bar and 171 to the rows under the stage (src/renderer/src/
- * styles.css), which leaves a 277 px stage and a 492x277 player.
+ * Of 500 px, 164 go to the rows around the player and 53 to the debug panel, if it shows
+ * (src/renderer/src/styles.css): the player is at least 503x283.
  */
-const WINDOW_SIZE = { width: 640, height: 480 };
+const WINDOW_SIZE = { width: 640, height: 500 };
 const SCREEN_MARGIN = 16;
 
 const EXIT_CODE = { pass: 0, fail: 2, inconclusive: 3 } as const;
@@ -533,8 +533,9 @@ export function createSmoke(outFile: string): Smoke {
     await shapePage(window, 16 / 10);
     await delay(RELAYOUT_MS);
     moveMouse(window);
+    const overWithBar: StripNow[] = [];
     step.stripUnderPlayer = await untilStrip(window, true, 1_000, (strip) => {
-      if (strip?.overPlayer === true) failures.push('strip-over-player-with-a-bar-under-it');
+      if (strip?.overPlayer === true) overWithBar.push(strip);
     });
 
     controller.setFullVideo('fill');
@@ -573,6 +574,12 @@ export function createSmoke(outFile: string): Smoke {
     } else {
       if (played !== 'met') failures.push('did-not-play-in-full-window');
       if (step.interruptions.length > 0) failures.push('resizing-interrupted-the-video');
+      // These go by what the strip did, and that waits while macOS has the window hidden.
+      if (!shownFirst || !step.stripUnderPlayer) failures.push('strip-did-not-show');
+      if (!step.stripWent) failures.push('strip-stayed-in-full-screen');
+      if (!step.stripCameBack) failures.push('strip-did-not-come-back');
+      if (overWithBar.length > 0) failures.push('strip-over-player-with-a-bar-under-it');
+      if (!step.filled) failures.push('player-did-not-fill-the-display');
     }
     if (step.player?.whole !== true) failures.push('player-not-whole-in-full-window');
     if (step.playerMoved) failures.push('player-moved-for-the-strip');
@@ -580,10 +587,6 @@ export function createSmoke(outFile: string): Smoke {
     if (step.playerTakesMouse) failures.push('player-takes-the-mouse-in-full-screen');
     if (!step.stripOverPlayer) failures.push('strip-not-over-the-foot-of-the-player');
     if (!step.roomForStripThatStays) failures.push('no-room-for-a-strip-that-stays');
-    if (!shownFirst || !step.stripUnderPlayer) failures.push('strip-did-not-show');
-    if (!step.filled) failures.push('player-did-not-fill-the-display');
-    if (!step.stripWent) failures.push('strip-stayed-in-full-screen');
-    if (!step.stripCameBack) failures.push('strip-did-not-come-back');
     if (loads !== loadsBefore) failures.push('player-reloaded-for-full-window');
 
     note('smoke: out of full screen');

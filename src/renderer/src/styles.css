@@ -2,41 +2,36 @@
  * The window's styles. Dark and restrained, with one neutral palette; visual taste is Melih's
  * call, so nothing here is meant to be final.
  *
- * Layout: six rows. The player stage takes what is left after the title bar's row, the
- * now-playing strip, the match controls, the sync controls and the debug panel, which have fixed
- * heights so the arithmetic below always holds:
+ * Layout: four rows. The player stage takes what is left after the title bar's row, the strip
+ * and the debug panel, whose heights are fixed while the strip's drawer is closed (layout.ts has
+ * the same numbers):
  *
- *   smallest window 520x403
- *   403 - 32 (title bar) - 72 (strip) - 2 x 23 (two control rows: 18 + 2 x 2 + 1 each)
- *       - 53 (debug: 2 x 18 + 4 + 2 x 6 + 1)
- *     = 200 >= 200, YouTube's minimum: a 356x200 player at the smallest window size
+ *   smallest window 520x427 (src/main/window.ts)
+ *   427 - 40 (title bar) - 30 (the line under the player) - 6 - 76 (strip) - 12
+ *     = 263: a 356x200 player, YouTube's minimum, and 63 px of the open drawer, which scrolls
+ *   with the debug panel 520x480: 53 more (2 x 18 + 4 + 2 x 6 + 1)
  *
- * The stage row is also floored at 200 px, so a window that is somehow shorter pushes the rows
+ * The stage row is also floored at 230 px, so a window that is somehow shorter pushes the rows
  * below out of view instead of cropping the player.
  *
  * The mini player has the stage and the strip; its measures are in src/shared/view.ts: 6 px around
- * the video, 44 for the strip. Full screen has the stage alone, and the strip lies where the video
+ * the video, 50 for the strip. Full screen has the stage alone, and the strip lies where the video
  * is not, or over its foot where there is no such place (src/renderer/src/layout/strip-place.ts).
  */
 :root {
   color-scheme: dark;
   --bg: #08080a;
   --panel: #0e0e12;
-  /* The strip, over the backdrop. */
-  --panel-clear: rgb(14 14 18 / 0.72);
   --line: #1c1c23;
   --text: #c8c8d0;
   --text-strong: #ececf1;
   --dim: #6f6f7c;
   --bad: #ff6b6b;
   --attention: #d9a95f;
-  --strip-height: 72px;
-  --art-size: 48px;
   --debug-row: 18px;
-  --controls-height: 23px;
   --title-bar-height: 32px;
   --mini-inset: 6px;
-  --mini-strip-height: 44px;
+  --mini-strip-height: 50px;
   --full-strip-height: 40px;
   font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
   font-size: 12px;
@@ -60,11 +55,51 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/*
+ * The main window's own values. The other windows keep to the ones above. The first three come
+ * from the song's cover (art/cover-colours.ts); these are for a window without one.
+ */
 .app {
+  /* For state only: a pressed button, the progress line, the focus ring. Never for text. */
+  --accent: oklch(0.86 0 0);
+  /* What the window is filled with, under the blurred cover. */
+  --base: oklch(0.2 0.004 285);
+
+  --ink: rgb(255 255 255 / 0.96);
+  --ink-2: rgb(255 255 255 / 0.74);
+  /* A panel: a see-through fill, and no blur of its own, as what is behind it is blurred. */
+  --glass: linear-gradient(rgb(255 255 255 / 0.12), rgb(255 255 255 / 0.095));
+  --glass-edge: inset 0 0.5px 0 rgb(255 255 255 / 0.2), 0 10px 30px rgb(0 0 0 / 0.16);
+  /* A field, a button, and a button under the mouse. */
+  --well: rgb(0 0 0 / 0.24);
+  --lift: rgb(255 255 255 / 0.1);
+  --lift-more: rgb(255 255 255 / 0.17);
+  /* A title that needs the user to do something, and a note about what went wrong. */
+  --warn: #e9b970;
+  --wrong: #ffb4ab;
+
+  --debug-height: 0px;
+
   position: relative;
   display: grid;
-  grid-template-rows: var(--title-bar-height) minmax(200px, 1fr) auto auto auto auto;
+  grid-template-rows: 40px minmax(230px, 1fr) auto auto;
   height: 100%;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.app :is(button, input):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.app[data-mode='normal'] {
+  padding: 0 12px;
+}
+
+.app[data-debug='true'] {
+  --debug-height: 53px;
 }
 
 .app[data-mode='mini'] {
@@ -75,13 +110,64 @@ body {
   grid-template-rows: minmax(200px, 1fr);
 }
 
+/*
+ * Two columns: the lyrics' (App.tsx), and the rest. `.middle` keeps both, with the lyrics' room
+ * left free in it, so that the player keeps its place in the page.
+ */
+.app > :is(.title-bar, .middle, .debug) {
+  grid-column: 1 / -1;
+}
+
+.app > .strip {
+  grid-column: 1 / 2;
+}
+
+.app > .lyrics {
+  grid-row: 1;
+  grid-column: 2;
+}
+
+.app[data-mode='normal'] > .title-bar {
+  grid-row: 1;
+}
+
+.app[data-mode='normal'] > .middle {
+  grid-row: 2;
+}
+
+.app[data-mode='normal'] > .strip {
+  grid-row: 3;
+}
+
+.app[data-mode='normal'] > .debug {
+  grid-row: 4;
+}
+
+.app[data-mode='normal'] > .lyrics {
+  grid-row: 2 / 4;
+}
+
 /* The window has no title bar of its own (src/main/window.ts): this row stands in for it. */
 .title-bar {
   -webkit-app-region: drag;
 }
 
+.app > .title-bar {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  justify-content: end;
+  margin: 0 -12px;
+  padding: 0 8px;
+}
+
+.title-bar .icon {
+  -webkit-app-region: no-drag;
+}
+
 /* Between the title bar and the strip: cover, player, lyrics. The widths come from layout.ts. */
 .middle {
+  grid-row: 1;
   display: grid;
   min-width: 0;
   min-height: 0;
@@ -95,10 +181,19 @@ body {
   position: absolute;
   inset: 0;
   overflow: hidden;
+  background: var(--base);
+  transition: background-color 1.2s ease-out;
 }
 
 .app > :not(.backdrop) {
   position: relative;
+}
+
+/* How much of the cover comes through: once for both covers, or the one below would add to it. */
+.backdrop-cover {
+  position: absolute;
+  inset: 0;
+  opacity: 0.32;
 }
 
 /*
@@ -113,27 +208,27 @@ body {
   width: 10%;
   height: 10%;
   object-fit: cover;
-  filter: blur(6px) saturate(1.3);
+  filter: blur(16px) saturate(0.85) brightness(var(--dim-by));
   will-change: transform, opacity;
   animation:
     backdrop-drift 70s ease-in-out infinite alternate,
     backdrop-in 1.2s ease-out both;
 }
 
-/* Dark enough for the text on it, darker towards the bottom, where the text is. */
-.backdrop-shade {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(rgb(8 8 10 / 0.55), rgb(8 8 10 / 0.8));
+/* The last song's cover: once the new one is there, its soft edges must not let this through. */
+.backdrop-image:not(:last-child) {
+  animation:
+    backdrop-drift 70s ease-in-out infinite alternate,
+    backdrop-out 1.2s ease-out 1.2s both;
 }
 
 @keyframes backdrop-drift {
   from {
-    transform: scale(14) translate(-1.2%, -0.8%) rotate(0deg);
+    transform: scale(18) translate(-1.2%, -0.8%);
   }
 
   to {
-    transform: scale(16) translate(1.2%, 0.8%) rotate(4deg);
+    transform: scale(20) translate(1.2%, 0.8%) rotate(4deg);
   }
 }
 
@@ -141,23 +236,40 @@ body {
   from {
     opacity: 0;
   }
+}
 
+@keyframes backdrop-out {
   to {
-    opacity: 1;
+    opacity: 0;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .backdrop {
+    transition: none;
+  }
+
   .backdrop-image {
-    transform: scale(14);
+    transform: scale(18);
     animation: none;
+  }
+
+  .backdrop-image:not(:last-child) {
+    display: none;
   }
 }
 
-/* The stage centres the player; whatever space is left over is the letterbox. */
+/*
+ * The stage centres the player, and the line under it with it; whatever space is left over is the
+ * letterbox.
+ */
 .stage {
+  --source-height: 0px;
+  --player-width: min(100cqw, (100cqh - var(--source-height)) * 16 / 9);
+
   container-type: size;
   display: grid;
+  place-content: center;
   place-items: center;
   min-width: 0;
   min-height: 0;
@@ -172,7 +284,7 @@ body {
  */
 .player {
   aspect-ratio: 16 / 9;
-  width: min(100cqw, 100cqh * 16 / 9);
+  width: var(--player-width);
   min-width: 356px;
   min-height: 200px;
   background: #000;
@@ -183,13 +295,10 @@ body {
  * that covers the stage, in its middle. What is too much is cut off, and not to be scrolled to.
  */
 .stage[data-fills='true'] {
-  place-content: center;
+  --player-width: max(100cqw, 100cqh * 16 / 9);
+
   overflow: clip;
   overflow-clip-margin: content-box;
-}
-
-.stage[data-fills='true'] .player {
-  width: max(100cqw, 100cqh * 16 / 9);
 }
 
 .player iframe {
@@ -204,13 +313,29 @@ body {
   display: none;
 }
 
+/* Where the video is from: under the player and in line with its left edge, never on it (D-068). */
+.app[data-mode='normal'] .stage {
+  --source-height: 30px;
+}
+
+.player-source {
+  width: var(--player-width);
+  min-width: 356px;
+  height: var(--source-height);
+  margin: 0;
+  padding: 6px 1px 0;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 18px;
+}
+
 /*
  * In place of the player while there is no video: the cover, still and sharp, and a line under it
  * that says why. Spotify's covers are 640 px, so it never grows past that. Never over the player.
  */
 .cover-stage {
   display: grid;
-  gap: 14px;
+  gap: 16px;
   justify-items: center;
 }
 
@@ -218,15 +343,20 @@ body {
   display: block;
   width: min(640px, 86cqw, 100cqh - 84px);
   aspect-ratio: 1;
-  border-radius: 6px;
+  border-radius: 12px;
   object-fit: cover;
-  box-shadow: 0 18px 60px rgb(0 0 0 / 0.55);
+  box-shadow: 0 18px 50px rgb(0 0 0 / 0.35);
   user-select: none;
+}
+
+/* Room for a message's title and three lines under it: 16 + 18 + 2 + 3 x 18, and 3 at each end. */
+.cover:has(+ .stage-message) {
+  width: min(640px, 86cqw, 100cqh - 96px);
 }
 
 .stage-message {
   display: grid;
-  gap: 3px;
+  gap: 2px;
   max-width: 52ch;
   padding: 0 24px;
   text-align: center;
@@ -237,18 +367,16 @@ body {
 }
 
 .stage-message-title {
-  color: var(--text-strong);
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .stage-message-detail {
-  color: var(--text);
-  opacity: 0.75;
+  color: var(--ink-2);
 }
 
 .stage-message[data-attention='true'] .stage-message-title {
-  color: var(--attention);
+  color: var(--warn);
 }
 
 /* The cover and the song, beside the video. */
@@ -267,9 +395,9 @@ body {
   width: min(640px, 72cqw);
   aspect-ratio: 1;
   margin-bottom: 24px;
-  border-radius: 6px;
+  border-radius: 12px;
   object-fit: cover;
-  box-shadow: 0 18px 60px rgb(0 0 0 / 0.55);
+  box-shadow: 0 18px 50px rgb(0 0 0 / 0.35);
   user-select: none;
 }
 
@@ -282,130 +410,391 @@ body {
 }
 
 .track-panel-name {
-  color: var(--text-strong);
   font-size: clamp(16px, 4cqw, 34px);
   font-weight: 600;
+  line-height: normal;
 }
 
 .track-panel-artist {
-  color: var(--text);
+  color: var(--ink-2);
   font-size: clamp(13px, 2.8cqw, 24px);
-  opacity: 0.75;
+  line-height: normal;
 }
 
 /*
- * The lyrics, beside the player and never over it. The size of the text follows the panel's
- * width. A timed text starts and ends half a panel away from the edges, so that its first and
- * last lines can stand in the middle too.
+ * The lyrics, beside the player and never over it, over the height of the stage and the strip. The
+ * size of the text follows the panel's width. A timed text starts and ends half a panel away from
+ * the edges, so that its first and last lines can stand in the middle too. The text fades out at
+ * both ends inside the panel: a mask on the panel would take its glass along.
  */
 .lyrics {
-  position: relative;
-  min-width: 0;
   min-height: 0;
-  padding: 24px 28px;
+  margin: 0 0 12px 12px;
+  border-radius: 16px;
+  background: var(--glass);
+  box-shadow: var(--glass-edge);
+  overflow: hidden;
+  container-type: size;
+}
+
+.lyrics-text {
+  position: absolute;
+  inset: 0;
+  padding: 0 26px;
   overflow: hidden auto;
   scrollbar-width: none;
-  container-type: size;
-  mask-image: linear-gradient(transparent, #000 14%, #000 86%, transparent);
+  mask-image: linear-gradient(transparent, #000 16%, #000 84%, transparent);
 }
 
 .lyrics-line {
-  margin: 0 0 0.55em;
-  color: var(--text);
-  font-size: clamp(15px, 6.4cqw, 40px);
-  font-weight: 600;
-  line-height: 1.28;
+  margin: 0 0 0.68em;
+  color: rgb(255 255 255 / 0.76);
+  font-size: clamp(16px, 11px + 3.5cqw, 34px);
+  font-weight: 700;
+  line-height: 1.27;
+  letter-spacing: -0.012em;
   overflow-wrap: break-word;
+  text-wrap: pretty;
+  transition: color 260ms ease-out;
 }
 
+.lyrics-line[data-past='true'] {
+  color: rgb(255 255 255 / 0.62);
+}
+
+.lyrics-line[aria-current='true'] {
+  color: #fff;
+}
+
+.lyrics-line:first-child {
+  margin-top: 46cqh;
+}
+
+.lyrics-line:last-child {
+  margin-bottom: 46cqh;
+}
+
+/* A text without times is there to be read as a whole: smaller, and from the top. */
 .lyrics[data-synced='false'] .lyrics-line {
   min-height: 0.7em;
-  font-size: clamp(14px, 4.6cqw, 26px);
+  color: rgb(255 255 255 / 0.85);
+  font-size: clamp(14px, 10px + 1.6cqw, 24px);
   font-weight: 500;
-  opacity: 0.85;
+  letter-spacing: 0;
 }
 
-.lyrics[data-synced='true'] .lyrics-line {
-  opacity: 0.42;
-  transition:
-    opacity 260ms ease-out,
-    color 260ms ease-out;
+.lyrics[data-synced='false'] .lyrics-line:first-child {
+  margin-top: 16cqh;
 }
 
-.lyrics[data-synced='true'] .lyrics-line[data-past='true'] {
-  opacity: 0.26;
+.lyrics[data-synced='false'] .lyrics-line:last-child {
+  margin-bottom: 16cqh;
 }
 
-.lyrics[data-synced='true'] .lyrics-line[aria-current='true'] {
-  color: #fff;
-  opacity: 1;
+@media (prefers-reduced-motion: reduce) {
+  .lyrics-line {
+    transition: none;
+  }
 }
 
-.lyrics[data-synced='true'] .lyrics-line:first-child {
-  margin-top: 42cqh;
+/*
+ * The strip: a panel under the stage. What is in it goes by the panel's own width, so that nothing
+ * jumps under the mouse when a button comes or goes.
+ */
+.strip {
+  min-width: 0;
+  container-type: inline-size;
 }
 
-.lyrics[data-synced='true'] .lyrics-line:last-child {
-  margin-bottom: 42cqh;
+.app[data-mode='normal'] > .strip {
+  margin: 6px 0 12px;
+  border-radius: 16px;
+  background: var(--glass);
+  box-shadow: var(--glass-edge);
 }
 
-/* Now playing: its own row under the stage. Everything in it stays inside its own box. */
-.now-playing {
-  position: relative;
+/*
+ * The drawer: a row for the sync and one for the video, over the song, which stays where it is when
+ * they open. The video gives way for them, down to its smallest size; what is too much scrolls. Two
+ * things say so: a slim scrollbar, and the rows fade out at the edge that has more of them. The two
+ * lengths follow the scrolling, and are 0 where all of it fits.
+ */
+@property --more-above {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --more-below {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+.drawer {
+  --edge: 16px;
+
   display: grid;
-  grid-template-columns: var(--art-size) minmax(0, 1fr) auto auto;
-  gap: 12px;
-  align-items: center;
-  height: var(--strip-height);
-  padding: 2px 14px 0;
-  background: var(--panel-clear);
-  overflow: hidden;
+  gap: 10px;
+  max-height: calc(100vh - 364px - var(--debug-height));
+  /* The scrollbar's room is the padding on the right, so the rows are as wide with it as without. */
+  padding: 12px 0 12px 12px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  /* A control that takes the focus comes to rest clear of the fade. */
+  scroll-padding-block: var(--edge);
+  mask-image: linear-gradient(
+    transparent,
+    #000 var(--more-above),
+    #000 calc(100% - var(--more-below)),
+    transparent
+  );
+  animation:
+    more-above linear both,
+    more-below linear both;
+  animation-timeline: scroll(self);
+  animation-range:
+    0 var(--edge),
+    calc(100% - var(--edge)) 100%;
 }
 
-.now-playing[data-empty='true'] {
-  grid-template-columns: var(--art-size) minmax(0, 1fr) auto;
+.drawer::-webkit-scrollbar {
+  width: 12px;
 }
 
-/* The top edge of the strip doubles as the progress line. */
-.np-progress {
+.drawer::-webkit-scrollbar-track {
+  margin-block: 12px 6px;
+}
+
+/* The middle 4 px of it show, with round ends. */
+.drawer::-webkit-scrollbar-thumb {
+  border: solid transparent;
+  border-width: 0 4px;
+  border-radius: 6px / 2px;
+  background: rgb(255 255 255 / 0.36) content-box;
+}
+
+@keyframes more-above {
+  to {
+    --more-above: var(--edge);
+  }
+}
+
+@keyframes more-below {
+  from {
+    --more-below: var(--edge);
+  }
+}
+
+.drawer[hidden],
+.drawer-row[hidden] {
+  display: none;
+}
+
+.drawer:not([hidden]) + .now-playing::before {
   position: absolute;
   top: 0;
-  right: 0;
-  left: 0;
-  height: 2px;
-  background: var(--line);
+  right: 14px;
+  left: 14px;
+  height: 0.5px;
+  background: rgb(255 255 255 / 0.16);
+  content: '';
 }
 
-.np-progress-fill {
-  height: 100%;
-  background: var(--dim);
-  transform-origin: left;
-  /* Glides between clock redraws (CLOCK_TICK_MS in NowPlaying.tsx). */
-  transition: transform 250ms linear;
+.drawer-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
 }
 
-.now-playing[data-playing='true'] .np-progress-fill {
-  background: var(--text);
+/* A value between the buttons that change it, in the order of a number line. */
+.stepper-pair {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.stepper-pair .controls-label {
+  color: var(--ink-2);
+}
+
+.stepper {
+  display: flex;
+  height: 30px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--well);
+  font-variant-numeric: tabular-nums;
+}
+
+.stepper button {
+  min-width: 42px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.stepper button:hover {
+  background: var(--lift);
+  color: var(--ink);
+}
+
+/* After the hover rule, so that a disabled button does not light up. */
+.stepper button:disabled {
+  background: none;
+  color: rgb(255 255 255 / 0.36);
+}
+
+/* Wide enough for any value, so that the buttons after it do not move under the pointer. */
+.stepper input {
+  width: 82px;
+  margin: 0 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: var(--lift-more);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 500;
+  text-align: center;
+}
+
+.lyrics-times .stepper input {
+  width: 66px;
+}
+
+.stepper input::placeholder,
+.pin::placeholder {
+  color: var(--ink-2);
+}
+
+/* No offset is in force: no video, or a clip that plays freely. */
+.stepper input:placeholder-shown {
+  background: rgb(255 255 255 / 0.06);
+}
+
+:is(.stepper input, .pin)[aria-invalid='true'] {
+  box-shadow: inset 0 0 0 1px var(--wrong);
+}
+
+/* What the sync is, with the dot of the drawer's button. */
+.sync-state {
+  display: flex;
+  flex: none;
+  gap: 7px;
+  align-items: center;
+  margin-left: 6px;
+}
+
+.sync-state::before,
+.icon-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.sync-state::before {
+  content: '';
+}
+
+.sync-state[data-quiet='true']::before {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--ink-2);
+}
+
+/* The field and its note are part of the row, and wrap with it. */
+.pin-form {
+  display: contents;
+}
+
+.pin {
+  flex: 0 1 250px;
+  min-width: 210px;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--well);
+  color: var(--ink);
+  font: inherit;
+}
+
+.pin-note {
+  color: var(--ink-2);
+}
+
+.pin-note[data-bad='true'] {
+  color: var(--wrong);
+}
+
+.lyrics-times {
+  margin-left: auto;
+}
+
+/*
+ * Wide enough for both rows side by side, which is one less for the video to give way to. By the
+ * panel's width and not by wrapping, so that nothing jumps under the mouse when a button comes or
+ * goes.
+ */
+@container (width >= 1236px) {
+  .drawer[data-long='false'] {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .drawer[data-long='false'] .drawer-row:last-child {
+    justify-content: end;
+  }
+}
+
+@container (width >= 1480px) {
+  .drawer {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+}
+
+/* The smallest strip, with the lyrics beside it: the offset and its buttons still fit in a row. */
+@container (width < 380px) {
+  .stepper button {
+    min-width: 38px;
+    padding: 0 3px;
+  }
+}
+
+/* Now playing: cover, song, clock, buttons, and the progress line at the foot. */
+.now-playing {
+  position: relative;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  height: 76px;
+  padding: 0 14px 6px 12px;
 }
 
 .np-art {
   display: block;
-  width: var(--art-size);
-  height: var(--art-size);
-  border-radius: 3px;
+  flex: none;
+  width: 50px;
+  height: 50px;
+  border-radius: 8px;
   object-fit: cover;
-  background: var(--line);
   user-select: none;
 }
 
+/* Where there is no cover, or it did not load (art/Artwork.tsx). */
 .art-placeholder {
-  border: 1px solid var(--line);
-  background: linear-gradient(135deg, #16161c, var(--bg));
+  background: var(--well);
 }
 
 .np-text {
-  display: grid;
-  gap: 3px;
+  flex: 1;
   min-width: 0;
 }
 
@@ -419,9 +808,10 @@ body {
   display: flex;
   gap: 8px;
   align-items: baseline;
-  color: var(--text-strong);
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 21px;
+  letter-spacing: -0.005em;
 }
 
 .np-name,
@@ -432,7 +822,7 @@ body {
 }
 
 .np-detail {
-  color: var(--dim);
+  color: var(--ink-2);
 }
 
 /* Empty states may need two lines to say where to fix something. */
@@ -445,89 +835,245 @@ body {
 }
 
 .now-playing[data-attention='true'] .np-title {
-  color: var(--attention);
+  color: var(--warn);
 }
 
 .np-tag {
   flex: none;
-  padding: 0 5px;
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  color: var(--dim);
-  font-size: 10px;
-  font-weight: 400;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: var(--lift);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 17px;
+  letter-spacing: 0;
 }
 
 .np-clock {
   display: grid;
-  gap: 3px;
+  flex: none;
   justify-items: end;
   font-variant-numeric: tabular-nums;
 }
 
 .np-state {
-  color: var(--dim);
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  color: var(--ink-2);
+  font-size: 12px;
 }
 
-.np-time {
-  color: var(--text);
-  font-size: 13px;
+.np-progress {
+  position: absolute;
+  right: 14px;
+  bottom: 7px;
+  left: 14px;
+  height: 3px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.14);
+  overflow: hidden;
 }
 
-.now-playing[data-playing='false'] .np-time {
-  color: var(--dim);
+.np-progress-fill {
+  height: 100%;
+  background: rgb(255 255 255 / 0.5);
+  transform-origin: left;
+  /* Glides between clock redraws (CLOCK_TICK_MS in NowPlaying.tsx). */
+  transition: transform 250ms linear;
 }
 
-/* While the demo plays, its buttons come first, apart from the view's (D-070). */
-.strip-buttons {
+.now-playing[data-playing='true'] .np-progress-fill {
+  background: var(--accent);
+}
+
+/* While the demo plays, its buttons come first (D-070). */
+.demo-buttons {
   display: flex;
-  gap: 12px;
+  flex: none;
+  gap: inherit;
 }
 
-/* vibes's own window: lyrics, mini player, full screen. */
+/* vibes's own window: cover, lyrics, mini player, full screen. */
 .view-buttons {
   display: flex;
-  gap: 4px;
+  flex: none;
+  gap: 2px;
+  align-items: center;
+  margin-right: -4px;
   -webkit-app-region: no-drag;
 }
 
-.view-buttons button {
-  height: 22px;
-  padding: 0 8px;
-  border: 1px solid rgb(255 255 255 / 0.12);
-  border-radius: 4px;
-  background: rgb(8 8 10 / 0.5);
-  color: var(--text);
+.text-button {
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--lift);
+  color: var(--ink);
   font: inherit;
-  font-size: 11px;
   white-space: nowrap;
+  transition: background 120ms;
 }
 
-.view-buttons button:hover,
-.view-buttons button:focus-visible {
-  border-color: var(--dim);
-  outline: none;
+.text-button:hover {
+  background: var(--lift-more);
 }
 
-.view-buttons button[aria-pressed='true'] {
-  background: rgb(255 255 255 / 0.16);
-  color: var(--text-strong);
+.text-button-main {
+  background: var(--accent);
+  color: #101012;
+  font-weight: 600;
 }
 
-/* Full screen and the mini player: a smaller strip, without the cover. */
-.app:not([data-mode='normal']) .np-art {
+.text-button-main:hover {
+  background: color-mix(in oklab, var(--accent) 88%, white);
+}
+
+/* After the hover rules, so that a disabled button does not light up. */
+.text-button:disabled {
+  background: rgb(255 255 255 / 0.05);
+  color: rgb(255 255 255 / 0.4);
+}
+
+/* A button with an icon in place of its word (icons/IconButton.tsx). */
+.icon {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--ink-2);
+  transition:
+    background 120ms,
+    color 120ms;
+}
+
+.icon svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.icon-solid {
+  fill: currentcolor;
+  stroke: none;
+}
+
+.icon:hover {
+  background: var(--lift);
+  color: var(--ink);
+}
+
+.icon:is([aria-pressed='true'], [aria-expanded='true']) {
+  background: color-mix(in oklab, var(--accent) 20%, transparent);
+  color: var(--accent);
+}
+
+.icon:is([aria-pressed='true'], [aria-expanded='true']):hover {
+  background: color-mix(in oklab, var(--accent) 30%, transparent);
+}
+
+/* After the hover rule, so that a disabled button does not light up. */
+.icon:disabled {
+  background: none;
+  color: rgb(255 255 255 / 0.3);
+}
+
+/* The sync is not confirmed: on the icon of the drawer. */
+.icon-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+}
+
+/* The arrow beside "Full screen". */
+.icon-more {
+  width: 18px;
+  margin-left: -3px;
+}
+
+.icon-more svg {
+  width: 10px;
+  height: 10px;
+  stroke-width: 1.8;
+}
+
+/* Between two groups of icons. */
+.icon-gap {
+  width: 10px;
+}
+
+@container (width < 640px) {
+  .now-playing {
+    gap: 10px;
+  }
+
+  /* The demo's buttons need the clock's place, and the tag that of the artist. */
+  .now-playing:has(.demo-buttons) :is(.np-clock, .np-detail) {
+    display: none;
+  }
+
+  .now-playing:has(.demo-buttons) .np-title {
+    flex-wrap: wrap;
+  }
+
+  .now-playing .icon {
+    width: 28px;
+  }
+
+  .now-playing .icon-more {
+    width: 16px;
+  }
+
+  .icon-gap {
+    width: 4px;
+  }
+
+  .lyrics-times {
+    margin-left: 0;
+  }
+}
+
+@container (width < 560px) {
+  .now-playing:has(.demo-buttons) .np-art {
+    display: none;
+  }
+}
+
+/* The strip beside the lyrics in a small window. The buttons come first: they have no other place. */
+@container (width < 480px) {
+  .app[data-mode='normal'] .np-clock,
+  .now-playing:has(.demo-buttons) .np-text {
+    display: none;
+  }
+
+  .now-playing:has(.demo-buttons) {
+    justify-content: end;
+  }
+
+  .now-playing .text-button {
+    padding: 0 8px;
+  }
+
+  .stepper-pair {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+}
+
+/* Full screen and the mini player: a smaller strip, with the artist but not the album. */
+.app:not([data-mode='normal']) .np-album {
   display: none;
-}
-
-.app:not([data-mode='normal']) .now-playing {
-  grid-template-columns: minmax(0, 1fr) auto auto;
-}
-
-.app:not([data-mode='normal']) .now-playing[data-empty='true'] {
-  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .app:not([data-mode='normal']) .now-playing[data-empty='true'] .np-detail {
@@ -536,16 +1082,23 @@ body {
 }
 
 /*
- * Full screen: the strip lies at the foot, in the left panel or in the black bar under the video.
- * Where that bar is too thin it lies over the foot of the player, which stays as it is (D-074).
- * Only for a strip that always shows, and for the cover, does the stage give way. There a fade
- * would lie over what is growing back, so the strip has none.
+ * Full screen: the strip lies at the foot, in the left panel or in the bar under the video, and in
+ * the middle of the video's column. Where that bar is too thin it lies over the foot of the player,
+ * which stays as it is (D-074). Only for a strip that always shows, and for the cover, does the
+ * stage give way. There a fade would lie over what is growing back, so the strip has none.
  */
 .app[data-mode='full'] > .strip {
   position: absolute;
+  right: 0;
   bottom: 0;
   left: 0;
-  width: 100%;
+  width: min(760px, 100% - 48px);
+  margin: 0 auto;
+}
+
+/* Without a song it says why, and what to do. */
+.app[data-mode='full'] > .strip:has([data-empty='true']) {
+  width: min(1100px, 100% - 48px);
 }
 
 .app[data-mode='full'] > .strip[data-fades='true'] {
@@ -564,34 +1117,30 @@ body {
 }
 
 /*
- * Over the player: on a shade that is soft towards the picture and dark enough for the text on a
- * white one. The shade reaches above the strip, and lets the mouse through there.
+ * Over the player: a plate dark enough for the text on a white video by its fill alone. The blur
+ * only makes it calmer.
  */
-.app[data-mode='full'] > .strip[data-over-player='true']::before {
-  position: absolute;
-  inset: -32px 0 0;
-  background: linear-gradient(
-    transparent,
-    rgb(8 8 10 / 0.3) 16px,
-    rgb(8 8 10 / 0.72) 34px,
-    rgb(8 8 10 / 0.84)
+.app[data-mode='full'] > .strip[data-over-player='true'] {
+  border-radius: 12px;
+  background: color-mix(
+    in srgb,
+    color-mix(in oklab, var(--base) 45%, rgb(14 14 17)) 78%,
+    transparent
   );
-  content: '';
-  pointer-events: none;
-}
-
-.strip[data-over-player='true'] .now-playing {
-  background: none;
-}
-
-.strip[data-over-player='true'] :is(.np-detail, .np-tag, .np-time) {
-  color: var(--text);
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.2),
+    0 6px 24px rgb(0 0 0 / 0.24);
+  backdrop-filter: blur(24px) saturate(1.3);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app[data-mode='full'] > .strip[data-over-player='true'] {
+  .app[data-mode='full'] > .strip[data-fades='true'] {
     transition: none;
   }
+}
+
+.app[data-mode='full'] > .lyrics {
+  margin: 12px 12px 12px 0;
 }
 
 /* A mouse at rest: no pointer (strip-presence.ts). */
@@ -605,14 +1154,25 @@ body {
   pointer-events: none;
 }
 
-/* The panel above it names the song. */
-.strip[data-in-panel='true'] .np-text {
+/* The panel above it shows the song. */
+.app[data-mode='full'] > .strip[data-in-panel='true'] {
+  margin: 0;
+}
+
+.strip[data-in-panel='true'] :is(.np-art, .np-text) {
   visibility: hidden;
 }
 
 /* One line: the song, its artist, the clock. */
 .app[data-mode='full'] .now-playing {
   height: var(--full-strip-height);
+  padding: 0 7px 3px 8px;
+}
+
+.app[data-mode='full'] .np-art {
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
 }
 
 .app[data-mode='full'] .np-text {
@@ -622,8 +1182,38 @@ body {
 }
 
 .app[data-mode='full'] .np-title {
+  font-size: 14px;
+}
+
+.app[data-mode='full'] .np-detail {
   flex: none;
-  max-width: 60%;
+  max-width: 40%;
+}
+
+.app[data-mode='full'] [data-empty='true'] .np-title {
+  flex: none;
+}
+
+.app[data-mode='full'] [data-empty='true'] .np-detail {
+  flex: 1;
+  max-width: none;
+}
+
+.app[data-mode='full'] .np-progress {
+  right: 11px;
+  bottom: 3px;
+  left: 11px;
+  height: 2px;
+}
+
+.app:not([data-mode='normal']) .view-buttons {
+  margin-right: 0;
+}
+
+.app[data-mode='full'] .icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
 }
 
 .app[data-mode='full'] .np-state {
@@ -635,22 +1225,38 @@ body {
 }
 
 .app[data-mode='mini'] .now-playing {
-  grid-template-columns: minmax(0, 1fr) auto;
   height: var(--mini-strip-height);
-  padding: 2px 10px 0 12px;
+  padding: 0 8px 6px 14px;
   -webkit-app-region: drag;
 }
 
-.app[data-mode='mini'] .np-text {
-  gap: 1px;
+/* The window is small enough to do without the cover. */
+.app[data-mode='mini'] .np-art {
+  display: none;
 }
 
 .app[data-mode='mini'] .np-title {
   font-size: 13px;
+  line-height: 17px;
+}
+
+.app[data-mode='mini'] .np-detail {
+  font-size: 12px;
+  line-height: 15px;
+}
+
+.app[data-mode='mini'] .icon {
+  width: 30px;
+  height: 30px;
 }
 
 .app[data-mode='mini'] .np-clock {
   display: none;
+}
+
+.app[data-mode='mini'] .np-progress {
+  bottom: 6px;
+  height: 2px;
 }
 
 /* No message under the cover there, as a rule: the cover can have its room. */
@@ -658,127 +1264,11 @@ body {
   width: min(640px, 86cqw, 100cqh - 24px);
 }
 
-/*
- * The controls: two fixed-height rows, the match's and the sync's, for the song that is playing.
- * Buttons and fields share one look, that of the old text field in the debug panel. What does
- * not fit scrolls sideways instead of wrapping, like the debug rows.
- */
-.controls {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  height: var(--controls-height);
-  padding: 2px 14px;
-  border-top: 1px solid var(--line);
-  background: var(--panel);
-  font-size: 11px;
-  line-height: var(--debug-row);
-  overflow-x: auto;
-  scrollbar-width: none;
-  white-space: nowrap;
-}
-
-.controls-form {
-  display: flex;
-  flex: none;
-  gap: 8px;
-  align-items: center;
-  margin: 0;
-}
-
-/* Where the video is from, before what can be done to it. */
-.controls-source {
-  flex: none;
-  color: var(--dim);
-}
-
-/* "Settings…" keeps to the far end of its row. */
-.controls-end {
-  margin-left: auto;
-}
-
-.controls button,
-.controls input {
-  flex: none;
-  height: var(--debug-row);
-  padding: 0 6px;
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
-}
-
-.controls button:hover,
-.controls button:focus-visible,
-.controls input:focus {
-  border-color: var(--dim);
-  outline: none;
-}
-
-.controls input::placeholder {
-  color: var(--dim);
-}
-
-.controls input[aria-invalid='true'] {
-  border-color: var(--bad);
-}
-
-/* After the hover rule, so that a disabled button does not light up. */
-.controls button:disabled {
-  border-color: var(--line);
-  color: var(--dim);
-}
-
-.controls-pin {
-  width: 28ch;
-}
-
-/*
- * Signed seconds in force: wide enough for any, so that the nudges after the field do not move
- * under the pointer as it changes.
- */
-.controls .controls-seconds {
-  width: 11ch;
-  color: var(--text-strong);
-  font-variant-numeric: tabular-nums;
-}
-
-.controls .controls-seconds:disabled {
-  color: var(--dim);
-}
-
-/* The nudges, close together. */
-.controls-group {
-  display: flex;
-  flex: none;
-  gap: 3px;
-}
-
-/* "unconfirmed sync", in the strip's tag style. */
-.controls-tag {
-  flex: none;
-  padding: 0 5px;
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  color: var(--attention);
-  font-size: 10px;
-  line-height: 14px;
-}
-
-.controls-label,
-.controls-note {
-  color: var(--dim);
-}
-
-.controls-note[data-bad='true'] {
-  color: var(--bad);
-}
-
 /* Debug panel: two fixed-height rows. What does not fit scrolls sideways instead of wrapping. */
 .debug {
   display: grid;
   gap: 4px;
+  margin: 0 -12px;
   padding: 6px 14px;
   border-top: 1px solid var(--line);
   background: var(--panel);

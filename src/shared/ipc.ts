@@ -103,6 +103,8 @@ export const IPC = {
   setOpenAtLogin: 'settings:set-open-at-login',
   /** UI -> main, one way: `(show)`. */
   setYouTubeControls: 'settings:set-youtube-controls',
+  /** UI -> main, one way: `(show)`. */
+  setDebugPanel: 'settings:set-debug-panel',
   /** UI -> main, one way: `(command, accelerator | null)`. */
   setHotkey: 'settings:set-hotkey',
   /** UI -> main, one way. */
@@ -340,6 +342,7 @@ export interface VibesBridge {
   onAppSettings(listener: (settings: AppSettings) => void): () => void;
   setOpenAtLogin(open: boolean): void;
   setYouTubeControls(show: boolean): void;
+  setDebugPanel(show: boolean): void;
   /** An accelerator by `acceleratorFor` (src/shared/hotkeys.ts), or null for none. */
   setHotkey(command: HotkeyCommand, accelerator: string | null): void;
   /** Every hotkey back to its default. */

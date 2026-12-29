@@ -1,6 +1,6 @@
 /**
- * The demo's buttons at the end of the strip, while it plays (D-070). Like the view's buttons
- * they never touch Spotify: the songs are the demo's own.
+ * The demo's buttons, before the view's at the end of the strip, while it plays (D-070). Like
+ * those they never touch Spotify: the songs are the demo's own.
  */
 import { DEMO_TEXT } from './demo-text';
 
@@ -11,9 +11,10 @@ export interface DemoButtonsProps {
 
 export function DemoButtons({ inSetup }: DemoButtonsProps) {
   return (
-    <div className="view-buttons demo-buttons" role="group" aria-label="Demo">
+    <div className="demo-buttons" role="group" aria-label="Demo">
       <button
         type="button"
+        className="text-button"
         title={DEMO_TEXT.nextTitle}
         onClick={() => {
           window.vibes.nextDemoSong();
@@ -23,6 +24,7 @@ export function DemoButtons({ inSetup }: DemoButtonsProps) {
       </button>
       <button
         type="button"
+        className="text-button"
         title={inSetup ? DEMO_TEXT.endInSetupTitle : DEMO_TEXT.endTitle}
         onClick={() => {
           window.vibes.endDemo();

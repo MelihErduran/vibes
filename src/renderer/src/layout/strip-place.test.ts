@@ -3,6 +3,7 @@ import type { ViewMode } from '@shared/view';
 import { layoutFor, type Layout } from './layout';
 import {
   FULL_STRIP_HEIGHT,
+  STRIP_FOOT,
   stripPlace,
   YOUTUBE_CONTROLS_HEIGHT,
   type StripPlace,
@@ -74,14 +75,16 @@ function* sizes(): Generator<{ width: number; height: number; beside: boolean }>
 }
 
 describe('stripPlace', () => {
-  it('lies in the black bar under the video on a MacBook', () => {
-    expect(place(1512, 945).place).toEqual(AT_THE_FOOT);
-    expect(place(1512, 945, { stays: true, youtubeControls: true }).place).toEqual(AT_THE_FOOT);
+  it('lies in the middle of the bar under the video on a MacBook', () => {
+    const inBar = { ...AT_THE_FOOT, bottom: 3 };
+    expect(place(1512, 945).place).toEqual(inBar);
+    expect(place(1512, 945, { stays: true, youtubeControls: true }).place).toEqual(inBar);
   });
 
   it('lies over the foot of the video on a 16:9 display, unless lyrics make it smaller', () => {
-    expect(place(2560, 1440).place).toEqual({ ...AT_THE_FOOT, overPlayer: true });
-    expect(place(2560, 1440, { beside: true }).place).toEqual(AT_THE_FOOT);
+    const above = { ...AT_THE_FOOT, bottom: STRIP_FOOT };
+    expect(place(2560, 1440).place).toEqual({ ...above, overPlayer: true });
+    expect(place(2560, 1440, { beside: true }).place).toEqual(above);
   });
 
   it('has the video give way on a 16:9 display when it always shows', () => {
@@ -99,7 +102,7 @@ describe('stripPlace', () => {
   });
 
   it('keeps clear of the cover and the message under it', () => {
-    expect(place(1512, 945, { video: false }).place).toEqual(AT_THE_FOOT);
+    expect(place(1512, 945, { video: false }).place).toEqual({ ...AT_THE_FOOT, bottom: 24 });
     expect(place(1280, 720, { video: false }).place).toEqual({ ...AT_THE_FOOT, needsRoom: true });
   });
 

@@ -62,14 +62,14 @@ When a song plays in the Spotify desktop app on the Mac, vibes shows that song's
 
 ## YouTube player rules (these shape the UI)
 - Official IFrame Player API only, always muted, documented parameters only. No yt-dlp, scrapers, Invidious/Piped, or other unofficial sources.
-- Nothing may overlay or obscure the player: no lyrics on top, no cropping the iframe to fill the screen. Letterbox it and put the backdrop, lyrics, and track info outside the player rectangle (on ultrawide that means side panels).
+- Nothing may overlay or obscure the player: no lyrics on top, no cropping the iframe to fill the screen. Letterbox it and put the backdrop, lyrics, and track info outside the player rectangle (on ultrawide that means side panels). (Two exceptions since, in full screen only: D-074 and D-075 in `DECISIONS.md`.)
 - Player viewport at least 200x200, so a 16:9 mini player is at least 356x200 (YouTube recommends 480x270).
 - Embeds must send an HTTP Referer identifying the client. Pages loaded from `file://` don't, and YouTube then shows Error 153. Serve the renderer from `http://127.0.0.1:<port>`, or set the Referer for YouTube requests via `session.webRequest` to an app-ID URL as YouTube's Required Minimum Functionality describes. Verify in a packaged build, not only in dev.
 - One playing player at a time. Pause when the window is hidden or minimized (no background playback). Cueing the next video without playing is fine.
 
 ## Window modes
 - Normal resizable window; fullscreen on a chosen display (remembered); mini player (borderless, optional always-on-top, draggable, remembers position).
-- Layout scales from 16:9 to 32:9 without cropping the player.
+- Layout scales from 16:9 to 32:9 without cropping the player. (One exception since: D-075.)
 
 ## v1 milestones (stop after each one, show me, wait for my go-ahead)
 - M0 Spike + scaffold. Prove: (a) AppleScript reads reliable state without launching Spotify, (b) a muted YouTube embed plays in Electron in both dev and a packaged build, (c) seek accuracy and latency. Report findings and risks before M1.

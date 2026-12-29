@@ -1,6 +1,7 @@
 /**
- * The now-playing strip: album art, track, artist and album, whether Spotify is playing, and
- * the song clock with a thin progress line. When there is no song it says why instead.
+ * The now-playing strip: album art, track, artist and album, the song clock, whether Spotify is
+ * playing, and at its foot a thin progress line. The line has no knob: vibes shows Spotify's place
+ * in the song and never moves it. When there is no song the strip says why instead.
  *
  * It sits in its own row under the player stage. In full screen it comes and goes, and lies over
  * the foot of the player where there is no other place for it (layout/strip-place.ts, D-074).
@@ -49,7 +50,6 @@ export function NowPlaying({ playback, devBuild, tag, children }: NowPlayingProp
   const text = describeEmptyState(playback, { devBuild });
   return (
     <section className="now-playing" data-empty="true" data-attention={text.needsAction}>
-      <div className="np-progress" aria-hidden="true" />
       <Artwork url={null} className="np-art" />
       <div className="np-text">
         <p className="np-title">
@@ -60,6 +60,7 @@ export function NowPlaying({ playback, devBuild, tag, children }: NowPlayingProp
         </p>
       </div>
       {children}
+      <div className="np-progress" aria-hidden="true" />
     </section>
   );
 }
@@ -80,9 +81,6 @@ function TrackStrip({ track, anchor, tag, children }: TrackStripProps) {
 
   return (
     <section className="now-playing" data-playing={anchor.playing}>
-      <div className="np-progress" aria-hidden="true">
-        <div className="np-progress-fill" style={{ transform: `scaleX(${fraction})` }} />
-      </div>
       <Artwork url={track.artworkUrl} className="np-art" />
       <div className="np-text">
         <p className="np-title">
@@ -93,16 +91,25 @@ function TrackStrip({ track, anchor, tag, children }: TrackStripProps) {
           {tag !== null && <span className="np-tag">{tag}</span>}
         </p>
         <p className="np-detail" title={byline}>
-          {byline}
+          {track.artist}
+          {/* On its own, so that the smaller strips can do without it (styles.css). */}
+          {track.album !== '' && (
+            <span className="np-album">
+              {track.artist === '' ? track.album : ` · ${track.album}`}
+            </span>
+          )}
         </p>
       </div>
       <div className="np-clock">
-        <span className="np-state">{anchor.playing ? 'Playing' : 'Paused'}</span>
         <span className="np-time">
           {formatClock(position)} / {formatClock(track.durationSeconds)}
         </span>
+        <span className="np-state">{anchor.playing ? 'Playing' : 'Paused'}</span>
       </div>
       {children}
+      <div className="np-progress" aria-hidden="true">
+        <div className="np-progress-fill" style={{ transform: `scaleX(${fraction})` }} />
+      </div>
     </section>
   );
 }

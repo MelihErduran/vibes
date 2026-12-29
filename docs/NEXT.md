@@ -15,10 +15,11 @@ Last updated: 2026-12-28.
 | M7: match manager, the Library window (D-066)               | done                                             |
 | Onboarding: terms, About, the key guide (D-068, D-069)      | done, its words still drafts                     |
 | M8: demo mode (D-070)                                       | done                                             |
+| The main window's new look, soft glass (D-077)              | built, Melih has not tried it yet                |
 | M6: Spotify login                                           | blocked on a policy decision (D-017)             |
 | M9: other platforms                                         | the source is public (D-065), the rest is open   |
 
-**What last passed, on 2026-12-28:** `npm run check`, and `npm run smoke -- preview --full` on a 1920x1080 display: the player's rectangle is the same with the strip shown and gone, and the video plays on while it makes room for a strip that stays and while it fills a 16:10 page (D-074, D-075). The player does not take the mouse in full screen, and does in the normal window. `npm run smoke -- packaged` last passed on 2026-12-18, on a build with demo mode in it (the smoke check plays its own song, not the demo). Three small nudges go by speed, with no seek.
+**What last passed, on 2026-12-28, with the new look (D-077):** `npm run check`, `npm run smoke -- preview --full` on a 1920x1080 display, and `npm run smoke -- packaged` on a fresh build. In full screen the player's rectangle is the same with the strip shown and gone, and the video plays on while it makes room for a strip that stays and while it fills a 16:10 page (D-074, D-075). The player does not take the mouse there, and does in the normal window. The smoke check plays its own song, not the demo. Three small nudges go by speed, with no seek. Somebody who uses the Mac during `--full` can make macOS leave the full-screen Space; the check then says that it could not judge.
 
 **Not passed since D-064 changed the sync engine:** `npm run live -- --lock` and `npm run live -- --plays`. The first was tried on 2026-12-16 and proved nothing: something other than the test paused Spotify 4 to 5 s after each of its three plays. The app sends Spotify nothing (D-020). The cause was not looked into, by Melih's decision, and the second was not run. If the sync ever seems off with the real Spotify, start with these two.
 
@@ -27,7 +28,7 @@ Last updated: 2026-12-28.
 ### Next
 
 - **The picture for shared links** has the new logo (D-076), but GitHub shows the copy it was given: Melih uploads `docs/images/social-preview.png` again in the repository's settings.
-- **The README's animations,** recorded again with `VIBES_DEMO=1` (D-070). The two there are from 2026-12-16, before "Video from YouTube" was under the player.
+- **The README's animations,** recorded again with `VIBES_DEMO=1` (D-070), when Melih says so. The two there are from 2026-12-16 and show the old look: no soft glass (D-077), and no "Video from YouTube" under the player.
 - **A release people can install** (D-067, `docs/RELEASE.md`): signed and notarized, installed with Homebrew, everyone with their own key. Its first three steps are done (D-068, D-069, D-070, D-072): the terms accepted in the setup, YouTube named as the source, an About window, version 0.1.0, a changelog, a security contact, a bug-report form, a guided key step with a check at once, and the demo as a new user's first screen. With Melih: the application for YouTube's compliance audit, the only way found to ask it the policy questions (D-073), and the Apple Developer Program. Before the first release: the two live checks that have not passed since D-064 (above), and another look at the strip over the player (D-074) and the setting that crops it (D-075), which also comes before the application.
 
 ### Later
@@ -63,10 +64,10 @@ Last updated: 2026-12-28.
 
 **Look and wording,** kept neutral until Melih settles them:
 
-- "Cover", the settings' sections, the lyrics' field at the end of the sync row, how long the strip stays in full screen (`STRIP_MS` in `src/renderer/src/layout/strip-presence.ts`), and the shade under it on a video (D-074, `styles.css`).
+- "Cover", the settings' sections, the lyrics' field in the drawer, and how long the strip stays in full screen (`STRIP_MS` in `src/renderer/src/layout/strip-presence.ts`).
 - "Fill the display with the video in full screen" and the two lines under it, in the settings' General section (D-075, `src/renderer/src/settings/Settings.tsx`).
-- The size and weight of the lyrics, how dark the backdrop is and how fast it drifts (`styles.css`), and the buttons' words (`src/renderer/src/layout/ViewButtons.tsx`).
-- Everything in `src/renderer/src/sync/sync-text.ts` (D-044) and `src/renderer/src/match/match-text.ts` (D-037), and the debug panel's fields (D-025).
+- The buttons' words, now in their tooltips (`src/renderer/src/layout/ViewButtons.tsx`).
+- Everything else in `src/renderer/src/sync/sync-text.ts` (D-044) and `src/renderer/src/match/match-text.ts` (D-037), beside the words that D-077 settles, and the debug panel's fields (D-025).
 - The Library (D-066): every word in `src/renderer/src/library/library-text.ts`, the ⌘L shortcut, the three columns of a row and the look of an open one (`styles.css`).
 - Demo mode (D-070): every word in `src/renderer/src/demo/demo-text.ts`, and the welcome step's "Agree and watch a demo" and the line under it (`setup-text.ts`).
 - Onboarding (D-068, D-069): `PRIVACY.md`; the welcome step's new paragraph, its "Agree and continue" and the `terms` step (`setup-text.ts`); the About window (`about-text.ts`); "Video from YouTube" under the player, "Videos from YouTube" in the Library and "from YouTube" in the menu bar; the key guide and every answer to a key (`settings-text.ts`, `match-text.ts`); the Help menu's items (`app-menu.ts`).
@@ -122,7 +123,8 @@ D-058 refers to these by number.
 - **Demo mode** shows "Wrong video" and the pin field, which do nothing for a demo song (D-070).
 - **The Library** cannot remove a song, look one up again while it is not playing, or act on several songs at once (D-066). A song whose stored videos have expired shows what is left of them until it plays again.
 
-- **The sync row** scrolls sideways under about 800 px of width (D-044).
+- **The strip's buttons move** when Lyrics is pressed in the normal window, because the strip gets narrower (D-077). In a window under about 730 px with the lyrics open, the song's clock gives way to the buttons, and in the demo its name.
+- **"More videos"** in YouTube's player is partly under the strip in full screen on a 16:9 display narrower than 1440 px, for the first 4 s of a video (D-077).
 - **No real song has shown a loose clip yet.** None of the ten fixtures has one; the behaviour is tested against the simulated player only (D-049).
 - **Full screen on a second display** is tested with a simulated window only.
 - **The mini player does not float over another app's full-screen window** (D-051). The window setting that allows it takes the Dock icon away while it is on, and the Dock icon was chosen over it (D-054).
@@ -138,7 +140,7 @@ D-058 refers to these by number.
 
 These need a person at the screen and are still open. Melih says the packaged app works for him, its first run, the permission and the key included (D-058); the steps below were not ticked off one by one.
 
-Use the debug panel: "on screen" says whether the player may play, "spotify" says what the app thinks Spotify is doing, "event" is the last thing the clock noticed.
+First switch on "Show the debug panel" in Settings > General. In it, "on screen" says whether the player may play, "spotify" says what the app thinks Spotify is doing, "event" is the last thing the clock noticed.
 
 1. **The first run of the packaged app, and macOS's permission prompt** (D-055, D-056). Run `npm run package`, then open `release/mac-arm64/vibes.app` from Finder with Spotify open.
    - The setup shows, and macOS asks nothing until Continue. Then it asks whether vibes may control Spotify. Allow: "Connected to Spotify" within a second or two.
@@ -170,6 +172,8 @@ Use the debug panel: "on screen" says whether the player may play, "spotify" say
    - After the setup: Help > Demo starts it (checked), and again ends it; the song Spotify is playing comes back within a few seconds.
    - The Library shows no demo song afterwards.
 7. **A podcast episode and a local file.** An episode should show "A podcast episode is playing". A local file should show its name and artist with a "local file" tag. Ads have unit tests only: they need a Spotify account that gets them.
+
+8. **The new look** (D-077), with a real mouse, in the packaged app: the tooltips of the icon buttons, a real song's cover and lyrics (it was looked at with the demo's two covers and invented lyrics), and full screen on a MacBook and on a 16:9 display.
 
 ## Starting a session
 

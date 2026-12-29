@@ -10,15 +10,17 @@ export interface AppSettings {
   hotkeys: Hotkeys;
   /** Show the controls YouTube's player has of its own: captions, quality and the rest (D-063). */
   youtubeControls: boolean;
+  /** Show the clock, the player and the match in numbers, under the strip of the normal window. */
+  debugPanel: boolean;
 }
 
 export function parseAppSettings(value: unknown): AppSettings | null {
   if (typeof value !== 'object' || value === null) return null;
-  const { openAtLogin, hotkeys, youtubeControls } = value as Record<string, unknown>;
+  const { openAtLogin, hotkeys, youtubeControls, debugPanel } = value as Record<string, unknown>;
   const parsed = parseHotkeys(hotkeys);
   if (parsed === null || (openAtLogin !== null && typeof openAtLogin !== 'boolean')) return null;
-  if (typeof youtubeControls !== 'boolean') return null;
-  return { openAtLogin, hotkeys: parsed, youtubeControls };
+  if (typeof youtubeControls !== 'boolean' || typeof debugPanel !== 'boolean') return null;
+  return { openAtLogin, hotkeys: parsed, youtubeControls, debugPanel };
 }
 
 /**

@@ -15,6 +15,11 @@ export const VIDEO_OVER: MatchMessage = {
 };
 
 export const SYNC_TEXT = {
+  /** The button that opens the drawer with these controls and the match's. */
+  drawer: {
+    label: 'Video and sync',
+    title: 'Wrong video, a link to pin, the offset and the lyrics’ times',
+  },
   /** The controls row, for assistive technology. */
   region: 'Sync of the video with the song',
   offset: {

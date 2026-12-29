@@ -1080,7 +1080,7 @@ D-067 has Melih send YouTube the open questions, and the draft named a form for 
 
 **Melih's decision, 2026-12-27:** he works on the application for the audit himself. Open until YouTube answers; "source only" (D-065) stays the rule until then.
 
-## D-074 · 2026-12-28 · Full screen on 16:9: the strip lies over the foot of the video
+## D-074 · 2026-12-28 · Full screen on 16:9: the strip lies over the foot of the video (its shade and what it covers, superseded by D-077)
 
 This replaces what D-060 says about a 16:9 display and about the mouse over the player. On 16:9 the video gave way by 40 px when the strip came and took them back about 3 s later, each in a single frame. Melih saw it as a snap with every move of the mouse and wanted it gone.
 
@@ -1135,3 +1135,42 @@ Melih supplied his own logo, which replaces "Levels" (D-057) everywhere. The old
 - **Taken out of the SVG:** its Content Credentials (C2PA), about 7.5 KB that say where the file came from. The shape is untouched, and Melih keeps the originals.
 
 **Not seen:** the icons in the real Dock and menu bar. Both were looked at as pictures, the app's as macOS 27 draws it for the packaged app.
+
+## D-077 · 2026-12-28 · The main window's look: soft glass, with its colours from the cover
+
+Melih approved a mockup and its values on 2026-12-28. Only the main window has the new look. Settings, the Library, the setup and About keep theirs, so the old values in `styles.css` stay and the new ones belong to `.app`.
+
+**Melih's three choices:** the controls for the match and the sync sit behind one button, "Video and sync", with a dot while the sync is unconfirmed. The lyrics have the full height, and the strip is only under the video. The backdrop is quiet: no spot in it is brighter than the panels.
+
+**Reading the cover's pixels.** The accent and the window's base colour come from the cover (`art/cover-colours.ts`, pure). The browser hands out another host's pixels only for an image loaded with `crossOrigin`, so the cover is loaded a second time that way (`art/useCoverColours.ts`).
+
+- **The CSP stays as it is.** Such an image still goes by `img-src`, which has allowed Spotify's image server since D-024. `connect-src 'none'` only rules out `fetch`. The server answers `access-control-allow-origin: *`.
+- **`TERMS_VERSION` stays as it is.** The second load came from the cache when it was tried. With an empty cache it is one more request for the same cover to the same server, which `PRIVACY.md` names. That server then also sees `Origin: vibes://app`, and the user agent names vibes already. The colours are worked out on the Mac and are neither kept nor sent.
+- **Where it cannot be read,** or there is no cover, the window has fixed greys.
+- **From song to song** the last colours stay until the new cover's are known. After an ad, an episode or a song without a cover, the window starts from the greys, however slowly the next cover loads (`art/cover-follower.ts`).
+
+**What keeps the text readable, whatever the cover:**
+
+- The accent takes only its hue, and some of its chroma, from the cover. Its lightness is always .81, and a cover without colour gives a light grey. The base is equally dark for every cover.
+- The blurred cover is dimmed by its own brightest part, so a white one ends up as dark as the others, and it shows at .32 over the base.
+- The accent stands for state only: a pressed button, the progress line, the dot, "Sync is right", the focus ring. No text to read is in it.
+- Measured on 2026-12-28 in the app itself, under a panel, at both ends of the backdrop's drift, with covers of plain white, black, yellow, blue, green, magenta, cream and red: text has a contrast of at least 4.6, and an accent icon on its pressed button 3.4. WCAG AA asks for 4.5 and 3. The lyrics' lines that fade at the panel's ends are not counted.
+
+**The layout:**
+
+- **The drawer** opens over the song inside the strip, so neither the song nor the button moves. The rows stay mounted while it is closed, because the smoke check presses their buttons. They go side by side by the panel's width, not by wrapping, so that nothing jumps under the mouse.
+- **The room for panels is worked out with the drawer closed** (`roomFor` in `layout.ts`). Otherwise the smaller video would leave room at its sides, and lyrics would come in when the drawer opens.
+- **Beside the cover** the lyrics have the column they have beside a video. In full screen they still take half.
+- **The player keeps its place in the page** (D-051): the drawer, Lyrics, Cover and the mini player were tried one after the other, and its frame did not load again.
+- **The debug panel** is off until "Show the debug panel" is on in Settings. The smallest window is 520x427 without it and 520x480 with it: the player's 200 px, the rows around it, and 63 px for the drawer, which scrolls.
+- **A drawer with more in it than shows** says so with a slim scrollbar, and its rows fade out at the edge that has more. The fade alone was not enough: at 604x430 with the lyrics open, the edge falls right after a row. A control that takes the focus from the keyboard scrolls into view, clear of the fade.
+
+**The words** that came with it are settled (2026-12-28): "Video and sync", its tooltip "Wrong video, a link to pin, the offset and the lyrics’ times", "Video and sync: unconfirmed sync", "Show the debug panel" and "The clock, the sync and the match in numbers". Where no video is found, the message says "paste a YouTube link in Video and sync" and no longer "below", because the field is in the drawer, which may be closed.
+
+**Full screen.** Where the strip goes and when it shows stays as in D-074 and D-075. Its look replaces D-074's shade: a plate of at most 760 px in the middle of the video's column, 24 px from the foot. Its fill alone carries the text on a white video, and the blur makes it calmer.
+
+- **The blur works over YouTube's player.** Without it, captions show through the plate.
+- **What it costs:** on a 1920x1080 display at 2x, the app's GPU process took 20% of a core with the blur and 10 to 12% without. That is only while the strip shows over the video.
+- **YouTube's logo is free now,** which D-074 says the strip covers: seen at 1280, 1440 and 1920 px. "More videos" is free from 1440 px up. At 1280 the plate covers its words.
+
+**What it costs in the normal window:** the strip gets narrower when Lyrics is pressed, so its buttons move, by 327 px in a window of 1280. That follows from the second choice.

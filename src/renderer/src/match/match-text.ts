@@ -20,6 +20,7 @@ import type {
   SetApiKeyResult,
 } from '@shared/match';
 import { formatHourMinute } from '../now-playing/time-format';
+import { SYNC_TEXT } from '../sync/sync-text';
 
 export interface MatchMessage {
   title: string;
@@ -37,7 +38,8 @@ const RESOLVING: Readonly<Record<ResolveStage, string>> = {
   details: 'Checking what YouTube says about the videos found.',
 };
 
-const PASTE_HINT = 'To choose one yourself, paste a YouTube link below.';
+/** The field is in the drawer, which may be closed: so it names the drawer's button. */
+const PASTE_HINT = `To choose one yourself, paste a YouTube link in ${SYNC_TEXT.drawer.label}.`;
 
 /** Every reason but the ones whose words depend on more than the reason. */
 const NO_MATCH: Readonly<
@@ -109,7 +111,7 @@ export function describeMatch({ match, quota, apiKey }: MatchSnapshot): MatchMes
   }
 }
 
-/** At the start of the row under the player while a video shows: YouTube named as its source (D-068). */
+/** Under the player in the normal window: YouTube named as the video's source (D-068). */
 export const VIDEO_SOURCE = 'Video from YouTube';
 
 const API_KEY_STATUS: Readonly<Record<ApiKeyStatus, string>> = {

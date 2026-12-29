@@ -32,6 +32,8 @@ export interface Box {
   height: number;
 }
 
+export type Size = Pick<Box, 'width' | 'height'>;
+
 export interface ViewDisplay {
   id: number;
   label: string;
@@ -54,6 +56,7 @@ export interface ViewWindow {
   setMaximizable(allowed: boolean): void;
   /** macOS only: the three buttons in the corner. */
   setWindowButtonVisibility?(visible: boolean): void;
+  setWindowButtonPosition?(position: { x: number; y: number }): void;
   on(event: ViewEvent, listener: () => void): unknown;
   once(event: 'closed', listener: () => void): unknown;
 }
@@ -72,13 +75,17 @@ export interface ViewController {
   setLyricsBeside(beside: boolean): void;
   setStripStays(stays: boolean): void;
   setFullVideo(fullVideo: FullVideo): void;
+  /** What the normal window needs at least. One that is smaller grows. */
+  setNormalMinimum(minimum: Size): void;
   /** A display was connected or disconnected. */
   displaysChanged(): void;
 }
 
 export interface ViewOptions {
   store: Pick<Store, 'getSetting' | 'setSetting'>;
-  normalMinimum: { width: number; height: number };
+  normalMinimum: Size;
+  /** Where the three buttons are. macOS forgets it while they are hidden. */
+  buttons: { x: number; y: number };
   displays: () => ViewDisplay[];
   /** The display most of `bounds` is on. */
   displayOf: (bounds: Box) => ViewDisplay;
@@ -109,10 +116,11 @@ interface Saved {
 }
 
 export function createViewController(options: ViewOptions): ViewController {
-  const { store, normalMinimum, displays, displayOf, askForDisplay, onChange } = options;
+  const { store, displays, displayOf, askForDisplay, onChange } = options;
   const alwaysOnTop = options.alwaysOnTop ?? false;
 
   let saved = read();
+  let { normalMinimum } = options;
   let state: ViewState = {
     ...INITIAL_VIEW,
     miniOnTop: saved.miniOnTop,
@@ -160,6 +168,15 @@ export function createViewController(options: ViewOptions): ViewController {
     return fitInto(bounds, displayOf(bounds).workArea);
   }
 
+  function applyNormalMinimum(target: ViewWindow): void {
+    target.setMinimumSize(normalMinimum.width, normalMinimum.height);
+    const bounds = target.getBounds();
+    const width = Math.max(bounds.width, normalMinimum.width);
+    const height = Math.max(bounds.height, normalMinimum.height);
+    if (width === bounds.width && height === bounds.height) return;
+    target.setBounds(onScreen({ ...bounds, width, height }));
+  }
+
   function enterFull(display: ViewDisplay | null): void {
     const target = usable();
     if (target === null || state.mode !== 'normal') return;
@@ -205,8 +222,9 @@ export function createViewController(options: ViewOptions): ViewController {
     target.setAspectRatio(0);
     if (home !== null) target.setBounds(onScreen(home));
     home = null;
-    target.setMinimumSize(normalMinimum.width, normalMinimum.height);
+    applyNormalMinimum(target);
     target.setWindowButtonVisibility?.(true);
+    target.setWindowButtonPosition?.(options.buttons);
     target.setMaximizable(true);
     target.setFullScreenable(true);
     update({ mode: 'normal' });
@@ -232,6 +250,7 @@ export function createViewController(options: ViewOptions): ViewController {
 
     attach(next) {
       window = next;
+      applyNormalMinimum(next);
       next.on('enter-full-screen', () => {
         goingFull = false;
         update({ mode: 'full' });
@@ -240,6 +259,7 @@ export function createViewController(options: ViewOptions): ViewController {
         goingFull = false;
         if (home !== null) next.setBounds(onScreen(home));
         home = null;
+        applyNormalMinimum(next);
         update({ mode: 'normal' });
         const then = afterFull;
         afterFull = null;
@@ -310,6 +330,12 @@ export function createViewController(options: ViewOptions): ViewController {
       if (fullVideo === state.fullVideo) return;
       save({ fullVideo });
       update({ fullVideo });
+    },
+
+    setNormalMinimum(minimum) {
+      normalMinimum = minimum;
+      const target = usable();
+      if (target !== null && state.mode === 'normal' && !goingFull) applyNormalMinimum(target);
     },
 
     displaysChanged() {
@@ -383,12 +409,14 @@ function parseSaved(value: unknown): Saved {
   };
 }
 
+/** The width is the user's. The height goes with it: an earlier version's strip was lower. */
 function parseMini(value: unknown): Box | null {
   if (typeof value !== 'object' || value === null) return null;
   const { x, y, width, height } = value as Record<string, unknown>;
   const smallest = miniWindowSize(MINI_PLAYER_MIN_WIDTH);
   if (!isWhole(x) || !isWhole(y) || !isWhole(width) || !isWhole(height)) return null;
-  return width >= smallest.width && height >= smallest.height ? { x, y, width, height } : null;
+  if (width < smallest.width) return null;
+  return { x, y, ...miniWindowSize(width - MINI_EXTRA.width) };
 }
 
 function parseDisplay(value: unknown): Saved['display'] {

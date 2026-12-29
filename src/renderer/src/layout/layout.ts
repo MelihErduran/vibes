@@ -1,7 +1,7 @@
 /**
  * Where things go around the video: pure, so every window size can be tested.
  *
- * The space is the window without its title bar and the rows below. The video is the largest
+ * The space is the window without its fixed rows (`roomFor`). The video is the largest
  * 16:9 rectangle that fits; lyrics and the cover go into what is left beside it, never over it
  * (a YouTube requirement) and, unless the user asked for lyrics, never at its expense:
  *
@@ -10,8 +10,9 @@
  * - room on one side: the lyrics there;
  * - no room: only the video, until the lyrics are asked for.
  *
- * With no video the cover takes its place, and shares the space with the lyrics. Lyrics the user
- * does not want are nowhere.
+ * With no video the cover takes its place. In full screen it shares the space with the lyrics; in
+ * the normal window they have the column they have beside a video, or the strip next to them would
+ * change its width whenever the cover takes over. Lyrics the user does not want are nowhere.
  */
 import type { ViewMode } from '@shared/view';
 
@@ -26,7 +27,32 @@ export const PLAYER_MIN_WIDTH = 360;
 /** Narrower than this, the cover has the space to itself. */
 export const SPLIT_MIN_WIDTH = 600;
 
+/**
+ * The normal window's fixed rows, in pixels, as in `styles.css`: the title bar, the line under the
+ * player that names YouTube, and the strip with the gaps above and below it.
+ */
+export const NORMAL_ROWS_HEIGHT = 40 + 30 + 6 + 76 + 12;
+/** The debug panel, the normal window's last row while it is switched on. */
+export const DEBUG_PANEL_HEIGHT = 53;
+
+/**
+ * The room for the video and what goes beside it, in a window of this size. In the normal window
+ * it is what is left while the drawer over the strip is closed, also while it is open: the video
+ * then gets smaller, and the room that leaves at its sides is not for panels to come into.
+ */
+export function roomFor(
+  window: { width: number; height: number },
+  mode: ViewMode,
+  debugPanel: boolean,
+): { width: number; height: number } {
+  if (mode !== 'normal') return window;
+  const { width, height } = window;
+  const rows = NORMAL_ROWS_HEIGHT + (debugPanel ? DEBUG_PANEL_HEIGHT : 0);
+  return { width, height: Math.max(0, height - rows) };
+}
+
 export interface LayoutInput {
+  /** The room there is (`roomFor`). */
   width: number;
   height: number;
   mode: ViewMode;
@@ -43,7 +69,7 @@ export interface LayoutInput {
 export interface Layout {
   /** Width of the panel with the cover and the track; 0 for none. */
   left: number;
-  /** Width of the panel with the lyrics; 0 for none. On an ultrawide it may be empty. */
+  /** Width of the lyrics' column, with the gap to it; 0 for none. On an ultrawide it may be empty. */
   right: number;
   /** The lyrics are in the right panel. */
   lyricsShown: boolean;
@@ -67,7 +93,11 @@ export function layoutFor(input: LayoutInput): Layout {
 
   if (!video) {
     if (!lyrics || width < SPLIT_MIN_WIDTH) return NO_PANELS;
-    return beside(Math.floor(width / 2), lyricsWanted !== false);
+    const { right } =
+      mode === 'full'
+        ? { right: Math.floor(width / 2) }
+        : layoutFor({ ...input, video: true, lyricsWanted: true });
+    return right === 0 ? NO_PANELS : beside(right, lyricsWanted !== false);
   }
 
   const spare = width - (height * 16) / 9;
