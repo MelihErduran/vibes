@@ -349,6 +349,11 @@ body {
   user-select: none;
 }
 
+/* Room for a message's title and three lines under it: 16 + 18 + 2 + 3 x 18, and 3 at each end. */
+.cover:has(+ .stage-message) {
+  width: min(640px, 86cqw, 100cqh - 96px);
+}
+
 .stage-message {
   display: grid;
   gap: 2px;

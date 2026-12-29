@@ -20,6 +20,7 @@ import type {
   SetApiKeyResult,
 } from '@shared/match';
 import { formatHourMinute } from '../now-playing/time-format';
+import { SYNC_TEXT } from '../sync/sync-text';
 
 export interface MatchMessage {
   title: string;
@@ -37,7 +38,8 @@ const RESOLVING: Readonly<Record<ResolveStage, string>> = {
   details: 'Checking what YouTube says about the videos found.',
 };
 
-const PASTE_HINT = 'To choose one yourself, paste a YouTube link below.';
+/** The field is in the drawer, which may be closed: so it names the drawer's button. */
+const PASTE_HINT = `To choose one yourself, paste a YouTube link in ${SYNC_TEXT.drawer.label}.`;
 
 /** Every reason but the ones whose words depend on more than the reason. */
 const NO_MATCH: Readonly<

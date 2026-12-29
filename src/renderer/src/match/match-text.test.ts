@@ -93,7 +93,9 @@ describe('describeMatch', () => {
 
   it('points at pasting a link when the search came up empty', () => {
     for (const reason of ['nothing-found', 'none-left'] as const) {
-      expect(describeMatch(noMatch(reason))?.detail).toContain('paste a YouTube link');
+      expect(describeMatch(noMatch(reason))?.detail).toMatch(
+        / To choose one yourself, paste a YouTube link in Video and sync\.$/,
+      );
     }
   });
 
