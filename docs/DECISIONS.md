@@ -1165,6 +1165,8 @@ Melih approved a mockup and its values on 2026-12-28. Only the main window has t
 - **The debug panel** is off until "Show the debug panel" is on in Settings. The smallest window is 520x427 without it and 520x480 with it: the player's 200 px, the rows around it, and 63 px for the drawer, which scrolls.
 - **A drawer with more in it than shows** says so with a slim scrollbar, and its rows fade out at the edge that has more. The fade alone was not enough: at 604x430 with the lyrics open, the edge falls right after a row. A control that takes the focus from the keyboard scrolls into view, clear of the fade.
 
+**The words** that came with it are settled (2026-12-28): "Video and sync", its tooltip "Wrong video, a link to pin, the offset and the lyrics’ times", "Video and sync: unconfirmed sync", "Show the debug panel" and "The clock, the sync and the match in numbers". Where no video is found, the message says "paste a YouTube link in Video and sync" and no longer "below", because the field is in the drawer, which may be closed.
+
 **Full screen.** Where the strip goes and when it shows stays as in D-074 and D-075. Its look replaces D-074's shade: a plate of at most 760 px in the middle of the video's column, 24 px from the foot. Its fill alone carries the text on a white video, and the blur makes it calmer.
 
 - **The blur works over YouTube's player.** Without it, captions show through the plate.

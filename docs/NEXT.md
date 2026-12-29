@@ -66,10 +66,8 @@ Last updated: 2026-12-28.
 
 - "Cover", the settings' sections, the lyrics' field in the drawer, and how long the strip stays in full screen (`STRIP_MS` in `src/renderer/src/layout/strip-presence.ts`).
 - "Fill the display with the video in full screen" and the two lines under it, in the settings' General section (D-075, `src/renderer/src/settings/Settings.tsx`).
-- New with the soft glass look (D-077), all drafts: "Video and sync", the sentence in its tooltip, "Wrong video, a link to pin, the offset and the lyrics’ times" (`src/renderer/src/sync/sync-text.ts`), and "Video and sync: unconfirmed sync" while its dot shows; "Show the debug panel" and the note beside it, "The clock, the sync and the match in numbers" (`src/renderer/src/settings/Settings.tsx`).
-- Words that point to a place that moved: messages on the stage say "below" of the field for a YouTube link, which is now in the drawer and may be closed (`match-text.ts`).
 - The buttons' words, now in their tooltips (`src/renderer/src/layout/ViewButtons.tsx`).
-- Everything in `src/renderer/src/sync/sync-text.ts` (D-044) and `src/renderer/src/match/match-text.ts` (D-037), and the debug panel's fields (D-025).
+- Everything else in `src/renderer/src/sync/sync-text.ts` (D-044) and `src/renderer/src/match/match-text.ts` (D-037), beside the words that D-077 settles, and the debug panel's fields (D-025).
 - The Library (D-066): every word in `src/renderer/src/library/library-text.ts`, the ⌘L shortcut, the three columns of a row and the look of an open one (`styles.css`).
 - Demo mode (D-070): every word in `src/renderer/src/demo/demo-text.ts`, and the welcome step's "Agree and watch a demo" and the line under it (`setup-text.ts`).
 - Onboarding (D-068, D-069): `PRIVACY.md`; the welcome step's new paragraph, its "Agree and continue" and the `terms` step (`setup-text.ts`); the About window (`about-text.ts`); "Video from YouTube" under the player, "Videos from YouTube" in the Library and "from YouTube" in the menu bar; the key guide and every answer to a key (`settings-text.ts`, `match-text.ts`); the Help menu's items (`app-menu.ts`).
