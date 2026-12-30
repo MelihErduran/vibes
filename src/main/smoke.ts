@@ -54,9 +54,11 @@
  * was too slow to tell the lock's doing from its own (smoke-sync.ts says how that is decided).
  *
  * A step after the first play in which the player waited for YouTube is inconclusive, whichever
- * it is (`waitedForYouTube`). Two things about a waiting player still fail the run (D-081): the
- * lock does not send a load again in time that YouTube never answered, and the video never plays at
- * all. The last could be the network, but a player that can never play looks just the same.
+ * it is (`waitedForYouTube`). Three things about a waiting player still fail the run (D-081): the
+ * lock does not send a load again in time that YouTube never answered, the last load is still not
+ * answered after every retry, and the video never plays in the first place. The last two could be
+ * the network, but an app that can no longer play a video looks just the same.
+ *
  * `scripts/smoke.mjs` runs it against the dev server, the built bundles, and the packaged .app.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -105,7 +107,7 @@ const RELOAD_TIMEOUT_MS = 15_000;
  * Safety net in case a step never settles. A run that passes takes about 80 s; this leaves room
  * for one whose waits run out on a slow network, which still ends by its own verdicts: about 135 s
  * without a video from the fifth step on, half a minute if the first came late, and the wait for
- * a load at the end (`awaitSentAgain`).
+ * a load at the end (`judgeLoads`).
  */
 const HARD_TIMEOUT_MS = 210_000;
 const FULL_SCREEN_EXTRA_MS = 45_000;
@@ -368,7 +370,7 @@ export function createSmoke(outFile: string): Smoke {
   /**
    * Whether a video that did not play in a step since `from` was waiting for YouTube. The run then
    * proves nothing about the step, as in the lock's own (smoke-sync.ts), and says so. What the app
-   * has to do about it, sending the load again, is judged at the end (`lock.awaitSentAgain`).
+   * has to do about it, sending the load again, is judged at the end (`lock.judgeLoads`).
    */
   function blamedOnTheNetwork(wait: Wait, from: number, step: string): boolean {
     if (wait !== 'timeout' || !lock.waited(from, 'playing')) return false;
@@ -883,7 +885,7 @@ export function createSmoke(outFile: string): Smoke {
     }
 
     // A load that YouTube has not answered: the lock has to send it again.
-    if (started === 'met') await lock.awaitSentAgain(window);
+    if (started === 'met') await lock.judgeLoads(window);
 
     // 8. The store works in this build. Whatever the window did, this proves or fails alone.
     if (storeProbe === undefined) failures.push('store-not-opened');

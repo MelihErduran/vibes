@@ -546,6 +546,11 @@ describe('unansweredLoads', () => {
   const load = (ms: number, seq: number, reason: SyncCommandReport['reason'] = 'load') =>
     report(ms, 'loading', { command: command(seq, 'load', reason, 53) });
   const [first = 0, second = 0, third = 0] = SENT_AGAIN_AFTER_MS;
+  /** When the load is sent, and sent again as often as the lock may. */
+  const tries = [0, first, first + second, first + second + third].map((ms, i) => ms + i * 50);
+  const retried = tries.map((ms, i) => load(ms, i + 1, i === 0 ? 'load' : 'stalled'));
+  const unansweredUntil = (endMs: number) =>
+    tries.flatMap((ms, i) => waiting(ms + 50, (tries[i + 1] ?? endMs) - 1, i + 1));
 
   it('finds nothing in a run whose loads were answered, however slow the video was', () => {
     const observations = [
@@ -556,6 +561,8 @@ describe('unansweredLoads', () => {
       sentAgain: 0,
       leftWaiting: false,
       pending: false,
+      neverAnswered: false,
+      sentWithoutNeed: false,
     });
   });
 
@@ -572,17 +579,37 @@ describe('unansweredLoads', () => {
     expect(unansweredLoads(sought, [load(0, 1), seek])).toMatchObject({ leftWaiting: true });
   });
 
-  it('is content with a lock that sends it again in time, three times at most', () => {
-    const at = [0, first, first + second, first + second + third].map((ms, i) => ms + i * 50);
-    const reports = at.map((ms, i) => load(ms, i + 1, i === 0 ? 'load' : 'stalled'));
-    const observations = at.flatMap((ms, i) =>
-      waiting(ms + 50, (at[i + 1] ?? ms + 90_000) - 1, i + 1),
-    );
-    expect(unansweredLoads(observations, reports)).toEqual({
+  it('is content with a lock that sends it again in time, and is answered in the end', () => {
+    const last = tries.at(-1) ?? 0;
+    const answered = [...unansweredUntil(last + 3_000), seen(last + 3_200, { seq: 4 }, null)];
+    expect(unansweredLoads(answered, retried)).toEqual({
       sentAgain: 3,
       leftWaiting: false,
       pending: false,
+      neverAnswered: false,
+      sentWithoutNeed: false,
     });
+  });
+
+  it('gives up on one that is never answered, once the last has had as long as the first', () => {
+    const last = tries.at(-1) ?? 0;
+    // Just sent, and the player has said nothing yet: it is not answered for that.
+    expect(unansweredLoads(unansweredUntil(last), retried)).toMatchObject({ pending: true });
+    expect(unansweredLoads(unansweredUntil(last + first - 1_000), retried)).toMatchObject({
+      pending: true,
+      neverAnswered: false,
+    });
+    expect(unansweredLoads(unansweredUntil(last + first + 1_100), retried)).toMatchObject({
+      leftWaiting: false,
+      pending: false,
+      neverAnswered: true,
+    });
+  });
+
+  it('fails a lock that sends one again that was answered', () => {
+    const observations = [...waiting(50, 1_050, 1), seen(1_300, {}, null), seen(9_000, {}, null)];
+    const needless = unansweredLoads(observations, [load(0, 1), load(9_500, 2, 'stalled')]);
+    expect(needless).toMatchObject({ sentAgain: 1, sentWithoutNeed: true });
   });
 
   it('starts over when the song was paused or the window away', () => {

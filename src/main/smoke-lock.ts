@@ -14,7 +14,7 @@
  *
  * A step in which the player waited for YouTube proves nothing (`waitedForYouTube`). But a load
  * that is never answered has to be sent again (D-081), and the end of the run waits for that and
- * fails without it (`awaitSentAgain`).
+ * fails without it, and if the last is not answered after every retry (`judgeLoads`).
  *
  * Each step's numbers go into `result`, which smoke.ts writes with the rest as `lock`.
  */
@@ -86,6 +86,13 @@ const BACK_INTO_VIDEO_S = 20;
 const OFFSET_REPORTED_MS = 2_000;
 /** Between two presses of a burst: less than the lock waits for another (NUDGE_DEBOUNCE_MS). */
 const BETWEEN_PRESSES_MS = 100;
+/**
+ * How long the end of the run waits, at most, for a load without an answer: until it has been sent
+ * again as often as the lock may, and the last has had as long as the first (`neverAnswered`).
+ */
+const LOADS_JUDGED_WITHIN_MS =
+  [...SENT_AGAIN_AFTER_MS, ...SENT_AGAIN_AFTER_MS.slice(0, 1)].reduce((sum, ms) => sum + ms, 0) +
+  SENT_AGAIN_MARGIN_MS;
 /** How often the stage is read while the video's end is near, for player and message together. */
 const STAGE_READ_MS = 100;
 
@@ -156,10 +163,10 @@ export interface LockCheck {
    */
   waited(from: number, wanted: PlayerState): boolean;
   /**
-   * The end of the lock's part: waits for a load that is still without an answer to be sent
-   * again, and fails a run in which one was not.
+   * The end of the lock's part: waits for a load that is still without an answer to be sent again
+   * and answered. Fails a run in which one was not sent again in time, or was never answered.
    */
-  awaitSentAgain(window: BrowserWindow): Promise<void>;
+  judgeLoads(window: BrowserWindow): Promise<void>;
   readonly result: LockResult;
   /** YouTube's `ended` was reported: the lock is meant to stop every video before its end. */
   everEnded(): boolean;
@@ -546,18 +553,18 @@ export function createLockCheck(context: LockCheckContext): LockCheck {
     followTheSong,
     waited: (from, wanted) =>
       waitedForYouTube(observations, lockReports, { from, to: Date.now() }, wanted),
-    async awaitSentAgain(window) {
+    async judgeLoads(window) {
       const now = (): UnansweredLoads => unansweredLoads(observations, lockReports);
       const from = Date.now();
-      if (now().pending) note('smoke: wait for the load to be sent again');
-      const longest = Math.max(...SENT_AGAIN_AFTER_MS) + SENT_AGAIN_MARGIN_MS;
-      await waitUntil(() => !now().pending || now().leftWaiting, longest);
-      result.unanswered = now();
-      if (result.unanswered.leftWaiting) {
-        await failUnlessOffScreen(window, 'unanswered-load', from, [
-          'unanswered-load-not-sent-again',
-        ]);
-      }
+      if (now().pending) note('smoke: wait for the load to be sent again, or answered');
+      await waitUntil(() => !now().pending || now().leftWaiting, LOADS_JUDGED_WITHIN_MS);
+      const loads = now();
+      result.unanswered = loads;
+      const names: string[] = [];
+      if (loads.leftWaiting) names.push('unanswered-load-not-sent-again');
+      if (loads.neverAnswered) names.push('load-never-answered');
+      if (loads.sentWithoutNeed) names.push('answered-load-sent-again');
+      await failUnlessOffScreen(window, 'unanswered-load', from, names);
     },
     result,
     everEnded: () => ended,

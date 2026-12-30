@@ -568,23 +568,40 @@ export interface UnansweredLoads {
   sentAgain: number;
   /** A load was left without an answer for longer than the lock may leave it. */
   leftWaiting: boolean;
-  /** The last load is not answered, and is still to be sent again. */
+  /** The last load is not answered, and may be yet: it is still to be sent again, or just was. */
   pending: boolean;
+  /**
+   * The last load is not answered, though the lock has sent it again as often as it may, and the
+   * last time long enough ago. A network that is gone looks the same as an app that can no longer
+   * load a video, as at the first play, so this is not put down to the network.
+   */
+  neverAnswered: boolean;
+  /** A load was sent again that YouTube had answered. */
+  sentWithoutNeed: boolean;
 }
 
 /**
  * The loads of a run that YouTube did not answer: until it has, the player has no length for the
- * video. Each is timed from the first report that says so, over again when the window went away or
- * the song was paused.
+ * video and does not play. Each is timed from the first report that says so, over again when the
+ * window went away or the song was paused.
  */
 export function unansweredLoads(
   observations: readonly Observation[],
   reports: readonly SyncReport[],
 ): UnansweredLoads {
-  const found: UnansweredLoads = { sentAgain: 0, leftWaiting: false, pending: false };
+  const found: UnansweredLoads = {
+    sentAgain: 0,
+    leftWaiting: false,
+    pending: false,
+    neverAnswered: false,
+    sentWithoutNeed: false,
+  };
   let loadSeq = Number.POSITIVE_INFINITY;
   let retries = 0;
   let since: number | null = null;
+  /** The player has said something since the last load. */
+  let heard = true;
+  let waitedMs = 0;
   let toPlay = false;
   for (const moment of inOrder(observations, reports)) {
     if ('report' in moment) {
@@ -593,20 +610,28 @@ export function unansweredLoads(
       if (!toPlay) since = null;
       if (command?.type !== 'load') continue;
       const again = command.reason === 'stalled';
+      if (again && since === null) found.sentWithoutNeed = true;
       loadSeq = command.seq;
       retries = again ? retries + 1 : 0;
       since = null;
+      heard = false;
       if (again) found.sentAgain += 1;
       continue;
     }
     const { status, at } = moment;
     if (!toPlay || status.seq < loadSeq) continue;
-    since = status.duration === 0 && isWaiting(status.state) ? (since ?? at) : null;
+    heard = true;
+    since = status.duration === 0 && status.state !== 'playing' ? (since ?? at) : null;
+    waitedMs = since === null ? 0 : at - since;
     const mayWaitMs = SENT_AGAIN_AFTER_MS[retries];
-    if (since === null || mayWaitMs === undefined) continue;
-    if (at - since > mayWaitMs + SENT_AGAIN_MARGIN_MS) found.leftWaiting = true;
+    if (mayWaitMs !== undefined && waitedMs > mayWaitMs + SENT_AGAIN_MARGIN_MS) {
+      found.leftWaiting = true;
+    }
   }
-  found.pending = since !== null && retries < SENT_AGAIN_AFTER_MS.length;
+  if (!toPlay || (heard && since === null)) return found;
+  const [firstWaitMs = 0] = SENT_AGAIN_AFTER_MS;
+  found.neverAnswered = heard && retries >= SENT_AGAIN_AFTER_MS.length && waitedMs >= firstWaitMs;
+  found.pending = !found.neverAnswered;
   return found;
 }
 
