@@ -1199,7 +1199,7 @@ Melih's decisions on 2026-12-29: the album art stays the default. Beside it are 
 - **What stays readable is tested, not judged by eye:** `theme-colours.test.ts` reads the colours and the fills from the rules of `styles.css`, stacks them as the windows do, and works out the contrast on the lightest spot of a window. It does so for every fixed theme, 228 colours of one's own, and ten covers of one plain colour. Text has at least 4.5, and marks of state at least 3.
 - **Its first version missed the stacked fills.** A review measured the Library's "playing" tag at 4.2 in an open row and 3.8 with the mouse on it, over a white cover. "No video found" was as low, and on some displays a refusal and a button under the mouse in an open row were at 4.1 and 4.2. An open row is now sunk into the sheet instead of raised, the tag is in the full white, and the amber of "No video found" is lighter in the Library than elsewhere. In the app's pixels, over white and beige covers and in every theme, the lowest is now 4.8: "No video found" in a row under the mouse.
 - **The display counts too.** Chromium mixes see-through colours in the display's own colour space. On a display with a gamma of 1.961, white glass over a dark window came out up to 6 levels of 255 lighter than on one with sRGB's curve, and the contrast lower. The test works out both.
-- **Two things in the main window are still below that over a pale cover,** and were before the themes. They are left as they are, because "Album art" was to look the same there: the strip's tag ("local file", "demo, no sound"), 4.3 on the second kind of display (4.6 on the first), and a pressed icon under the mouse, about 2.9. The test leaves out disabled buttons, the debug panel, whose colours are its own, and the strip over a video in full screen (D-077).
+- **Two things in the main window are still below that over a pale cover,** and were before the themes. They are left as they are, because "Album art" was to look the same there: the strip's tag ("local file", "demo, no sound"), 4.3 on the second kind of display (4.6 on the first), and a pressed icon under the mouse, 2.6 on the second and 2.9 on the first. (Corrected on 2026-12-30: this said about 2.9. The icon was also under 3 in four of the fixed themes, and has the contrast since D-082.) The test leaves out disabled buttons, the debug panel, whose colours are its own, and the strip over a video in full screen (D-077).
 - **Kept as a setting,** `theme` in the store, with the colour picked last beside the name, so that it is still there after another theme. A value this version does not know falls back to the album art. No migration.
 - **The player stays** when the theme changes: only YouTube's controls are in the app's key (D-051). In the running demo, with all four windows open, every tile changed all of them within 120 ms, and the video played on in the same frame without a load, a pause or a seek. The choice was there after a restart.
 - **Nothing new is read or sent,** so `TERMS_VERSION` stays as it is: `PRIVACY.md` says that settings are kept on the Mac.
@@ -1221,3 +1221,50 @@ Melih's decision on 2026-12-29: demo mode and vibes only, without Spotify's wind
 **Not a real full screen:** the Mac was in use, so the second scene is the full-screen view in a window of 1440x900, a MacBook's shape, instead of a Space of its own. The page draws the same in both.
 
 The captions in the video are YouTube's own.
+
+## D-081 · 2026-12-30 · A load that YouTube never answers is sent again
+
+In one packaged smoke run on 2026-12-29 the player said `buffering` at 0.00 s with a length of 0 for the last 27 s of the run, with no error. A seek changed nothing but the word, to `unstarted`, and the lock never loaded the video again. Two later runs passed.
+
+**What it is.** The built app in demo mode, with single requests of YouTube's player held back or failed over the debugging port:
+
+| What is lost                                 | What the player says                                                       | What it does about it                                                            |
+| -------------------------------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| The request for what the video is, at a load | `buffering` at 0 s, no length, no error; `unstarted` after a seek or pause | Nothing, in 45 s, of which 25 with the network back. No play or seek revives it. |
+| The video itself, at a load, for 20 s        | `unstarted` at its start, with its length                                  | Asks again every 5.4 s, and played 2 s after the network was back                |
+| The video itself, while it plays, for 75 s   | plays on for 25 s, then `buffering` with its length                        | Asks again, 5 s apart at first and 27 s at last; played 26 s after               |
+
+The first row has every sign of the run of 2026-12-29. Loading the same video again brought it back in 0.6 s. Why the request was lost that day is not known.
+
+**What the lock does.** A player without a length for the video, while it is told to play, has no answer yet. After 8 s of that the lock loads the video again, where the song is by then, then after 16 s more, and after 32 s more (`ANSWER_WAIT_MS`, `MAX_LOAD_RETRIES`).
+
+- **Why 8 s, and why it goes by the length.** The answer is 10 KB. It took 0.15 s here, 0.8 s at 400 kbps, 2.2 s at 100 kbps and 3.8 s at 50 kbps with 800 ms of delay. The video itself then took 14 to 22 s to start on those, so a wait for the picture would have cut off connections that were only slow. Once the answer is in, a load is never sent again, however long it buffers.
+- **After the last try** the player is left as it is, told to play. It is not reported as a video that cannot play: the video is not to blame, and the resolver would turn it down, look for another, and could spend a search on that.
+- **What starts the count over:** another song or video, an answer, and the song paused or the window away. After those two the wait starts from the beginning, with all its tries, because somebody was there and may be trying whether it helps. Each try still takes 8 s of the video being wanted and on screen, so there is no quick loop.
+- **Never off screen or with the song paused.** The rules for those come first, as for every other load, and the time does not count.
+- **It costs no quota.** It is the player's own load. The resolver hears nothing of it.
+- **Buffering in the middle of a video is left alone.** The player asks again by itself, and the lock puts it right when it plays. A load would throw away what it has, start its waiting over and bring YouTube's title back for 4 s (D-062). The price: after a long break the player can take most of half a minute to notice that the network is back.
+
+**Tried with the real player,** requests held as above. Lost once: loaded again after 8.0 s, playing 0.4 s later, 38 ms off. The same for the first load of a run. Lost for 20 s: the third load played. Lost for good: three more loads, and nothing after them. The page told 3 s into it that it was hidden, for 20 s: nothing until it was back, and a load 8.0 s after that. A paused song and a change of song during it are tested against the simulated player only. The steps of the run of 2026-12-29 again, with that one load lost: the video was back 8.3 s after the load, and the next step was in step.
+
+**The smoke check** called a player that waits for YouTube the network's doing in the lock's steps, and a failure in the others. Now one rule goes for every step after the first play (`waitedForYouTube` in `smoke-sync.ts`): a step that fails while the player waited for YouTube for over a second proves nothing, so the run is inconclusive and is tried again. That is the lock's first `locked`, leaving the screen and coming back, the video given back, the song paused and everything the lock follows after it, the small nudges, the video's end, the mini player and back, and full screen.
+
+- **What the rule does not excuse.** A wait counts from the lock's last load, seek or play, so a lock that seeks without end, faster than YouTube can answer, is never excused, nor is one that sends more than four of them in a step (D-046). A player that was told to stop waits for nothing. One that plays with the song paused or the window away, or stands still when it should play, is a failure, whatever it waited for before. So is all that needs nothing from YouTube: a late stop at the video's end, what the stage shows, the window's size, a nudge that the lock does not take.
+- **The first play is the exception:** a video that has not played after 45 s fails the run (`never-played`), although the player waits there too. Nothing has shown by then that this build can play a video at all. One that cannot, for example because its policy keeps out the hosts YouTube's videos come from, waits in just the same way.
+- **What the app has to do about it** is judged at the end of the run. A load without an answer must be sent again within 2 s of when it is due (`unanswered-load-not-sent-again`), and one that was answered must not be (`answered-load-sent-again`). A run whose last load is still not answered 8 s after the last retry fails too (`load-never-answered`), for the reason of the first play. So a network that goes away and stays away fails a run.
+- **In full screen** an interruption of up to a second still fails the run, as does a pause. A longer wait does not, although changing the player's size may have caused it: it is inconclusive, and never a pass.
+- The hard timeout is 210 s, so that a run that waits all the way ends by its own verdict.
+
+With the real player, that one request held back in the smoke check from the moment the video is given back: lost once or twice in a row, the run is inconclusive. Lost for good, it fails with `load-never-answered`, and with the retry taken out and the request lost once, with `unanswered-load-not-sent-again`. Nothing else fails in any of the four. With the video itself held back from second 1 to 40, the player waited as the window came back and with the song paused, and the run was inconclusive. Not run, only tested in parts or read: full screen, and a player that waits as the window goes away.
+
+(Corrected the same day. The first version said that a waiting player was the network's doing in all steps. A review held the request back twice in a row, and the run failed at the paused song and at the step after it. It also found the first play and full screen left out, and that a lock seeking without end as the window came back would have been excused.)
+
+**Not known:** a slow connection and an ad in front of a video, outside of emulation. An ad should come after the answer, and so not count; if it did, each wait is longer than the one before. **Not covered:** YouTube's script not arriving at the first load of a run. There is no player then to say anything, and the host page does not ask for it again.
+
+## D-082 · 2026-12-30 · A pressed icon under the mouse: lighter, on the same fill
+
+A pressed icon is in the accent, on a fill of 20% of the accent, and under the mouse on 30%. There it had 2.6 to 2.9 to 1 over covers, the pale ones above all, and 2.8 to 2.9 in blue, green, amber and rose on the second kind of display (D-079). A mark needs 3.
+
+- **Under the mouse the icon is now three quarters accent and one quarter white,** and so is the dot on "Video and sync". The lowest is 3.07. The fill, and the icon when the mouse is elsewhere, are as they were.
+- **Not a weaker fill:** it would have had to go down to 22%, and a pressed icon would then hardly have changed under the mouse.
+- `theme-colours.test.ts` works it out for every theme, colour and cover it has.

@@ -1011,8 +1011,14 @@ body {
   color: var(--accent);
 }
 
+/* Lighter with the fill, or over a pale cover the icon and its dot are lost on it (D-082). */
 .icon:is([aria-pressed='true'], [aria-expanded='true']):hover {
   background: color-mix(in oklab, var(--accent) 30%, transparent);
+  color: color-mix(in oklab, var(--accent) 75%, white);
+}
+
+.icon:is([aria-pressed='true'], [aria-expanded='true']):hover .icon-dot {
+  background: currentcolor;
 }
 
 /* After the hover rule, so that a disabled button does not light up. */

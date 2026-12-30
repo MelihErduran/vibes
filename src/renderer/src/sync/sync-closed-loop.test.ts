@@ -5,6 +5,7 @@
  * the truth (the brief's target: under 150 ms), and how many seeks it took.
  */
 import { describe, expect, it } from 'vitest';
+import { MAX_LOAD_RETRIES } from './sync-tuning';
 import { World, type WorldSetup } from './testing-world';
 
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -31,6 +32,16 @@ function expectSafeAndLocked(w: World, worstMs = 150): void {
 /** Commands sent since `from` (an index into `w.sent`), of one type. */
 function sentSince(w: World, from: number, type: string): number {
   return w.sent.slice(from).filter((sent) => sent.command.type === type).length;
+}
+
+/** The loads sent: when, in seconds since the first, where in the video, and why. */
+function loadsOf(w: World): { after: number; start: number; reason: string }[] {
+  const from = w.sent[0]?.at ?? 0;
+  return w.sent.flatMap(({ at, command, reason }) =>
+    command.type === 'load'
+      ? [{ after: (at - from) / 1000, start: command.startSeconds, reason }]
+      : [],
+  );
 }
 
 describe.each(SEEDS)('seed %i', (seed) => {
@@ -302,6 +313,131 @@ describe.each(SEEDS)('seed %i', (seed) => {
       expect((drift[i] ?? 0) - (drift[i - 1] ?? 0)).toBeGreaterThanOrEqual(2000);
     }
     expect(w.violations).toEqual([]);
+  });
+
+  it('leaves a video that stops to buffer to the player, however long it takes (D-081)', () => {
+    const w = world(seed).run(20).stall(60_000).run(80);
+    expectSafeAndLocked(w);
+    expect(w.count('load'), w.log()).toBe(1);
+  });
+
+  it('loads a video again that YouTube never answered, in step with the song (D-081)', () => {
+    const w = world(seed).loadsWill('lost').run(40);
+    expectSafeAndLocked(w);
+    expect(w.phase).toBe('locked');
+    const [first, again, ...more] = loadsOf(w);
+    expect(more, w.log()).toEqual([]);
+    expect(again?.reason).toBe('stalled');
+    // Where the song was by then, not where it was at first, and not 0.
+    const moved = (again?.start ?? 0) - (first?.start ?? 0);
+    expect(Math.abs(moved - (again?.after ?? 0)), w.log()).toBeLessThan(1);
+    expect(again?.after).toBeGreaterThan(8);
+    expect(w.count('seek'), w.log()).toBeLessThanOrEqual(1);
+  });
+
+  it('gives up on a video that is never answered, and still plays the next song’s', () => {
+    const lost = Array.from({ length: 20 }, () => 'lost' as const);
+    const w = world(seed)
+      .loadsWill(...lost)
+      .run(170);
+    const loads = loadsOf(w);
+    expect(loads.length, w.log()).toBe(1 + MAX_LOAD_RETRIES);
+    // Further and further apart.
+    const gaps = loads.slice(1).map(({ after }, i) => after - (loads[i]?.after ?? 0));
+    expect(gaps[0]).toBeGreaterThan(8);
+    expect(gaps[1]).toBeGreaterThan(2 * 8 - 0.1);
+    expect(gaps[2]).toBeGreaterThan(4 * 8 - 0.1);
+    // Nothing else is tried: the player is left as it is.
+    expect(w.sent.length, w.log()).toBe(loads.length);
+    expect(w.violations, w.log()).toEqual([]);
+
+    w.player.fates = [];
+    w.nextTrack('spotify:track:B', OTHER, 1500).run(30);
+    expectSafeAndLocked(w);
+    expect(loadsOf(w).at(-1)?.reason).toBe('load');
+  });
+
+  it('leaves a video that is slow to come alone, once YouTube has answered', () => {
+    const w = world(seed).loadsWill(45_000).run(70);
+    expectSafeAndLocked(w);
+    expect(w.count('load'), w.log()).toBe(1);
+    // The same for one that was loaded again: the answer ends the waiting.
+    const again = world(seed).loadsWill('lost', 45_000).run(80);
+    expectSafeAndLocked(again);
+    expect(again.count('load'), again.log()).toBe(2);
+  });
+
+  it('loads nothing again while the song is paused, and does soon after it plays on', () => {
+    const w = world(seed).loadsWill('lost').run(4).pauseSong().run(40);
+    expect(w.count('load'), w.log()).toBe(1);
+    // It is waited for afresh: the pause does not count.
+    w.resumeSong().run(7);
+    expect(w.count('load'), w.log()).toBe(1);
+    w.run(20);
+    expect(w.count('load', 'stalled'), w.log()).toBe(1);
+    expectSafeAndLocked(w);
+  });
+
+  it('loads nothing again while the window is away, and does soon after it is back', () => {
+    const w = world(seed).loadsWill('lost').run(4).show(false).run(40);
+    expect(w.count('load'), w.log()).toBe(1);
+    expect(w.count('play'), w.log()).toBe(0);
+    w.show(true).run(7);
+    expect(w.count('load'), w.log()).toBe(1);
+    w.run(20);
+    expect(w.count('load', 'stalled'), w.log()).toBe(1);
+    expectSafeAndLocked(w);
+  });
+
+  it('forgets a load that was not answered when the song changes', () => {
+    const w = world(seed).loadsWill('lost').run(6).nextTrack('spotify:track:B', OTHER, 1500);
+    w.run(30);
+    expectSafeAndLocked(w);
+    expect(w.player.videoId).toBe(OTHER.videoId);
+    expect(w.count('load', 'stalled'), w.log()).toBe(0);
+    expect(w.count('load'), w.log()).toBe(2);
+
+    // Not answered either: it has a wait and retries of its own.
+    const both = world(seed)
+      .loadsWill('lost', 'lost')
+      .run(7)
+      .nextTrack('spotify:track:B', OTHER, 40);
+    both.run(7);
+    expect(both.count('load', 'stalled'), both.log()).toBe(0);
+    both.run(20);
+    expect(both.count('load', 'stalled'), both.log()).toBe(1);
+    expectSafeAndLocked(both);
+  });
+
+  it('loads it again whatever was sought or nudged meanwhile, where that leads', () => {
+    const w = world(seed).loadsWill('lost').run(3).seekSong(100).run(2).nudge(1).run(25);
+    expectSafeAndLocked(w);
+    expect(w.count('load', 'stalled'), w.log()).toBe(1);
+    expect(loadsOf(w)[1]?.start, w.log()).toBeGreaterThan(105);
+  });
+
+  it('loads a loose clip and a held first frame again too', () => {
+    const loose = world(seed, { video: { ...VIDEO, loose: true } })
+      .loadsWill('lost')
+      .run(20);
+    expect(loadsOf(loose), loose.log()).toMatchObject([
+      { start: 0 },
+      { start: 0, reason: 'stalled' },
+    ]);
+    expect(loose.player.state).toBe('playing');
+    expect(loose.violations, loose.log()).toEqual([]);
+
+    const held = world(seed, { video: { ...VIDEO, offsetSeconds: -80 } })
+      .loadsWill('lost')
+      .run(18);
+    expect(held.phase).toBe('before-start');
+    expect(loadsOf(held), held.log()).toMatchObject([
+      { start: 0 },
+      { start: 0, reason: 'stalled' },
+    ]);
+    held.run(20);
+    expectSafeAndLocked(held);
+    expect(held.count('play', 'before-start'), held.log()).toBe(1);
   });
 
   it.each(['frozen', 'ad-clock'] as const)(

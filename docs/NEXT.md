@@ -2,7 +2,7 @@
 
 Where vibes stands, what is planned, what is still open, and which checks need a person at the screen. Read it at the start of a session and update it whenever work stops: at the end of a milestone, or midway if a session ends early. The milestones come from `docs/BRIEF.md`; "D-0xx" is an entry in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-29.
+Last updated: 2026-12-30.
 
 ## Status
 
@@ -16,11 +16,12 @@ Last updated: 2026-12-29.
 | Onboarding: terms, About, the key guide (D-068, D-069)      | done, its words still drafts                     |
 | M8: demo mode (D-070)                                       | done                                             |
 | The main window's new look, soft glass (D-077)              | built, Melih has not tried it yet                |
-| Other windows, logo, themes, animations (D-078 to D-080)    | a pull request, for Melih to try and merge       |
+| Other windows, logo, themes, animations (D-078 to D-080)    | merged, manual checks 8 and 9 are still open     |
+| A video that YouTube leaves without an answer (D-081)       | a pull request, for Melih to merge               |
 | M6: Spotify login                                           | blocked on a policy decision (D-017)             |
 | M9: other platforms                                         | the source is public (D-065), the rest is open   |
 
-**What last passed, on 2026-12-29, with the themes (D-079):** `npm run check`, and `npm run smoke -- packaged` on a fresh build. On 2026-12-28, with the main window's new look (D-077), also `npm run smoke -- preview --full` on a 1920x1080 display; nothing about full screen has changed since but its colours. In full screen the player's rectangle is the same with the strip shown and gone, and the video plays on while it makes room for a strip that stays and while it fills a 16:10 page (D-074, D-075). The player does not take the mouse there, and does in the normal window. The smoke check plays its own song, not the demo. Three small nudges go by speed, with no seek. Somebody who uses the Mac during `--full` can make macOS leave the full-screen Space; the check then says that it could not judge.
+**What last passed, on 2026-12-30, with a load sent again that YouTube never answers (D-081):** `npm run check`, and `npm run smoke -- packaged` on a fresh build, twice in a row. Neither met such a load by itself: that was provoked in smoke runs of their own, and with the real player in demo mode. A smoke step in which the player waits for YouTube is now inconclusive wherever it is, except at the first play, where it fails the run, and a run whose last load is never answered fails as well (D-081). On 2026-12-28, with the main window's new look (D-077), also `npm run smoke -- preview --full` on a 1920x1080 display; nothing about full screen has changed since but its colours, and how the check judges a video that waits for YouTube there, which has not been run. In full screen the player's rectangle is the same with the strip shown and gone, and the video plays on while it makes room for a strip that stays and while it fills a 16:10 page (D-074, D-075). The player does not take the mouse there, and does in the normal window. The smoke check plays its own song, not the demo. Three small nudges go by speed, with no seek. Somebody who uses the Mac during `--full` can make macOS leave the full-screen Space; the check then says that it could not judge.
 
 **Not passed since D-064 changed the sync engine:** `npm run live -- --lock` and `npm run live -- --plays`. The first was tried on 2026-12-16 and proved nothing: something other than the test paused Spotify 4 to 5 s after each of its three plays. The app sends Spotify nothing (D-020). The cause was not looked into, by Melih's decision, and the second was not run. If the sync ever seems off with the real Spotify, start with these two.
 
@@ -28,7 +29,6 @@ Last updated: 2026-12-29.
 
 ### Next
 
-- **The picture for shared links** has the new logo (D-076), but GitHub shows the copy it was given: Melih uploads `docs/images/social-preview.png` again in the repository's settings.
 - **A release people can install** (D-067, `docs/RELEASE.md`): signed and notarized, installed with Homebrew, everyone with their own key. Its first three steps are done (D-068, D-069, D-070, D-072): the terms accepted in the setup, YouTube named as the source, an About window, version 0.1.0, a changelog, a security contact, a bug-report form, a guided key step with a check at once, and the demo as a new user's first screen. With Melih: the application for YouTube's compliance audit, the only way found to ask it the policy questions (D-073), and the Apple Developer Program. Before the first release: the two live checks that have not passed since D-064 (above), and another look at the strip over the player (D-074) and the setting that crops it (D-075), which also comes before the application.
 
 ### Later
@@ -125,14 +125,16 @@ D-058 refers to these by number.
 - **Demo mode** shows "Wrong video" and the pin field, which do nothing for a demo song (D-070).
 - **The Library** cannot remove a song, look one up again while it is not playing, or act on several songs at once (D-066). A song whose stored videos have expired shows what is left of them until it plays again.
 
-- **Contrast in the main window over a pale cover** (D-079): the strip's small tag has 4.3 instead of 4.5 on some displays, and a pressed icon under the mouse about 2.9 instead of 3.
+- **Contrast in the main window over a pale cover** (D-079): the strip's small tag has 4.3 instead of 4.5 on some displays.
+- **YouTube's script not arriving at the first load of a run** (D-081): the player is never made, and nothing asks for the script again until vibes is started again.
 - **The strip's buttons move** when Lyrics is pressed in the normal window, because the strip gets narrower (D-077). In a window under about 730 px with the lyrics open, the song's clock gives way to the buttons, and in the demo its name.
 - **"More videos"** in YouTube's player is partly under the strip in full screen on a 16:9 display narrower than 1440 px, for the first 4 s of a video (D-077).
 - **No real song has shown a loose clip yet.** None of the ten fixtures has one; the behaviour is tested against the simulated player only (D-049).
 - **Full screen on a second display** is tested with a simulated window only.
 - **The mini player does not float over another app's full-screen window** (D-051). The window setting that allows it takes the Dock icon away while it is on, and the Dock icon was chosen over it (D-054).
 - **Lyrics can be a second or so off** where LRCLIB's versions disagree about the times (D-048). Their times can be shifted per song (D-061); there is no way yet to pick another version.
-- **Not measured:** ads in front of a video, a slow connection, real sleep, Bluetooth, and the brief's "video on screen within about 1.5 s of a track change when cached".
+- **After a network break of a minute or so in the middle of a video,** the player can take up to about half a minute to notice that the network is back (D-081).
+- **Not measured:** ads in front of a video, a slow connection other than an emulated one (D-081), real sleep, Bluetooth, and the brief's "video on screen within about 1.5 s of a track change when cached".
 - **The video's own end cards** can show in its last 10 s or so. They are part of the video, and nothing may cover them (D-040).
 - If storing a new output latency fails, the field keeps showing the typed value although the old one is in force.
 - A "slowed" fan edit can be a late candidate for a "sped up" track (D-038).
@@ -181,7 +183,7 @@ First switch on "Show the debug panel" in Settings > General. In it, "on screen"
 
 ## Starting a session
 
-Everything is on `main`, but for the themes and the other windows' look (D-078, D-079), which are on `glass-windows-and-themes` until its pull request is merged. Start the next piece on a branch of its own, and merge it when Melih approves (D-039).
+Everything is on `main`, but for the video that is loaded again and the contrast of a pressed icon (D-081, D-082), which are on `stalled-video` until its pull request is merged. Start the next piece on a branch of its own, and merge it when Melih approves (D-039).
 
 ```sh
 npm install      # only if node_modules is missing

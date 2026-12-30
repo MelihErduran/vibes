@@ -237,8 +237,8 @@ export interface StepNumbers {
   /** How many of the commands corrected drift. */
   corrections: number;
   moves: Move[];
-  /** The player's state in its last report in the step. */
-  lastState: PlayerState | null;
+  /** The player was waiting for YouTube (`waitedForYouTube`). */
+  waited: boolean;
 }
 
 export interface StepOptions {
@@ -298,7 +298,7 @@ export function stepNumbers(
     ({ status, telling }) => telling && status.state === 'playing',
   );
   const moves = sent.flatMap((command): Move[] => {
-    if (command.type !== 'load' && command.type !== 'seek' && command.type !== 'play') return [];
+    if (!isMove(command)) return [];
     const report = tellingPlaying.find(({ status }) => status.seq >= command.seq)?.status;
     const lagMs =
       report?.seq !== command.seq || command.seconds === null
@@ -337,8 +337,15 @@ export function stepNumbers(
     ]),
     corrections: sent.filter((command) => command.reason === 'drift').length,
     moves,
-    lastState: seen.at(-1)?.status.state ?? null,
+    waited: waitedForYouTube(observations, reports, span, 'playing'),
   };
+}
+
+/** A command that starts or moves the video, so that the player may have to wait for it. */
+function isMove<T extends { type: SyncCommandType }>(
+  command: T,
+): command is T & Pick<Move, 'type'> {
+  return command.type === 'load' || command.type === 'seek' || command.type === 'play';
 }
 
 /**
@@ -387,7 +394,7 @@ export type StepVerdict =
   | 'not-in-step'
   /** The video never played after the lock's first command. */
   | 'not-playing'
-  /** One of the others, while a command was slow to play or landed far behind: the network. */
+  /** One of the others, while the player waited or a command landed far behind: the network. */
   | 'slow-network';
 
 export function judgeStep(numbers: StepNumbers, withinMs = IN_STEP_WITHIN_MS): StepVerdict {
@@ -400,16 +407,14 @@ export function judgeStep(numbers: StepNumbers, withinMs = IN_STEP_WITHIN_MS): S
 }
 
 /**
- * Whether a command in the step was slow to play or landed far behind (see SLOW_START_MS), or
- * was still loading at the end of the step well after it was sent, while the lock was not
- * stuttering.
+ * Whether the player waited for YouTube in the step, or a command was slow to play or landed far
+ * behind (see SLOW_START_MS), while the lock was not stuttering.
  */
 function isSlowNetwork(numbers: StepNumbers): boolean {
   if (numbers.moves.length > MAX_MOVES_FOR_THE_NETWORK) return false;
-  const loading = numbers.lastState === 'buffering' || numbers.lastState === 'unstarted';
+  if (numbers.waited) return true;
   return numbers.moves.some((move) => {
-    if (move.msToPlaying === null) return loading && numbers.ms - move.sentMs > SLOW_START_MS;
-    if (move.msToPlaying > SLOW_START_MS) return true;
+    if (move.msToPlaying !== null && move.msToPlaying > SLOW_START_MS) return true;
     return move.type !== 'play' && move.lagMs !== null && move.lagMs > SLOW_LAG_MS[move.type];
   });
 }
@@ -432,6 +437,204 @@ export function stepOutcome(
   }
 }
 
+/** What a step that is not judged by `judgeStep` comes to: at most one of the two has entries. */
+export interface Verdict {
+  failures: string[];
+  environment: string[];
+}
+
+/**
+ * Three small nudges have to move the video by its speed alone, with no seek (D-064). A lock that
+ * cannot tell where the video is has to seek, and it cannot while the player waits. So a wait
+ * before the seek excuses it, and one after it does not.
+ */
+export function judgeSmallNudges(
+  observations: readonly Observation[],
+  reports: readonly SyncReport[],
+  span: Span,
+): Verdict {
+  const sent = reports.filter(
+    ({ at, command }) => command !== null && at >= span.from && at <= span.to,
+  );
+  const other = sent.find(({ command }) => command?.type !== 'speed');
+  if (sent.length > 0 && other === undefined) return { failures: [], environment: [] };
+  const before = { from: span.from, to: other?.at ?? span.to };
+  return waitedForYouTube(observations, reports, before, 'playing')
+    ? { failures: [], environment: ['slow-network-before-small-nudges'] }
+    : { failures: ['small-nudges-not-by-speed'], environment: [] };
+}
+
+/**
+ * What the states other than `playing` come to that the player reported while its size changed in
+ * full screen: resizing must not interrupt the video. One that waited for YouTube for longer than
+ * SLOW_START_MS proves nothing, not even if it was the resizing that made it wait. A shorter
+ * interruption, or a player that stands still, is a failure.
+ */
+export function judgeInterruptions(states: readonly PlayerState[], waited: boolean): Verdict {
+  if (states.length === 0) return { failures: [], environment: [] };
+  return waited && states.every(isWaiting)
+    ? { failures: [], environment: ['slow-network-while-resizing'] }
+    : { failures: ['resizing-interrupted-the-video'], environment: [] };
+}
+
+// ---- A player that waits for YouTube -----------------------------------------------------------
+
+/** What the check took in, in the order it happened: the lock's reports and the player's. */
+function inOrder(
+  observations: readonly Observation[],
+  reports: readonly SyncReport[],
+): ({ at: number; report: SyncReport } | { at: number; status: HostStatus })[] {
+  return [
+    ...reports.map((report) => ({ at: report.at, report })),
+    ...observations.map(({ status }) => ({ at: status.sampledAt, status })),
+  ].sort((a, b) => a.at - b.at);
+}
+
+function isWaiting(state: PlayerState | null): boolean {
+  return state === 'buffering' || state === 'unstarted';
+}
+
+/**
+ * Whether the player was waiting for YouTube in a step, for longer than a healthy network ever
+ * takes (SLOW_START_MS). A step that failed meanwhile says something about the network and nothing
+ * about the app. This is the one rule for that, for every step after the first play. The wait may
+ * have begun before the step, in which the lock may have had nothing to send.
+ *
+ * What it must not excuse is an app that keeps the player waiting, or leaves it somewhere else:
+ *
+ * - The wait is timed from the lock's last command that starts or moves the video, so a lock that
+ *   sends the next before YouTube can answer the last is never excused. Nor is one that sends more
+ *   than MAX_MOVES_FOR_THE_NETWORK in the step.
+ * - A player that was told to stop, or never told to play, waits for nothing.
+ * - By the end of the step it waits still, or is in the state that the step `wanted` of it. In any
+ *   other it had its answer, and something else is wrong.
+ */
+export function waitedForYouTube(
+  observations: readonly Observation[],
+  reports: readonly SyncReport[],
+  span: Span,
+  wanted: PlayerState,
+): boolean {
+  let moves = 0;
+  let asked = false;
+  let seq = 0;
+  let since: number | null = null;
+  let last: PlayerState | null = null;
+  const waits: Span[] = [];
+  const over = (at: number): void => {
+    if (since !== null) waits.push({ from: since, to: at });
+    since = null;
+  };
+  for (const moment of inOrder(observations, reports)) {
+    const { at } = moment;
+    if (at > span.to) break;
+    if ('report' in moment) {
+      const { command } = moment.report;
+      if (command === null || !(isMove(command) || command.type === 'stop')) continue;
+      over(at);
+      asked = command.type !== 'stop';
+      seq = command.seq;
+      if (asked && at >= span.from) moves += 1;
+      continue;
+    }
+    // One about an earlier command says nothing about this one.
+    if (moment.status.seq < seq) continue;
+    last = moment.status.state;
+    if (asked && isWaiting(last)) since ??= at;
+    else over(at);
+  }
+  over(span.to);
+  const long = waits.some(({ from, to }) => to > span.from && to - from > SLOW_START_MS);
+  return long && moves <= MAX_MOVES_FOR_THE_NETWORK && (isWaiting(last) || last === wanted);
+}
+
+// ---- A load that YouTube does not answer -------------------------------------------------------
+
+/**
+ * How long a load may go without an answer before the lock has to send it again: the first time,
+ * the second and the third (D-081). After that it is right to leave it. A slow network explains a
+ * player that waits, and never a lock that leaves it waiting for longer than this.
+ */
+export const SENT_AGAIN_AFTER_MS: readonly number[] = [8_000, 16_000, 32_000];
+
+/** ...and this much more, as the check hears of a waiting player only about once a second. */
+export const SENT_AGAIN_MARGIN_MS = 2_000;
+
+/** The lock's phases in which the video is to play, and so has to be loaded again. */
+const TO_PLAY: ReadonlySet<SyncPhase> = new Set(['before-start', 'loading', 'settling', 'loose']);
+
+export interface UnansweredLoads {
+  /** How many loads the lock sent again for want of an answer. */
+  sentAgain: number;
+  /** A load was left without an answer for longer than the lock may leave it. */
+  leftWaiting: boolean;
+  /** The last load is not answered, and may be yet: it is still to be sent again, or just was. */
+  pending: boolean;
+  /**
+   * The last load is not answered, though the lock has sent it again as often as it may, and the
+   * last time long enough ago. A network that is gone looks the same as an app that can no longer
+   * load a video, as at the first play, so this is not put down to the network.
+   */
+  neverAnswered: boolean;
+  /** A load was sent again that YouTube had answered. */
+  sentWithoutNeed: boolean;
+}
+
+/**
+ * The loads of a run that YouTube did not answer: until it has, the player has no length for the
+ * video and does not play. Each is timed from the first report that says so, over again when the
+ * window went away or the song was paused.
+ */
+export function unansweredLoads(
+  observations: readonly Observation[],
+  reports: readonly SyncReport[],
+): UnansweredLoads {
+  const found: UnansweredLoads = {
+    sentAgain: 0,
+    leftWaiting: false,
+    pending: false,
+    neverAnswered: false,
+    sentWithoutNeed: false,
+  };
+  let loadSeq = Number.POSITIVE_INFINITY;
+  let retries = 0;
+  let since: number | null = null;
+  /** The player has said something since the last load. */
+  let heard = true;
+  let waitedMs = 0;
+  let toPlay = false;
+  for (const moment of inOrder(observations, reports)) {
+    if ('report' in moment) {
+      const { command, phase } = moment.report;
+      toPlay = TO_PLAY.has(phase);
+      if (!toPlay) since = null;
+      if (command?.type !== 'load') continue;
+      const again = command.reason === 'stalled';
+      if (again && since === null) found.sentWithoutNeed = true;
+      loadSeq = command.seq;
+      retries = again ? retries + 1 : 0;
+      since = null;
+      heard = false;
+      if (again) found.sentAgain += 1;
+      continue;
+    }
+    const { status, at } = moment;
+    if (!toPlay || status.seq < loadSeq) continue;
+    heard = true;
+    since = status.duration === 0 && status.state !== 'playing' ? (since ?? at) : null;
+    waitedMs = since === null ? 0 : at - since;
+    const mayWaitMs = SENT_AGAIN_AFTER_MS[retries];
+    if (mayWaitMs !== undefined && waitedMs > mayWaitMs + SENT_AGAIN_MARGIN_MS) {
+      found.leftWaiting = true;
+    }
+  }
+  if (!toPlay || (heard && since === null)) return found;
+  const [firstWaitMs = 0] = SENT_AGAIN_AFTER_MS;
+  found.neverAnswered = heard && retries >= SENT_AGAIN_AFTER_MS.length && waitedMs >= firstWaitMs;
+  found.pending = !found.neverAnswered;
+  return found;
+}
+
 // ---- The song paused ---------------------------------------------------------------------------
 
 export interface PauseNumbers {
@@ -445,6 +648,8 @@ export interface PauseNumbers {
    */
   frameDriftMs: number | null;
   commands: SentCommand[];
+  /** The player was waiting for YouTube (`waitedForYouTube`), so it had nothing to pause yet. */
+  waited: boolean;
 }
 
 export function pauseNumbers(
@@ -467,11 +672,12 @@ export function pauseNumbers(
       seen.some(({ status }) => status.sampledAt > pausedAt && status.state === 'playing'),
     frameDriftMs: frame?.driftMs ?? null,
     commands: commandsOf(sent, span),
+    waited: waitedForYouTube(observations, reports, span, 'paused'),
   };
 }
 
-/** The failures in a paused song's numbers. */
-export function judgePause(numbers: PauseNumbers, withinMs = PAUSE_WITHIN_MS): string[] {
+/** What a paused song's numbers come to. A video that played again is never the network's doing. */
+export function judgePause(numbers: PauseNumbers, withinMs = PAUSE_WITHIN_MS): Verdict {
   const failures: string[] = [];
   if (numbers.msToPaused === null || numbers.msToPaused > withinMs) {
     failures.push('video-did-not-pause-with-the-song');
@@ -480,7 +686,9 @@ export function judgePause(numbers: PauseNumbers, withinMs = PAUSE_WITHIN_MS): s
   if (numbers.frameDriftMs === null || !isInStep(numbers.frameDriftMs)) {
     failures.push('paused-frame-not-with-the-song');
   }
-  return failures;
+  return failures.length > 0 && numbers.waited && !numbers.playedMeanwhile
+    ? { failures: [], environment: ['slow-network-after-song-paused'] }
+    : { failures, environment: [] };
 }
 
 // ---- The video's end ---------------------------------------------------------------------------
@@ -500,6 +708,8 @@ export interface OverNumbers {
   msBeforeEnd: number | null;
   durationSeconds: number | null;
   commands: SentCommand[];
+  /** The player was waiting for YouTube (`waitedForYouTube`), and may not have said how long the video is. */
+  waited: boolean;
 }
 
 export function overNumbers(
@@ -541,14 +751,23 @@ export function overNumbers(
       reports.filter((report) => within(report.at) && report.command !== null),
       span,
     ),
+    waited: waitedForYouTube(observations, reports, span, 'cued'),
   };
 }
 
-/** The failures in the numbers of a song gone past its video's end. */
-export function judgeOver(numbers: OverNumbers, withinMs = STOP_WITHIN_MS): string[] {
-  if (numbers.msToOver === null) return ['not-over-past-the-video-end'];
+/**
+ * What the numbers of a song gone past its video's end come to. A lock that waits for the video's
+ * length cannot say that it is over. Once it has said so, stopping takes nothing from YouTube.
+ */
+export function judgeOver(numbers: OverNumbers, withinMs = STOP_WITHIN_MS): Verdict {
+  if (numbers.msToOver === null) {
+    return numbers.waited
+      ? { failures: [], environment: ['slow-network-after-video-over'] }
+      : { failures: ['not-over-past-the-video-end'], environment: [] };
+  }
   const stopped = numbers.msToStopped !== null && numbers.msToStopped <= withinMs;
-  return stopped && !numbers.playedMeanwhile ? [] : ['kept-playing-past-the-video-end'];
+  const failures = stopped && !numbers.playedMeanwhile ? [] : ['kept-playing-past-the-video-end'];
+  return { failures, environment: [] };
 }
 
 function commandsOf(reports: readonly SyncReport[], span: Span): SentCommand[] {

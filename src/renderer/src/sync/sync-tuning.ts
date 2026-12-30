@@ -166,6 +166,26 @@ export const STALE_REPORT_MS = 50;
 /** If the state in between was never reported, a `playing` report this long after is believed. */
 export const EFFECT_FALLBACK_MS = 1_000;
 
+// ---- A load that YouTube never answers --------------------------------------------------------
+
+/**
+ * A load starts with one request for what the video is, and the player has no length for it
+ * until the answer is in. If that request is lost, the player says `buffering` (after a seek or
+ * a pause, `unstarted`) for good: it gives no error and does not ask again, and no play or seek
+ * makes it (D-081). Only another load does, and it is sent after this long without a length.
+ * The answer is about 10 KB. It took 0.15 s on a good connection and 3.9 s on one of 50 kbps with
+ * 800 ms of delay, too slow for any video. Once it is in, the player asks for what it lacks by
+ * itself, again and again, and is left to it however long it buffers.
+ */
+export const ANSWER_WAIT_MS = 8_000;
+
+/**
+ * Each wait after the first is twice as long as the one before (8, 16 and 32 s), and after this
+ * many the load is not sent again. A judgement: a connection that drops out is usually back
+ * within the minute that makes.
+ */
+export const MAX_LOAD_RETRIES = 3;
+
 // ---- Spotify's clock -------------------------------------------------------------------------
 
 /**

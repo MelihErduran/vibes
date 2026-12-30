@@ -12,10 +12,14 @@
  *   "Reset" are pressed in the window, and the video ends before the song. The small nudges must
  *   move the video without a seek (D-064).
  *
+ * A step in which the player waited for YouTube proves nothing (`waitedForYouTube`). But a load
+ * that is never answered has to be sent again (D-081), and the end of the run waits for that and
+ * fails without it, and if the last is not answered after every retry (`judgeLoads`).
+ *
  * Each step's numbers go into `result`, which smoke.ts writes with the rest as `lock`.
  */
 import type { BrowserWindow } from 'electron';
-import type { HostStatus } from '@shared/player-protocol';
+import type { HostStatus, PlayerState } from '@shared/player-protocol';
 import { roundToMs, type SyncReport } from '@shared/sync';
 import { SIMULATED_TRACK, type SongControl } from './now-playing/simulated';
 import { FIXED_TRACK_URI, SMOKE_VIDEO_ID, type FixedMatchController } from './resolver/fixed';
@@ -24,13 +28,18 @@ import {
   IN_STEP_WITHIN_MS,
   judgeOver,
   judgePause,
+  judgeSmallNudges,
   judgeStep,
   observe,
   overNumbers,
   pauseNumbers,
+  SENT_AGAIN_AFTER_MS,
+  SENT_AGAIN_MARGIN_MS,
   STOP_WITHIN_MS,
   stepNumbers,
   stepOutcome,
+  unansweredLoads,
+  waitedForYouTube,
   type CommandContext,
   type Observation,
   type OverNumbers,
@@ -38,6 +47,8 @@ import {
   type StepNumbers,
   type StepVerdict,
   type Truth,
+  type UnansweredLoads,
+  type Verdict,
 } from './smoke-sync';
 
 /**
@@ -75,6 +86,13 @@ const BACK_INTO_VIDEO_S = 20;
 const OFFSET_REPORTED_MS = 2_000;
 /** Between two presses of a burst: less than the lock waits for another (NUDGE_DEBOUNCE_MS). */
 const BETWEEN_PRESSES_MS = 100;
+/**
+ * How long the end of the run waits, at most, for a load without an answer: until it has been sent
+ * again as often as the lock may, and the last has had as long as the first (`neverAnswered`).
+ */
+const LOADS_JUDGED_WITHIN_MS =
+  [...SENT_AGAIN_AFTER_MS, ...SENT_AGAIN_AFTER_MS.slice(0, 1)].reduce((sum, ms) => sum + ms, 0) +
+  SENT_AGAIN_MARGIN_MS;
 /** How often the stage is read while the video's end is near, for player and message together. */
 const STAGE_READ_MS = 100;
 
@@ -102,6 +120,8 @@ export interface LockResult {
   steps: Record<string, StepNumbers & { verdict: StepVerdict }>;
   songPaused: PauseNumbers | null;
   videoOver: VideoOverStep | null;
+  /** The loads that YouTube did not answer; null if the run ended before they were judged. */
+  unanswered: UnansweredLoads | null;
 }
 
 /** What the lock's steps need from the rest of the check. */
@@ -137,6 +157,16 @@ export interface LockCheck {
   follow(window: BrowserWindow, step: string, from: number): Promise<void>;
   /** The song paused and played, sought, nudged in the window, and taken past the video's end. */
   followTheSong(window: BrowserWindow): Promise<void>;
+  /**
+   * Whether the player was waiting for YouTube since `from` (epoch ms), in a step that wanted it in
+   * the state `wanted`: then the step proves nothing.
+   */
+  waited(from: number, wanted: PlayerState): boolean;
+  /**
+   * The end of the lock's part: waits for a load that is still without an answer to be sent again
+   * and answered. Fails a run in which one was not sent again in time, or was never answered.
+   */
+  judgeLoads(window: BrowserWindow): Promise<void>;
   readonly result: LockResult;
   /** YouTube's `ended` was reported: the lock is meant to stop every video before its end. */
   everEnded(): boolean;
@@ -161,7 +191,13 @@ export function createLockCheck(context: LockCheckContext): LockCheck {
   let songPlaying = true;
   let songSince = Number.NEGATIVE_INFINITY;
   let ended = false;
-  const result: LockResult = { latencyMs: null, steps: {}, songPaused: null, videoOver: null };
+  const result: LockResult = {
+    latencyMs: null,
+    steps: {},
+    songPaused: null,
+    videoOver: null,
+    unanswered: null,
+  };
 
   const changed = (): void => {
     for (const listener of changeListeners) listener();
@@ -255,6 +291,17 @@ export function createLockCheck(context: LockCheckContext): LockCheck {
     else environment.push(`window-not-on-screen-during-${step}`);
   }
 
+  /** Reports what a step comes to. */
+  async function settle(
+    window: BrowserWindow,
+    step: string,
+    from: number,
+    verdict: Verdict,
+  ): Promise<void> {
+    environment.push(...verdict.environment);
+    await failUnlessOffScreen(window, step, from, verdict.failures);
+  }
+
   async function follow(
     window: BrowserWindow,
     step: string,
@@ -326,7 +373,7 @@ export function createLockCheck(context: LockCheckContext): LockCheck {
     await delay(SONG_PAUSED_MS);
     const paused = pauseNumbers(observations, lockReports, { from: pausedAt, to: Date.now() });
     result.songPaused = paused;
-    await failUnlessOffScreen(window, 'song-paused', pausedAt, judgePause(paused));
+    await settle(window, 'song-paused', pausedAt, judgePause(paused));
     const playedAt = songCommand('play the song', true, (it) => {
       it.play();
     });
@@ -380,6 +427,7 @@ export function createLockCheck(context: LockCheckContext): LockCheck {
         }
         await delay(BETWEEN_PRESSES_MS);
       }
+      // It reports a nudge as soon as it carries it out, also while the player waits.
       const reported = await waitUntil(
         () => lockReports.some((report) => report.at >= pressedAt && report.offsetMs === offsetMs),
         OFFSET_REPORTED_MS,
@@ -387,9 +435,8 @@ export function createLockCheck(context: LockCheckContext): LockCheck {
       if (!reported) await failUnlessOffScreen(window, step, pressedAt, [`${step}-not-applied`]);
       await follow(window, step, pressedAt);
       if (step !== 'small-nudges') continue;
-      const commands = result.steps[step]?.commands ?? [];
-      const unseen = commands.length > 0 && commands.every(([, type]) => type === 'speed');
-      if (!unseen) await failUnlessOffScreen(window, step, pressedAt, [`${step}-not-by-speed`]);
+      const span = { from: pressedAt, to: Date.now() };
+      await settle(window, step, pressedAt, judgeSmallNudges(observations, lockReports, span));
     }
 
     await videoOver(window, song, match);
@@ -436,14 +483,14 @@ export function createLockCheck(context: LockCheckContext): LockCheck {
       stageReads: { reads: 0, together: 0 },
     };
     result.videoOver = step;
-    const overFailures = judgeOver(numbers);
+    const verdict = judgeOver(numbers);
     if (numbers.msToOver !== null) {
       if (stageMeanwhile.playerHidden !== true) {
-        overFailures.push('player-shown-past-the-video-end');
+        verdict.failures.push('player-shown-past-the-video-end');
       }
-      if (!stageMeanwhile.message) overFailures.push('no-message-past-the-video-end');
+      if (!stageMeanwhile.message) verdict.failures.push('no-message-past-the-video-end');
     }
-    await failUnlessOffScreen(window, 'video-over', setAt, overFailures);
+    await settle(window, 'video-over', setAt, verdict);
 
     // Back into the video: it is loaded again, in step.
     if (await readyFor(window, 'back-into-video')) {
@@ -497,12 +544,28 @@ export function createLockCheck(context: LockCheckContext): LockCheck {
         steadyMs: START_STEADY_MS,
         afterCommand: false,
       });
-      if (result.steps.start?.msToLocked === null) {
-        await failUnlessOffScreen(window, 'start', first.sampledAt, ['never-locked']);
-      }
+      const start = result.steps.start;
+      if (start?.msToLocked !== null) return;
+      if (start.waited) environment.push('slow-network-before-locked');
+      else await failUnlessOffScreen(window, 'start', first.sampledAt, ['never-locked']);
     },
     follow: (window, step, from) => follow(window, step, from),
     followTheSong,
+    waited: (from, wanted) =>
+      waitedForYouTube(observations, lockReports, { from, to: Date.now() }, wanted),
+    async judgeLoads(window) {
+      const now = (): UnansweredLoads => unansweredLoads(observations, lockReports);
+      const from = Date.now();
+      if (now().pending) note('smoke: wait for the load to be sent again, or answered');
+      await waitUntil(() => !now().pending || now().leftWaiting, LOADS_JUDGED_WITHIN_MS);
+      const loads = now();
+      result.unanswered = loads;
+      const names: string[] = [];
+      if (loads.leftWaiting) names.push('unanswered-load-not-sent-again');
+      if (loads.neverAnswered) names.push('load-never-answered');
+      if (loads.sentWithoutNeed) names.push('answered-load-sent-again');
+      await failUnlessOffScreen(window, 'unanswered-load', from, names);
+    },
     result,
     everEnded: () => ended,
   };

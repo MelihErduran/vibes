@@ -115,6 +115,8 @@ export type SyncReason =
   | 'drift'
   /** A loose clip has come to its end and starts again. */
   | 'loop'
+  /** YouTube never answered the last load: the video is loaded again, where the song is by now. */
+  | 'stalled'
   | 'unexpected-state';
 
 /** The commands the lock sends the player: all of them but the handshake. */
@@ -190,6 +192,7 @@ const SYNC_REASONS: Readonly<Record<SyncReason, true>> = {
   'offset-changed': true,
   drift: true,
   loop: true,
+  stalled: true,
   'unexpected-state': true,
 };
 const SYNC_COMMAND_TYPES: Readonly<Record<SyncCommandType, true>> = {

@@ -11,6 +11,7 @@ import {
   type SyncTarget,
 } from './sync-engine';
 import {
+  ANSWER_WAIT_MS,
   COLD_LOAD_LAG_MS,
   DRIFT_PATIENCE_MS,
   EFFECT_FALLBACK_MS,
@@ -19,6 +20,7 @@ import {
   FOLLOW_UP_MS,
   INITIAL_LOAD_LAG_MS,
   INITIAL_SEEK_LAG_MS,
+  MAX_LOAD_RETRIES,
   MAX_SEEK_LAG_MS,
   MAX_SPEED_SHIFT_MS,
   MIN_CORRECTION_GAP_MS,
@@ -262,6 +264,96 @@ describe('loading', () => {
     expect(rig.last?.phase).toBe('loading');
     rig.plays(EFFECT_FALLBACK_MS, EFFECT_FALLBACK_MS + 500);
     expect(rig.last?.phase).toBe('locked');
+  });
+});
+
+describe('a load that YouTube does not answer (D-081)', () => {
+  /** The player as it then is: buffering at 0, with no length, and no error. */
+  const SILENT = { state: 'buffering', videoTime: 0, duration: 0 } as const;
+
+  /** Reports the player so, every 250 ms. */
+  function silent(rig: Rig, fromMs: number, toMs: number, patch: Partial<HostStatus> = {}): void {
+    for (let ms = fromMs; ms <= toMs; ms += 250) rig.report(ms, { ...SILENT, ...patch });
+  }
+
+  it('is sent again after ANSWER_WAIT_MS, from where the song is by then', () => {
+    const rig = new Rig();
+    rig.at(0);
+    silent(rig, 100, 7850);
+    expect(rig.sent).toHaveLength(1);
+    // Asked for even if no report should come.
+    expect(rig.last?.wakeAtMs).toBe(T0 + 100 + ANSWER_WAIT_MS);
+    const again = rig.at(100 + ANSWER_WAIT_MS);
+    expect(again).toMatchObject({ phase: 'loading', command: { reason: 'stalled' } });
+    expect(again.command?.command).toEqual({
+      type: 'load',
+      videoId: VIDEO,
+      startSeconds: 60 + (100 + ANSWER_WAIT_MS + INITIAL_LOAD_LAG_MS) / 1000,
+    });
+    rig.report(8200, { state: 'buffering' });
+    rig.plays(8500, 9500);
+    expect(rig.last?.phase).toBe('locked');
+    expect(rig.commands('load')).toHaveLength(2);
+  });
+
+  it('is sent again MAX_LOAD_RETRIES times, each wait twice the last, and then never', () => {
+    const rig = new Rig();
+    rig.at(0);
+    silent(rig, 0, 170_000);
+    const at = rig.commands('load').map((sent) => sent.atMs);
+    expect(at).toHaveLength(1 + MAX_LOAD_RETRIES);
+    const waits = at.slice(1).map((ms, i) => ms - (at[i] ?? 0));
+    expect(waits).toEqual(waits.map((_, i) => ANSWER_WAIT_MS * 2 ** i));
+    expect(rig.sent).toHaveLength(at.length);
+  });
+
+  it('is told from one that is answered by the length of the video', () => {
+    const rig = new Rig();
+    rig.at(0);
+    silent(rig, 100, 5100);
+    // The answer came late, and the video itself is slow to come.
+    silent(rig, 5350, 60_000, { duration: 240 });
+    expect(rig.commands('load')).toHaveLength(1);
+  });
+
+  it('is waited for only while the video should play, and from the start each time', () => {
+    const waits: ((rig: Rig, on: boolean, ms: number) => void)[] = [
+      (rig, on, ms) => rig.at(ms, { onScreen: on }),
+      (rig, on, ms) => rig.at(ms, { nowPlaying: song(60 + ms / 1000, on, ms) }),
+    ];
+    for (const setPlaying of waits) {
+      const rig = new Rig();
+      rig.at(0);
+      silent(rig, 100, 7100);
+      setPlaying(rig, false, 7200);
+      silent(rig, 7300, 40_000, { state: 'unstarted' });
+      setPlaying(rig, true, 40_100);
+      silent(rig, 40_200, 48_000, { state: 'unstarted' });
+      expect(rig.commands('load')).toHaveLength(1);
+      silent(rig, 48_250, 48_500, { state: 'unstarted' });
+      expect(rig.commands('load')).toHaveLength(2);
+    }
+  });
+
+  it('is not sent again for a video the player gave an error for', () => {
+    const rig = new Rig();
+    rig.at(0);
+    silent(rig, 100, 2100);
+    rig.at(2200, { failed: true });
+    silent(rig, 2350, 30_000);
+    expect(rig.commands('load')).toHaveLength(1);
+  });
+
+  it('is not sent again the moment the Mac wakes', () => {
+    const rig = new Rig();
+    rig.at(0);
+    silent(rig, 100, 3100);
+    const wake = 3100 + 600_000;
+    rig.at(wake, { nowPlaying: song(63, true, wake) });
+    silent(rig, wake + 100, wake + ANSWER_WAIT_MS - 250);
+    expect(rig.commands('load')).toHaveLength(1);
+    silent(rig, wake + ANSWER_WAIT_MS, wake + ANSWER_WAIT_MS + 250);
+    expect(rig.commands('load')).toHaveLength(2);
   });
 });
 
