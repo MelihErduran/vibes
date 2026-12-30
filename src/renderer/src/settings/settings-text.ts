@@ -5,7 +5,7 @@ import type { ThemeName } from '@shared/theme';
 
 export const SETTINGS_TEXT = { title: 'Settings' } as const;
 
-/** The themes' names and the words around them (D-078). Drafts for Melih to change. */
+/** The themes' names and the words around them (D-079). Drafts for Melih to change. */
 export const THEME_LABELS: Readonly<Record<ThemeName, string>> = {
   'album-art': 'Album art',
   graphite: 'Graphite',

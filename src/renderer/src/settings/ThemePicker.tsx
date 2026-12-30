@@ -4,7 +4,7 @@ import { themeColours } from '../art/theme-colours';
 import { THEME_LABELS, THEME_TEXT } from './settings-text';
 
 /**
- * What colours every window (D-078): a tile for each theme, drawn with the theme's own colours,
+ * What colours every window (D-079): a tile for each theme, drawn with the theme's own colours,
  * and a field for a colour of one's own. Choosing a colour chooses that theme too.
  *
  * The field is not a controlled input: it says every shade the mouse passes over, and only this

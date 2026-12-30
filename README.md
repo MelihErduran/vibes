@@ -1,4 +1,9 @@
-# vibes
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="build/icons/vibes-logo-white.svg">
+    <img src="build/icons/vibes-logo-black.svg" alt="vibes" height="56">
+  </picture>
+</h1>
 
 vibes is a macOS desktop app that shows the official YouTube music video for whatever the Spotify desktop app is playing. The video is muted and kept in time with the song, and the sound always comes from Spotify. A song without an official video gets a live or studio clip, or its album cover, and synced lyrics are shown when LRCLIB has them.
 

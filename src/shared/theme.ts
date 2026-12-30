@@ -1,5 +1,5 @@
 /**
- * What colours vibes's windows (D-078): the cover of the song that is playing, one of a few fixed
+ * What colours vibes's windows (D-079): the cover of the song that is playing, one of a few fixed
  * colours, or one the user picked. Chosen in Settings, owned by the main process
  * (src/main/app-settings.ts), and drawn by every window (src/renderer/src/art/theme-colours.ts,
  * which has the colours themselves).

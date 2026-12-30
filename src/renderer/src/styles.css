@@ -1,8 +1,8 @@
 /*
- * The window's styles. Dark and restrained, with one neutral palette; visual taste is Melih's
- * call, so nothing here is meant to be final.
+ * The windows' styles. Dark and restrained; visual taste is Melih's call, so nothing here is meant
+ * to be final. The main window first, then the others and the setup (`.window`).
  *
- * Layout: four rows. The player stage takes what is left after the title bar's row, the strip
+ * The main window's layout: four rows. The player stage takes what is left after the title bar's row, the strip
  * and the debug panel, whose heights are fixed while the strip's drawer is closed (layout.ts has
  * the same numbers):
  *
@@ -28,8 +28,8 @@
 }
 
 /*
- * The look of every window, soft glass (D-077). A window sets the first two for itself, from the
- * song's cover (art/cover-colours.ts); these are for one without a cover.
+ * The look of every window, soft glass (D-077, D-078). A window sets its accent and its base from the
+ * song's cover or from the theme (art/useWindowColours.ts); these are for one without either.
  */
 :root {
   /* For state only: a pressed button, the progress line, the focus ring. Never for text. */

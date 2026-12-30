@@ -1,5 +1,5 @@
 /**
- * The windows' colours for a theme that is not the album art (src/shared/theme.ts, D-078): pure.
+ * The windows' colours for a theme that is not the album art (src/shared/theme.ts, D-079): pure.
  *
  * Every theme is one colour, a fixed one or the user's own, and all three below are made from it
  * by the same rule. As with a cover (cover-colours.ts), their lightness is held where text and
