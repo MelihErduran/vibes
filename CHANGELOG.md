@@ -11,7 +11,7 @@ The first version. There is no download yet: you build it from the source, as th
 **The video**
 
 - Shows the official YouTube music video for the song the Spotify app is playing, always muted, and keeps it in time with the song through pauses, seeks and skips.
-- Loads a video again when YouTube leaves it buffering without an answer, and goes on where the song is by then.
+- Loads a video again, up to three times, when YouTube leaves it buffering without an answer, and goes on where the song is by then.
 - Looks for the video in TheAudioDB, MusicBrainz and Wikidata first, then on YouTube with your own API key.
 - Shows a live or studio clip when a song has no official video, and the album cover when there is none of those either.
 - "Wrong video" takes the next best one, and a pasted YouTube link pins the video you want.
