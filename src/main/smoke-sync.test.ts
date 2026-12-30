@@ -6,8 +6,10 @@ import {
   IN_STEP_MS,
   IN_STEP_WITHIN_MS,
   isInStep,
+  judgeInterruptions,
   judgeOver,
   judgePause,
+  judgeSmallNudges,
   judgeStep,
   MAX_MOVES_FOR_THE_NETWORK,
   observe,
@@ -25,7 +27,7 @@ import {
   stepOutcome,
   trueDriftMs,
   unansweredLoads,
-  waitedSince,
+  waitedForYouTube,
   type Observation,
   type SongReading,
   type StepNumbers,
@@ -73,6 +75,28 @@ const command = (
   reason: SyncCommandReport['reason'],
   seconds: number | null = null,
 ): SyncCommandReport => ({ seq, type, reason, seconds });
+
+const passed = { failures: [], environment: [] };
+
+/**
+ * The player waiting for YouTube's answer to a load, once a second, as the main process hears of
+ * it: no length, and no word of an error (D-081).
+ */
+const waiting = (fromMs: number, toMs: number, seq: number, patch: Partial<HostStatus> = {}) =>
+  Array.from({ length: Math.floor((toMs - fromMs) / 1000) + 1 }, (_, i) =>
+    seen(fromMs + i * 1000, { seq, state: 'buffering', videoTime: 0, duration: 0, ...patch }, null),
+  );
+
+/** A lock that seeks again every `everyMs`, and the player that buffers after each seek. */
+function seeksWithoutEnd(everyMs: number, untilMs: number, firstSeq = 10) {
+  const at = Array.from({ length: Math.ceil(untilMs / everyMs) }, (_, i) => i * everyMs);
+  return {
+    reports: at.map((ms, i) =>
+      report(ms, 'settling', { command: command(firstSeq + i, 'seek', 'drift', 50) }),
+    ),
+    observations: at.map((ms, i) => seen(ms + 10, { seq: firstSeq + i, state: 'buffering' }, null)),
+  };
+}
 
 describe('isInStep', () => {
   it('is a drift under the brief’s 150 ms, either way', () => {
@@ -232,7 +256,7 @@ describe('stepNumbers', () => {
       commands: [[20, 'seek', 'song-seeked', 160.07]],
       corrections: 0,
       moves: [{ seq: 7, type: 'seek', sentMs: 20, msToPlaying: 330, lagMs: 65 }],
-      lastState: 'playing',
+      waited: false,
     });
     expect(numbers.samples).toEqual([
       [350, 'playing', -45, 'settling'],
@@ -342,12 +366,39 @@ describe('judgeStep', () => {
   });
 
   it('blames the network for a player still loading well after the command', () => {
-    const never = { ...inStep(), msToInStep: null, drift: null, lastState: 'buffering' as const };
-    const move = { seq: 7, type: 'seek' as const, sentMs: 20, msToPlaying: null, lagMs: null };
-    expect(judgeStep(withMoves(never, [move]))).toBe('slow-network');
+    const step = (sentMs: number) =>
+      stepNumbers(
+        [
+          seen(-500, { seq: 6 }, 0),
+          seen(sentMs + 10, { seq: 7, state: 'buffering' }, null),
+          seen(sentMs + 900, { seq: 7, state: 'buffering' }, null),
+        ],
+        [report(sentMs, 'settling', { command: command(7, 'seek', 'song-seeked', 60) })],
+        { from: T0, to: T0 + 7_500 },
+      );
+    expect(judgeStep(step(20))).toBe('slow-network');
     // A seek sent just before the step ended has not had the time to play.
-    const recent = { ...move, sentMs: never.ms - SLOW_START_MS };
-    expect(judgeStep(withMoves(never, [recent]))).toBe('not-in-step');
+    expect(judgeStep(step(7_500 - SLOW_START_MS))).toBe('not-playing');
+  });
+
+  it('blames the network for a step in which the lock had nothing to send: it waits already', () => {
+    // The song plays on at 0, while YouTube has still not answered the load of 7 s before.
+    const reports = [
+      report(-7_000, 'loading', { command: command(3, 'load', 'stalled', 50) }),
+      report(-2_500, 'paused'),
+      report(5, 'loading'),
+    ];
+    const span = { from: T0, to: T0 + 7_500 };
+    const resumed = stepNumbers(waiting(-6_990, 7_500, 3), reports, span);
+    expect(resumed).toMatchObject({ commands: [], moves: [], waited: true });
+    expect(judgeStep(resumed)).toBe('slow-network');
+    // The same lock with a player that stands paused has forgotten to play it.
+    const forgotten = stepNumbers(
+      [seen(-6_000, { seq: 3 }, 5), seen(-2_400, { seq: 3, state: 'paused' }, 5)],
+      reports,
+      span,
+    );
+    expect(judgeStep(forgotten)).toBe('not-playing');
   });
 
   it('never blames the network for a lock that stutters', () => {
@@ -358,6 +409,12 @@ describe('judgeStep', () => {
       seq: 7 + i,
     }));
     expect(judgeStep(withMoves(never, moves))).toBe('not-in-step');
+    expect(judgeStep({ ...withMoves(never, moves), waited: true })).toBe('not-in-step');
+    for (const everyMs of [400, 1_400]) {
+      const { observations, reports } = seeksWithoutEnd(everyMs, 7_500);
+      const numbers = stepNumbers(observations, reports, { from: T0, to: T0 + 7_500 });
+      expect(judgeStep(numbers)).toBe('not-playing');
+    }
   });
 });
 
@@ -376,37 +433,118 @@ describe('stepOutcome', () => {
   });
 });
 
-describe('waitedSince', () => {
-  const inState = (...states: HostStatus['state'][]) =>
-    states.map((state, i) => seen(i * 1_000, { state }, null));
+describe('waitedForYouTube', () => {
+  const load = report(0, 'loading', { command: command(1, 'load', 'load', 53) });
+  const span = (fromMs: number, toMs: number) => ({ from: T0 + fromMs, to: T0 + toMs });
 
-  it('is a player that waits still, or did as the step began', () => {
-    const from = T0 + 500;
-    expect(waitedSince(inState('playing', 'buffering'), from)).toBe(true);
-    expect(waitedSince(inState('buffering', 'unstarted'), from)).toBe(true);
-    expect(waitedSince(inState('buffering', 'playing'), from)).toBe(true);
+  it('is a player that waited for over a second, also if it began before the step', () => {
+    const observations = waiting(50, 12_050, 1);
+    for (const wanted of ['playing', 'paused', 'cued'] as const) {
+      expect(waitedForYouTube(observations, [load], span(0, 6_000), wanted)).toBe(true);
+      expect(waitedForYouTube(observations, [load], span(8_000, 10_500), wanted)).toBe(true);
+    }
+    expect(waitedForYouTube(observations, [load], span(0, 50 + SLOW_START_MS), 'playing')).toBe(
+      false,
+    );
   });
 
-  it('is not one that stands paused, or that nothing kept waiting', () => {
-    const from = T0 + 500;
-    expect(waitedSince(inState('buffering', 'paused'), from)).toBe(false);
-    expect(waitedSince(inState('playing', 'playing'), from)).toBe(false);
-    expect(waitedSince([], from)).toBe(false);
+  it('may end in the state the step wanted, and in no other', () => {
+    const until = (state: HostStatus['state']) => [
+      ...waiting(50, 4_050, 1),
+      seen(4_500, { state }, null),
+    ];
+    const wantedIn = (state: HostStatus['state'], wanted: HostStatus['state']) =>
+      waitedForYouTube(until(state), [load], span(2_000, 8_000), wanted);
+    expect(wantedIn('playing', 'playing')).toBe(true);
+    expect(wantedIn('paused', 'paused')).toBe(true);
+    // A window that came back to a video that stands, a song that paused while the video plays.
+    expect(wantedIn('paused', 'playing')).toBe(false);
+    expect(wantedIn('playing', 'paused')).toBe(false);
+    expect(wantedIn('playing', 'cued')).toBe(false);
+    // Over before the step began.
+    expect(waitedForYouTube(until('playing'), [load], span(4_500, 9_000), 'playing')).toBe(false);
+  });
+
+  it('is not a player that nothing was asked of, or that was told to stop', () => {
+    const observations = waiting(50, 6_050, 2, { state: 'unstarted' });
+    const stop = report(20, 'idle', { command: command(2, 'stop', 'no-video') });
+    expect(waitedForYouTube(observations, [], span(0, 6_000), 'playing')).toBe(false);
+    expect(waitedForYouTube(observations, [load, stop], span(0, 6_000), 'playing')).toBe(false);
+  });
+
+  it('is one that came back on screen and is not answered', () => {
+    const reports = [
+      load,
+      report(20_000, 'settling', { command: command(4, 'play', 'on-screen') }),
+      report(20_010, 'settling', { command: command(5, 'seek', 'on-screen', 73) }),
+    ];
+    const observations = [
+      seen(19_000, { seq: 3, state: 'paused' }, 0),
+      ...waiting(20_020, 26_000, 5, { duration: 200 }),
+    ];
+    expect(waitedForYouTube(observations, reports, span(20_000, 26_000), 'playing')).toBe(true);
+    // A lock that sends nothing leaves it paused, which YouTube has no part in.
+    expect(
+      waitedForYouTube(observations.slice(0, 1), [load], span(20_000, 26_000), 'playing'),
+    ).toBe(false);
+  });
+
+  it('is never one that a lock keeps waiting by seeking without end', () => {
+    // Faster than YouTube can answer: no wait is long enough, however few the seeks.
+    for (const untilMs of [1_600, 6_000]) {
+      const { observations, reports } = seeksWithoutEnd(400, untilMs);
+      const step = span(0, untilMs);
+      expect(waitedForYouTube(observations, reports, step, 'playing')).toBe(false);
+    }
+    // Slower, each wait is long enough: then it goes by how many there are.
+    const slower = (count: number) => {
+      const { observations, reports } = seeksWithoutEnd(1_400, count * 1_400);
+      return waitedForYouTube(observations, reports, span(0, count * 1_400), 'playing');
+    };
+    expect(slower(MAX_MOVES_FOR_THE_NETWORK)).toBe(true);
+    expect(slower(MAX_MOVES_FOR_THE_NETWORK + 1)).toBe(false);
+  });
+});
+
+describe('judgeSmallNudges', () => {
+  const span = { from: T0, to: T0 + 5_000 };
+  const speed = report(500, 'settling', { command: command(8, 'speed', 'offset-changed') });
+  const seek = report(500, 'settling', { command: command(8, 'seek', 'offset-changed', 51) });
+  const load = report(-5_000, 'loading', { command: command(7, 'load', 'load', 45) });
+  const playing = [seen(-1_000, { seq: 7 }, 5), seen(0, { seq: 7 }, 5)];
+  const failed = { failures: ['small-nudges-not-by-speed'], environment: [] };
+
+  it('passes a change of speed and nothing else', () => {
+    expect(judgeSmallNudges(playing, [load, speed], span)).toEqual(passed);
+    expect(judgeSmallNudges(playing, [load, seek], span)).toEqual(failed);
+    expect(judgeSmallNudges(playing, [load], span)).toEqual(failed);
+  });
+
+  it('excuses a seek only for a player that waited before it', () => {
+    const excused = { failures: [], environment: ['slow-network-before-small-nudges'] };
+    expect(judgeSmallNudges(waiting(-4_990, 5_000, 7), [load, seek], span)).toEqual(excused);
+    expect(judgeSmallNudges(waiting(-4_990, 5_000, 7), [load], span)).toEqual(excused);
+    const after = [...playing, ...waiting(510, 5_000, 8, { duration: 200 })];
+    expect(judgeSmallNudges(after, [load, seek], span)).toEqual(failed);
+  });
+});
+
+describe('judgeInterruptions', () => {
+  it('fails any but a player that only waited, and for long', () => {
+    const failed = { failures: ['resizing-interrupted-the-video'], environment: [] };
+    expect(judgeInterruptions([], false)).toEqual(passed);
+    expect(judgeInterruptions(['buffering'], false)).toEqual(failed);
+    expect(judgeInterruptions(['buffering', 'paused'], true)).toEqual(failed);
+    expect(judgeInterruptions(['buffering', 'unstarted'], true)).toEqual({
+      failures: [],
+      environment: ['slow-network-while-resizing'],
+    });
   });
 });
 
 describe('unansweredLoads', () => {
   const load = (ms: number, seq: number, reason: SyncCommandReport['reason'] = 'load') =>
     report(ms, 'loading', { command: command(seq, 'load', reason, 53) });
-  /** The player waiting for an answer, once a second, as the main process hears of it. */
-  const waiting = (fromMs: number, toMs: number, seq: number, patch: Partial<HostStatus> = {}) =>
-    Array.from({ length: Math.floor((toMs - fromMs) / 1000) + 1 }, (_, i) =>
-      seen(
-        fromMs + i * 1000,
-        { seq, state: 'buffering', videoTime: 0, duration: 0, ...patch },
-        null,
-      ),
-    );
   const [first = 0, second = 0, third = 0] = SENT_AGAIN_AFTER_MS;
 
   it('finds nothing in a run whose loads were answered, however slow the video was', () => {
@@ -495,15 +633,16 @@ describe('pauseNumbers and judgePause', () => {
         [2, 'pause', 'song-paused', null],
         [1_100, 'seek', 'song-paused', 52.31],
       ],
+      waited: false,
     });
-    expect(judgePause(numbers)).toEqual([]);
+    expect(judgePause(numbers)).toEqual(passed);
   });
 
   it('has no frame to judge until a report after the seek', () => {
     const { reports, observations, span } = pausedSong();
     const numbers = pauseNumbers(observations.slice(0, 2), reports, span);
     expect(numbers.frameDriftMs).toBeNull();
-    expect(judgePause(numbers)).toEqual(['paused-frame-not-with-the-song']);
+    expect(judgePause(numbers).failures).toEqual(['paused-frame-not-with-the-song']);
   });
 
   it('fails a video that paused late, played again, or stands on another frame', () => {
@@ -511,10 +650,35 @@ describe('pauseNumbers and judgePause', () => {
     const played = [...observations, seen(2_300, { seq: 4 }, 50)];
     const numbers = pauseNumbers(played, reports, span);
     expect(numbers.playedMeanwhile).toBe(true);
-    expect(judgePause(numbers)).toEqual(['video-played-while-the-song-was-paused']);
+    expect(judgePause(numbers).failures).toEqual(['video-played-while-the-song-was-paused']);
     expect(
       judgePause({ ...numbers, msToPaused: 1_200, playedMeanwhile: false, frameDriftMs: -200 }),
-    ).toEqual(['video-did-not-pause-with-the-song', 'paused-frame-not-with-the-song']);
+    ).toEqual({
+      failures: ['video-did-not-pause-with-the-song', 'paused-frame-not-with-the-song'],
+      environment: [],
+    });
+  });
+
+  it('proves nothing with a player that YouTube has not answered, unless it plays', () => {
+    const reports = [
+      report(-7_000, 'loading', { command: command(3, 'load', 'stalled', 50) }),
+      report(2, 'paused'),
+    ];
+    const span = { from: T0, to: T0 + 2_500 };
+    const stalled = waiting(-6_990, 1_500, 3);
+    const judge = (...then: Observation[]) =>
+      judgePause(pauseNumbers([...stalled, ...then], reports, span));
+    const nothing = { failures: [], environment: ['slow-network-after-song-paused'] };
+    expect(judge()).toEqual(nothing);
+    // Answered meanwhile: it plays for a moment, and pauses later than it had to.
+    const played = seen(1_800, { seq: 3 }, null);
+    expect(judge(played, seen(1_810, { seq: 3, state: 'paused' }, 40))).toEqual(nothing);
+    // It plays on, or again, with the song paused.
+    expect(judge(played).failures).toContain('video-did-not-pause-with-the-song');
+    const pausedAt = (ms: number) => seen(ms, { seq: 3, state: 'paused' }, 0);
+    expect(judge(pausedAt(1_600), played, pausedAt(1_900)).failures).toContain(
+      'video-played-while-the-song-was-paused',
+    );
   });
 });
 
@@ -549,24 +713,39 @@ describe('overNumbers and judgeOver', () => {
         [300, 'seek', 'offset-changed', 1338.03],
         [5_000, 'stop', 'over', null],
       ],
+      waited: false,
     });
-    expect(judgeOver(numbers)).toEqual([]);
+    expect(judgeOver(numbers)).toEqual(passed);
   });
 
   it('fails a lock that never says the video is over', () => {
     const { reports, observations, span } = pastTheEnd();
     const numbers = overNumbers(observations, reports.slice(0, 2), span);
     expect(numbers.msToOver).toBeNull();
-    expect(judgeOver(numbers)).toEqual(['not-over-past-the-video-end']);
+    expect(judgeOver(numbers).failures).toEqual(['not-over-past-the-video-end']);
+  });
+
+  it('proves nothing of a lock that YouTube has not told how long the video is', () => {
+    const { reports, span } = pastTheEnd();
+    const judge = (observations: Observation[]) =>
+      judgeOver(overNumbers(observations, reports.slice(0, 1), span));
+    expect(judge(waiting(310, 7_000, 8))).toEqual({
+      failures: [],
+      environment: ['slow-network-after-video-over'],
+    });
+    // One that waited and then plays past the end has told.
+    expect(judge([...waiting(310, 2_310, 8), seen(2_600, { seq: 8 }, 5)]).failures).toEqual([
+      'not-over-past-the-video-end',
+    ]);
   });
 
   it('fails a player that plays on past the end, or stops late', () => {
     const { reports, observations, span } = pastTheEnd();
     const played = overNumbers([...observations, seen(6_500, { seq: 9 }, null)], reports, span);
     expect(played.playedMeanwhile).toBe(true);
-    expect(judgeOver(played)).toEqual(['kept-playing-past-the-video-end']);
-    expect(judgeOver({ ...played, playedMeanwhile: false, msToStopped: 1_500 })).toEqual([
-      'kept-playing-past-the-video-end',
-    ]);
+    expect(judgeOver(played).failures).toEqual(['kept-playing-past-the-video-end']);
+    // Stopping takes nothing from YouTube, so a wait does not excuse it.
+    const late = { ...played, playedMeanwhile: false, msToStopped: 1_500, waited: true };
+    expect(judgeOver(late).failures).toEqual(['kept-playing-past-the-video-end']);
   });
 });

@@ -52,8 +52,11 @@
  * check failed. 3: inconclusive, because the window was not really on screen (another Space, a
  * full-screen app in front, a locked screen), which this check needs, or because the network
  * was too slow to tell the lock's doing from its own (smoke-sync.ts says how that is decided).
- * A load that YouTube never answers is the network's doing too, but the lock has to send it again
- * (D-081): a run in which it does not fails.
+ *
+ * A step after the first play in which the player waited for YouTube is inconclusive, whichever
+ * it is (`waitedForYouTube`). Two things about a waiting player still fail the run (D-081): the
+ * lock does not send a load again in time that YouTube never answered, and the video never plays at
+ * all. The last could be the network, but a player that can never play looks just the same.
  * `scripts/smoke.mjs` runs it against the dev server, the built bundles, and the packaged .app.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -61,7 +64,7 @@ import { dirname } from 'node:path';
 import { app, BaseWindow, screen, type BrowserWindow, type Rectangle } from 'electron';
 import { PLAYER_HOST_ORIGIN } from '@shared/app-identity';
 import type { PlayerEventReport, PlayerReport } from '@shared/ipc';
-import type { HostStatus } from '@shared/player-protocol';
+import type { HostStatus, PlayerState } from '@shared/player-protocol';
 import type { SyncPhase, SyncReport } from '@shared/sync';
 import type { ViewMode } from '@shared/view';
 import { getAppInfo } from './ipc';
@@ -83,6 +86,7 @@ import {
   windowState,
   type StageNow,
 } from './smoke-probes';
+import { judgeInterruptions } from './smoke-sync';
 import type { StoreProbe } from './store/probe';
 import type { SyncSettingsOwner } from './sync-settings';
 
@@ -99,9 +103,11 @@ const RESUME_TIMEOUT_MS = 6_000;
 const RELOAD_TIMEOUT_MS = 15_000;
 /**
  * Safety net in case a step never settles. A run that passes takes about 80 s; this leaves room
- * for one whose waits run out on a slow network, which still ends by its own verdicts.
+ * for one whose waits run out on a slow network, which still ends by its own verdicts: about 135 s
+ * without a video from the fifth step on, half a minute if the first came late, and the wait for
+ * a load at the end (`awaitSentAgain`).
  */
-const HARD_TIMEOUT_MS = 165_000;
+const HARD_TIMEOUT_MS = 210_000;
 const FULL_SCREEN_EXTRA_MS = 45_000;
 /** The strip's longest stay in full screen, and time for macOS to get there. */
 const STRIP_GONE_TIMEOUT_MS = 12_000;
@@ -180,7 +186,7 @@ interface FullStep extends ViewStep {
   playerThatFills: PlayerBox | null;
   filled: boolean;
   /** States other than `playing` while the player changed its size, with the video's time. */
-  interruptions: [string, number][];
+  interruptions: [PlayerState, number][];
 }
 
 /** The window in another view, with the video playing. */
@@ -365,7 +371,7 @@ export function createSmoke(outFile: string): Smoke {
    * has to do about it, sending the load again, is judged at the end (`lock.awaitSentAgain`).
    */
   function blamedOnTheNetwork(wait: Wait, from: number, step: string): boolean {
-    if (wait !== 'timeout' || !lock.waitedSince(from)) return false;
+    if (wait !== 'timeout' || !lock.waited(from, 'playing')) return false;
     environment.push(`slow-network-${step}`);
     return true;
   }
@@ -478,6 +484,7 @@ export function createSmoke(outFile: string): Smoke {
     // macOS hides the window for about half a second while it moves it to a Space of its own, so
     // only what happens once the video plays there says that somebody left it.
     const settledAt = played === 'met' ? Date.now() : startedStepAt;
+    const waitedToPlay = blamedOnTheNetwork(played, startedStepAt, 'in-full-window');
     const step: FullStep = {
       mode: controller.current().mode,
       played,
@@ -529,6 +536,7 @@ export function createSmoke(outFile: string): Smoke {
       if (report.kind !== 'status' || report.status.state === 'playing') return;
       step.interruptions.push([report.status.state, report.status.videoTime]);
     };
+    const resizedAt = Date.now();
     listeners.add(listener);
     for (const stays of [true, false, true, false]) {
       controller.setStripStays(stays);
@@ -579,6 +587,7 @@ export function createSmoke(outFile: string): Smoke {
     controller.setFullVideo('fit');
     await delay(1_200);
     listeners.delete(listener);
+    const waitedWhileResized = lock.waited(resizedAt, 'playing');
     await shapePage(window, null);
 
     // Someone switched to another Space or minimized the window: the player paused, as it must.
@@ -586,10 +595,13 @@ export function createSmoke(outFile: string): Smoke {
     if (left || !(await onScreenNow(window))) {
       environment.push('window-not-on-screen-in-full-window');
     } else {
-      if (played !== 'met' && !blamedOnTheNetwork(played, startedStepAt, 'in-full-window')) {
-        failures.push('did-not-play-in-full-window');
-      }
-      if (step.interruptions.length > 0) failures.push('resizing-interrupted-the-video');
+      if (played !== 'met' && !waitedToPlay) failures.push('did-not-play-in-full-window');
+      const verdict = judgeInterruptions(
+        step.interruptions.map(([state]) => state),
+        waitedWhileResized,
+      );
+      failures.push(...verdict.failures);
+      environment.push(...verdict.environment);
       // These go by what the strip did, and that waits while macOS has the window hidden.
       if (!shownFirst || !step.stripUnderPlayer) failures.push('strip-did-not-show');
       if (!step.stripWent) failures.push('strip-stayed-in-full-screen');
@@ -617,7 +629,10 @@ export function createSmoke(outFile: string): Smoke {
     const visibility = await pageVisibility(window);
     if (started === 'player-error') failures.push('player-error');
     else if (started === 'timeout') {
-      // An off-screen player is supposed to stay paused. That is not a failure of the app.
+      // An off-screen player is supposed to stay paused. That is not a failure of the app. A
+      // player that waited for YouTube all along is one, unlike in every later step: nothing has
+      // shown yet that this build can play at all. One that cannot, because its policy keeps out
+      // a host of YouTube's for example, waits in just the same way, on every try.
       if (visibility === 'visible' && seenOnScreen) failures.push('never-played');
       else environment.push('window-not-on-screen');
     }
@@ -708,6 +723,10 @@ export function createSmoke(outFile: string): Smoke {
         const msToPaused = paused === 'met' ? Date.now() - leftAt : null;
         const playedMeanwhile =
           (await until((status) => status.state === 'playing', STAY_PAUSED_MS)) === 'met';
+        // A player that waits for YouTube has nothing to pause, and does not always say `paused`.
+        // It must not play off screen all the same.
+        const nothingToPause =
+          paused === 'timeout' && !playedMeanwhile && lock.waited(leftAt, 'paused');
         const meanwhile = {
           window: windowState(window),
           lastShowHide: showHideNow(),
@@ -748,6 +767,7 @@ export function createSmoke(outFile: string): Smoke {
             meanwhile.page !== 'visible' ||
             meanwhile.window !== 'shown';
           if (name === 'covered' && !noticed) environment.push('cover-not-noticed-by-macos');
+          else if (nothingToPause) environment.push(`slow-network-while-${name}`);
           else failures.push(`kept-playing-while-${name}`);
         }
         if (resumed !== 'met') {

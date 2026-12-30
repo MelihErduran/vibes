@@ -18,7 +18,8 @@
 // top-right corner for about 75 seconds, and is hidden, minimized, and covered by a black
 // window for a few seconds each along the way. If
 // the window cannot actually be seen (you are in a full-screen app or on another Space, or
-// the screen is locked) the run is inconclusive and is tried again, up to three times.
+// the screen is locked), or the player had to wait for YouTube in a step after the first play,
+// the run is inconclusive and is tried again, up to three times.
 //
 // Exit code 0: every check passed. 2: a check failed. 3: still inconclusive (the window was
 // not on screen, or the network was too slow to judge the lock by).
@@ -187,8 +188,9 @@ for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
   console.error(
     attempt < MAX_ATTEMPTS
       ? `Inconclusive (${result.environment.join(', ')}). Trying again (${attempt + 1}/${MAX_ATTEMPTS}).`
-      : 'Still inconclusive: the smoke window was never really on screen. Run it again from a ' +
-          'normal desktop (not a full-screen app or another Space) with the screen unlocked.',
+      : `Still inconclusive (${result.environment.join(', ')}). If the window was not on screen, ` +
+          'run it again from a normal desktop (not a full-screen app or another Space) with the ' +
+          'screen unlocked. If the network was slow, run it again when it is not.',
   );
 }
 process.exit(EXIT_CODE[outcome] ?? 1);

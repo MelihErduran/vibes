@@ -12,14 +12,14 @@
  *   "Reset" are pressed in the window, and the video ends before the song. The small nudges must
  *   move the video without a seek (D-064).
  *
- * A step in which the player waited for YouTube proves nothing. But a load that is never answered
- * has to be sent again (D-081), and the end of the run waits for that and fails without it
- * (`awaitSentAgain`).
+ * A step in which the player waited for YouTube proves nothing (`waitedForYouTube`). But a load
+ * that is never answered has to be sent again (D-081), and the end of the run waits for that and
+ * fails without it (`awaitSentAgain`).
  *
  * Each step's numbers go into `result`, which smoke.ts writes with the rest as `lock`.
  */
 import type { BrowserWindow } from 'electron';
-import type { HostStatus } from '@shared/player-protocol';
+import type { HostStatus, PlayerState } from '@shared/player-protocol';
 import { roundToMs, type SyncReport } from '@shared/sync';
 import { SIMULATED_TRACK, type SongControl } from './now-playing/simulated';
 import { FIXED_TRACK_URI, SMOKE_VIDEO_ID, type FixedMatchController } from './resolver/fixed';
@@ -28,6 +28,7 @@ import {
   IN_STEP_WITHIN_MS,
   judgeOver,
   judgePause,
+  judgeSmallNudges,
   judgeStep,
   observe,
   overNumbers,
@@ -38,7 +39,7 @@ import {
   stepNumbers,
   stepOutcome,
   unansweredLoads,
-  waitedSince,
+  waitedForYouTube,
   type CommandContext,
   type Observation,
   type OverNumbers,
@@ -47,6 +48,7 @@ import {
   type StepVerdict,
   type Truth,
   type UnansweredLoads,
+  type Verdict,
 } from './smoke-sync';
 
 /**
@@ -148,8 +150,11 @@ export interface LockCheck {
   follow(window: BrowserWindow, step: string, from: number): Promise<void>;
   /** The song paused and played, sought, nudged in the window, and taken past the video's end. */
   followTheSong(window: BrowserWindow): Promise<void>;
-  /** The video did not play in a step since `from` (epoch ms) because the player was waiting. */
-  waitedSince(from: number): boolean;
+  /**
+   * Whether the player was waiting for YouTube since `from` (epoch ms), in a step that wanted it in
+   * the state `wanted`: then the step proves nothing.
+   */
+  waited(from: number, wanted: PlayerState): boolean;
   /**
    * The end of the lock's part: waits for a load that is still without an answer to be sent
    * again, and fails a run in which one was not.
@@ -279,6 +284,17 @@ export function createLockCheck(context: LockCheckContext): LockCheck {
     else environment.push(`window-not-on-screen-during-${step}`);
   }
 
+  /** Reports what a step comes to. */
+  async function settle(
+    window: BrowserWindow,
+    step: string,
+    from: number,
+    verdict: Verdict,
+  ): Promise<void> {
+    environment.push(...verdict.environment);
+    await failUnlessOffScreen(window, step, from, verdict.failures);
+  }
+
   async function follow(
     window: BrowserWindow,
     step: string,
@@ -350,7 +366,7 @@ export function createLockCheck(context: LockCheckContext): LockCheck {
     await delay(SONG_PAUSED_MS);
     const paused = pauseNumbers(observations, lockReports, { from: pausedAt, to: Date.now() });
     result.songPaused = paused;
-    await failUnlessOffScreen(window, 'song-paused', pausedAt, judgePause(paused));
+    await settle(window, 'song-paused', pausedAt, judgePause(paused));
     const playedAt = songCommand('play the song', true, (it) => {
       it.play();
     });
@@ -404,6 +420,7 @@ export function createLockCheck(context: LockCheckContext): LockCheck {
         }
         await delay(BETWEEN_PRESSES_MS);
       }
+      // It reports a nudge as soon as it carries it out, also while the player waits.
       const reported = await waitUntil(
         () => lockReports.some((report) => report.at >= pressedAt && report.offsetMs === offsetMs),
         OFFSET_REPORTED_MS,
@@ -411,9 +428,8 @@ export function createLockCheck(context: LockCheckContext): LockCheck {
       if (!reported) await failUnlessOffScreen(window, step, pressedAt, [`${step}-not-applied`]);
       await follow(window, step, pressedAt);
       if (step !== 'small-nudges') continue;
-      const commands = result.steps[step]?.commands ?? [];
-      const unseen = commands.length > 0 && commands.every(([, type]) => type === 'speed');
-      if (!unseen) await failUnlessOffScreen(window, step, pressedAt, [`${step}-not-by-speed`]);
+      const span = { from: pressedAt, to: Date.now() };
+      await settle(window, step, pressedAt, judgeSmallNudges(observations, lockReports, span));
     }
 
     await videoOver(window, song, match);
@@ -460,14 +476,14 @@ export function createLockCheck(context: LockCheckContext): LockCheck {
       stageReads: { reads: 0, together: 0 },
     };
     result.videoOver = step;
-    const overFailures = judgeOver(numbers);
+    const verdict = judgeOver(numbers);
     if (numbers.msToOver !== null) {
       if (stageMeanwhile.playerHidden !== true) {
-        overFailures.push('player-shown-past-the-video-end');
+        verdict.failures.push('player-shown-past-the-video-end');
       }
-      if (!stageMeanwhile.message) overFailures.push('no-message-past-the-video-end');
+      if (!stageMeanwhile.message) verdict.failures.push('no-message-past-the-video-end');
     }
-    await failUnlessOffScreen(window, 'video-over', setAt, overFailures);
+    await settle(window, 'video-over', setAt, verdict);
 
     // Back into the video: it is loaded again, in step.
     if (await readyFor(window, 'back-into-video')) {
@@ -521,13 +537,15 @@ export function createLockCheck(context: LockCheckContext): LockCheck {
         steadyMs: START_STEADY_MS,
         afterCommand: false,
       });
-      if (result.steps.start?.msToLocked === null) {
-        await failUnlessOffScreen(window, 'start', first.sampledAt, ['never-locked']);
-      }
+      const start = result.steps.start;
+      if (start?.msToLocked !== null) return;
+      if (start.waited) environment.push('slow-network-before-locked');
+      else await failUnlessOffScreen(window, 'start', first.sampledAt, ['never-locked']);
     },
     follow: (window, step, from) => follow(window, step, from),
     followTheSong,
-    waitedSince: (from) => waitedSince(observations, from),
+    waited: (from, wanted) =>
+      waitedForYouTube(observations, lockReports, { from, to: Date.now() }, wanted),
     async awaitSentAgain(window) {
       const now = (): UnansweredLoads => unansweredLoads(observations, lockReports);
       const from = Date.now();
