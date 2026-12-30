@@ -28,8 +28,8 @@
 }
 
 /*
- * The look of every window, soft glass (D-077, D-078). A window sets its accent and its base from the
- * song's cover or from the theme (art/useWindowColours.ts); these are for one without either.
+ * The look of every window, soft glass (D-077, D-078). A window sets its accent and its base from
+ * the song's cover or from the theme (art/useWindowColours.ts); these are for one without either.
  */
 :root {
   /* For state only: a pressed button, the progress line, the focus ring. Never for text. */

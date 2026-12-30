@@ -1,12 +1,12 @@
 /**
- * The window, over a blurred copy of the album art, or the theme's colours. From the top: the title bar's row, the player
- * stage with room for the cover and the lyrics at its sides (layout.ts), the now-playing strip with
- * a drawer for the controls of the video and its sync, and the debug panel if the settings ask for
- * it. Each has its own place in a grid, so nothing is drawn over the player (CLAUDE.md, YouTube
- * rules). Full screen and the mini player are the same page with fewer rows: the player must stay
- * where it is in the tree, or its frame would load again. In full screen the strip comes and goes
- * (strip-presence.ts), beside or under the video, or over its foot where there is no other place
- * (strip-place.ts, D-074).
+ * The window, over a blurred copy of the album art or the theme's colours. From the top: the title
+ * bar's row, the player stage with room for the cover and the lyrics at its sides (layout.ts), the
+ * now-playing strip with a drawer for the controls of the video and its sync, and the debug panel
+ * if the settings ask for it. Each has its own place in a grid, so nothing is drawn over the player
+ * (CLAUDE.md, YouTube rules). Full screen and the mini player are the same page with fewer rows:
+ * the player must stay where it is in the tree, or its frame would load again. In full screen the
+ * strip comes and goes (strip-presence.ts), beside or under the video, or over its foot where there
+ * is no other place (strip-place.ts, D-074).
  *
  * The video is the one the resolver in the main process matched to the song (useMatch), and the
  * sync lock (useSyncLock) keeps it with the song: it alone tells the player what to do. With no
