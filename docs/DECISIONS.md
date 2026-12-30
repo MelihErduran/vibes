@@ -1174,3 +1174,30 @@ Melih approved a mockup and its values on 2026-12-28. Only the main window has t
 - **YouTube's logo is free now,** which D-074 says the strip covers: seen at 1280, 1440 and 1920 px. "More videos" is free from 1440 px up. At 1280 the plate covers its words.
 
 **What it costs in the normal window:** the strip gets narrower when Lyrics is pressed, so its buttons move, by 327 px in a window of 1280. That follows from the second choice.
+
+## D-078 · 2026-12-29 · The other windows and the setup: the main window's soft glass
+
+Settings, the Library, About and every step of the first-run setup now look like the main window (D-077), at Melih's word on 2026-12-29. The glass values in `styles.css` belong to every window, and the ones they replace are gone. The debug panel keeps its plain dark look.
+
+- **One frame for all four** (`window/WindowFrame.tsx`): the backdrop, a row of 40 px in place of the title bar with macOS's own buttons in it, and the page on panels of glass. The three windows are 40 px higher than before, for that row. macOS still lists each window by its own name.
+- **They follow the song that is playing,** as the main window does. The setup's first screens stay on the neutral greys, because no song is read before the terms are accepted.
+- **The accent is for state here too:** a chosen filter, a ticked box, the theme in use, the focus ring. Links and buttons are white, so that nothing to read is in a colour that changes with the song.
+- **The logo with the name** (D-076) is on the setup's first screen, the `terms` step, the About window and at the top of the README, there in black or white by the reader's GitHub theme. In the app it is drawn from the paths of Melih's file, and a test compares the two. The Content Credentials are taken out of these SVGs as well.
+- **`TERMS_VERSION` and the CSP stay as they are.** Each window loads the song's cover from Spotify's image server, which `PRIVACY.md` names, and sends nothing the main window does not send.
+- **The main window did not change:** the styles and the places of everything in the normal window, with the drawer open and in the mini player were compared with those from before, and are the same.
+
+**Not seen:** macOS's window buttons on the three windows. The pictures were taken from the page, which does not include them.
+
+## D-079 · 2026-12-29 · Themes: the album art, five fixed ones, and a colour of one's own
+
+Melih's decisions on 2026-12-29: the album art stays the default. Beside it are a neutral graphite and four colours, and a field for any colour, whose lightness the app adjusts. There is no light theme. The theme colours every window, and is chosen at the top of Settings.
+
+- **A theme is one colour,** and the accent, the window's base and a soft light behind the panels are made from it by one rule (`art/theme-colours.ts`, pure). The four colours are hues of equal lightness and strength in OKLCH, so none is louder than another: blue 252, green 158, amber 75 and rose 8 degrees. Their accent is as light as the one a cover gives (D-077).
+- **With a theme the cover is not behind the window,** because it would clash with the theme's colours. It shows everywhere else it did. "Album art" works exactly as before.
+- **One's own colour keeps its hue.** Its accent is made lighter up to .81 where it is darker than that, and stays as picked where it is lighter, up to .93. Without that, a dark blue would vanish on its own pressed button. A colour that a display cannot show at that lightness gives up some of its strength, not its hue.
+- **What stays readable is tested, not judged by eye:** `theme-colours.test.ts` reads the glass values from `styles.css` and works out the contrast on the lightest spot of a window, for every fixed theme, 228 colours of one's own, and nine covers of one plain colour. Text has at least 4.5, and marks of state at least 3. The soft light has a lightness of .28; at .32 the test fails.
+- **Kept as a setting,** `theme` in the store, with the colour picked last beside the name, so that it is still there after another theme. A value this version does not know falls back to the album art. No migration.
+- **The player stays** when the theme changes: only YouTube's controls are in the app's key (D-051). In the running demo, with all four windows open, every tile changed all of them within 120 ms, and the video played on in the same frame without a load, a pause or a seek. The choice was there after a restart.
+- **Nothing new is read or sent,** so `TERMS_VERSION` stays as it is: `PRIVACY.md` says that settings are kept on the Mac.
+
+**Open, for Melih:** the themes' names and the words around them (`settings-text.ts`), and the colours themselves (`THEMES` in `theme-colours.ts`). Amber is close to the colour of a message that needs attention. The colour field opens macOS's or Chromium's own picker, which was not tried by hand.
