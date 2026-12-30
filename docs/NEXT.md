@@ -125,6 +125,7 @@ D-058 refers to these by number.
 - **Demo mode** shows "Wrong video" and the pin field, which do nothing for a demo song (D-070).
 - **The Library** cannot remove a song, look one up again while it is not playing, or act on several songs at once (D-066). A song whose stored videos have expired shows what is left of them until it plays again.
 
+- **Contrast in the main window over a pale cover** (D-079): the strip's small tag has 4.3 instead of 4.5 on some displays, and a pressed icon under the mouse about 2.9 instead of 3.
 - **The strip's buttons move** when Lyrics is pressed in the normal window, because the strip gets narrower (D-077). In a window under about 730 px with the lyrics open, the song's clock gives way to the buttons, and in the demo its name.
 - **"More videos"** in YouTube's player is partly under the strip in full screen on a 16:9 display narrower than 1440 px, for the first 4 s of a video (D-077).
 - **No real song has shown a loose clip yet.** None of the ten fixtures has one; the behaviour is tested against the simulated player only (D-049).
