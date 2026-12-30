@@ -52,6 +52,8 @@
  * check failed. 3: inconclusive, because the window was not really on screen (another Space, a
  * full-screen app in front, a locked screen), which this check needs, or because the network
  * was too slow to tell the lock's doing from its own (smoke-sync.ts says how that is decided).
+ * A load that YouTube never answers is the network's doing too, but the lock has to send it again
+ * (D-081): a run in which it does not fails.
  * `scripts/smoke.mjs` runs it against the dev server, the built bundles, and the packaged .app.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -252,7 +254,7 @@ export function createSmoke(outFile: string): Smoke {
    * drift is set beside the lock's for each step.
    */
   const sync = { reports: 0, last: null as SyncReport | null, lockedDriftMs: [] as number[] };
-  /** Videos loaded into the player so far. */
+  /** Videos loaded into the player so far, each once however often it was sent. */
   let loads = 0;
   /** Moves of the mouse made by the check. */
   let mouseMoves = 0;
@@ -345,7 +347,8 @@ export function createSmoke(outFile: string): Smoke {
     }
     const { command } = report;
     if (command !== null) {
-      if (command.type === 'load') loads += 1;
+      // One sent again for want of an answer (D-081) is the network's doing, not the view's.
+      if (command.type === 'load' && command.reason !== 'stalled') loads += 1;
       const where = command.seconds === null ? '' : ` ${command.seconds.toFixed(2)} s`;
       note(`sync: ${command.type}${where} (${command.reason})`);
     }
@@ -354,6 +357,17 @@ export function createSmoke(outFile: string): Smoke {
       note(`sync: ${report.phase}`);
     }
     lock.report(report);
+  }
+
+  /**
+   * Whether a video that did not play in a step since `from` was waiting for YouTube. The run then
+   * proves nothing about the step, as in the lock's own (smoke-sync.ts), and says so. What the app
+   * has to do about it, sending the load again, is judged at the end (`lock.awaitSentAgain`).
+   */
+  function blamedOnTheNetwork(wait: Wait, from: number, step: string): boolean {
+    if (wait !== 'timeout' || !lock.waitedSince(from)) return false;
+    environment.push(`slow-network-${step}`);
+    return true;
   }
 
   /** Writes the result, with whatever the steps found so far, and ends the app. */
@@ -572,7 +586,9 @@ export function createSmoke(outFile: string): Smoke {
     if (left || !(await onScreenNow(window))) {
       environment.push('window-not-on-screen-in-full-window');
     } else {
-      if (played !== 'met') failures.push('did-not-play-in-full-window');
+      if (played !== 'met' && !blamedOnTheNetwork(played, startedStepAt, 'in-full-window')) {
+        failures.push('did-not-play-in-full-window');
+      }
       if (step.interruptions.length > 0) failures.push('resizing-interrupted-the-video');
       // These go by what the strip did, and that waits while macOS has the window hidden.
       if (!shownFirst || !step.stripUnderPlayer) failures.push('strip-did-not-show');
@@ -739,7 +755,9 @@ export function createSmoke(outFile: string): Smoke {
           // `show`: macOS says the window cannot be seen, and the app is right not to play
           // (D-015). Only when both say it can be seen is not playing a failure.
           if (pageAfterwards === 'visible' && showHideNow() === 'show') {
-            failures.push(`did-not-resume-after-${name}`);
+            if (!blamedOnTheNetwork(resumed, cameBackAt, `after-${name}`)) {
+              failures.push(`did-not-resume-after-${name}`);
+            }
           } else if (name === 'covered' && pageAfterwards === 'visible') {
             // Uncovering changed nothing about the window, it was on screen before, and the
             // page says it is on screen again: macOS sent no `show`. That is the way the app's
@@ -793,7 +811,9 @@ export function createSmoke(outFile: string): Smoke {
           // The same reasoning as after the off-screen steps: only a window macOS says can be
           // seen has to play.
           if ((await pageVisibility(window)) === 'visible' && showHideNow() === 'show') {
-            failures.push('did-not-play-when-the-video-came-back');
+            if (!blamedOnTheNetwork(resumed, givenBackAt, 'when-the-video-came-back')) {
+              failures.push('did-not-play-when-the-video-came-back');
+            }
           } else {
             environment.push('window-not-on-screen-after-no-video');
           }
@@ -817,6 +837,7 @@ export function createSmoke(outFile: string): Smoke {
       for (const mode of ['mini', 'normal'] as const) {
         note(`smoke: ${mode} window`);
         const loadsBefore = loads;
+        const changedAt = Date.now();
         view.setMode(mode);
         const played = await until(playedFor(2), RESUME_TIMEOUT_MS);
         const player = await playerBox(window);
@@ -827,7 +848,9 @@ export function createSmoke(outFile: string): Smoke {
         }
         if (played !== 'met') {
           if ((await pageVisibility(window)) === 'visible' && showHideNow() === 'show') {
-            failures.push(`did-not-play-in-${mode}-window`);
+            if (!blamedOnTheNetwork(played, changedAt, `in-${mode}-window`)) {
+              failures.push(`did-not-play-in-${mode}-window`);
+            }
           } else environment.push(`window-not-on-screen-in-${mode}-window`);
         }
         if (loads !== loadsBefore) failures.push(`player-reloaded-for-${mode}-window`);
@@ -838,6 +861,9 @@ export function createSmoke(outFile: string): Smoke {
     if (started === 'met' && view !== undefined && tryFullScreen) {
       await fullScreen(window, view);
     }
+
+    // A load that YouTube has not answered: the lock has to send it again.
+    if (started === 'met') await lock.awaitSentAgain(window);
 
     // 8. The store works in this build. Whatever the window did, this proves or fails alone.
     if (storeProbe === undefined) failures.push('store-not-opened');

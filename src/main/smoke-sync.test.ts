@@ -14,6 +14,8 @@ import {
   overNumbers,
   pauseNumbers,
   saysWhereVideoIs,
+  SENT_AGAIN_AFTER_MS,
+  SENT_AGAIN_MARGIN_MS,
   SLOW_LAG_MS,
   SLOW_START_MS,
   songPositionAt,
@@ -22,6 +24,8 @@ import {
   stepNumbers,
   stepOutcome,
   trueDriftMs,
+  unansweredLoads,
+  waitedSince,
   type Observation,
   type SongReading,
   type StepNumbers,
@@ -368,6 +372,99 @@ describe('stepOutcome', () => {
     expect(stepOutcome('nudge', 'slow-network')).toEqual({
       failure: null,
       environment: 'slow-network-after-nudge',
+    });
+  });
+});
+
+describe('waitedSince', () => {
+  const inState = (...states: HostStatus['state'][]) =>
+    states.map((state, i) => seen(i * 1_000, { state }, null));
+
+  it('is a player that waits still, or did as the step began', () => {
+    const from = T0 + 500;
+    expect(waitedSince(inState('playing', 'buffering'), from)).toBe(true);
+    expect(waitedSince(inState('buffering', 'unstarted'), from)).toBe(true);
+    expect(waitedSince(inState('buffering', 'playing'), from)).toBe(true);
+  });
+
+  it('is not one that stands paused, or that nothing kept waiting', () => {
+    const from = T0 + 500;
+    expect(waitedSince(inState('buffering', 'paused'), from)).toBe(false);
+    expect(waitedSince(inState('playing', 'playing'), from)).toBe(false);
+    expect(waitedSince([], from)).toBe(false);
+  });
+});
+
+describe('unansweredLoads', () => {
+  const load = (ms: number, seq: number, reason: SyncCommandReport['reason'] = 'load') =>
+    report(ms, 'loading', { command: command(seq, 'load', reason, 53) });
+  /** The player waiting for an answer, once a second, as the main process hears of it. */
+  const waiting = (fromMs: number, toMs: number, seq: number, patch: Partial<HostStatus> = {}) =>
+    Array.from({ length: Math.floor((toMs - fromMs) / 1000) + 1 }, (_, i) =>
+      seen(
+        fromMs + i * 1000,
+        { seq, state: 'buffering', videoTime: 0, duration: 0, ...patch },
+        null,
+      ),
+    );
+  const [first = 0, second = 0, third = 0] = SENT_AGAIN_AFTER_MS;
+
+  it('finds nothing in a run whose loads were answered, however slow the video was', () => {
+    const observations = [
+      ...waiting(50, 4_050, 1),
+      ...waiting(5_050, 60_050, 1, { duration: 200 }),
+    ];
+    expect(unansweredLoads(observations, [load(0, 1)])).toEqual({
+      sentAgain: 0,
+      leftWaiting: false,
+      pending: false,
+    });
+  });
+
+  it('fails a lock that leaves a load without an answer', () => {
+    const until = (ms: number) => unansweredLoads(waiting(50, ms, 1), [load(0, 1)]);
+    expect(until(first)).toMatchObject({ leftWaiting: false, pending: true });
+    expect(until(first + SENT_AGAIN_MARGIN_MS + 1_050)).toMatchObject({ leftWaiting: true });
+    // A seek does not make up for it, although the player then says something else.
+    const sought = [
+      ...waiting(50, 5_050, 1),
+      ...waiting(5_100, first + 4_100, 2, { state: 'unstarted' }),
+    ];
+    const seek = report(5_060, 'settling', { command: command(2, 'seek', 'offset-changed', 53) });
+    expect(unansweredLoads(sought, [load(0, 1), seek])).toMatchObject({ leftWaiting: true });
+  });
+
+  it('is content with a lock that sends it again in time, three times at most', () => {
+    const at = [0, first, first + second, first + second + third].map((ms, i) => ms + i * 50);
+    const reports = at.map((ms, i) => load(ms, i + 1, i === 0 ? 'load' : 'stalled'));
+    const observations = at.flatMap((ms, i) =>
+      waiting(ms + 50, (at[i + 1] ?? ms + 90_000) - 1, i + 1),
+    );
+    expect(unansweredLoads(observations, reports)).toEqual({
+      sentAgain: 3,
+      leftWaiting: false,
+      pending: false,
+    });
+  });
+
+  it('starts over when the song was paused or the window away', () => {
+    const observations = waiting(50, 16_050, 1);
+    const reports = [load(0, 1), report(6_000, 'paused'), report(8_000, 'settling')];
+    expect(unansweredLoads(observations, reports)).toMatchObject({
+      leftWaiting: false,
+      pending: true,
+    });
+  });
+
+  it('says nothing of a player that was stopped', () => {
+    const observations = waiting(50, 30_050, 2, { state: 'unstarted' });
+    const reports = [
+      load(-5_000, 1),
+      report(0, 'idle', { command: command(2, 'stop', 'no-video') }),
+    ];
+    expect(unansweredLoads(observations, reports)).toMatchObject({
+      leftWaiting: false,
+      pending: false,
     });
   });
 });

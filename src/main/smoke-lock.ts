@@ -12,6 +12,10 @@
  *   "Reset" are pressed in the window, and the video ends before the song. The small nudges must
  *   move the video without a seek (D-064).
  *
+ * A step in which the player waited for YouTube proves nothing. But a load that is never answered
+ * has to be sent again (D-081), and the end of the run waits for that and fails without it
+ * (`awaitSentAgain`).
+ *
  * Each step's numbers go into `result`, which smoke.ts writes with the rest as `lock`.
  */
 import type { BrowserWindow } from 'electron';
@@ -28,9 +32,13 @@ import {
   observe,
   overNumbers,
   pauseNumbers,
+  SENT_AGAIN_AFTER_MS,
+  SENT_AGAIN_MARGIN_MS,
   STOP_WITHIN_MS,
   stepNumbers,
   stepOutcome,
+  unansweredLoads,
+  waitedSince,
   type CommandContext,
   type Observation,
   type OverNumbers,
@@ -38,6 +46,7 @@ import {
   type StepNumbers,
   type StepVerdict,
   type Truth,
+  type UnansweredLoads,
 } from './smoke-sync';
 
 /**
@@ -102,6 +111,8 @@ export interface LockResult {
   steps: Record<string, StepNumbers & { verdict: StepVerdict }>;
   songPaused: PauseNumbers | null;
   videoOver: VideoOverStep | null;
+  /** The loads that YouTube did not answer; null if the run ended before they were judged. */
+  unanswered: UnansweredLoads | null;
 }
 
 /** What the lock's steps need from the rest of the check. */
@@ -137,6 +148,13 @@ export interface LockCheck {
   follow(window: BrowserWindow, step: string, from: number): Promise<void>;
   /** The song paused and played, sought, nudged in the window, and taken past the video's end. */
   followTheSong(window: BrowserWindow): Promise<void>;
+  /** The video did not play in a step since `from` (epoch ms) because the player was waiting. */
+  waitedSince(from: number): boolean;
+  /**
+   * The end of the lock's part: waits for a load that is still without an answer to be sent
+   * again, and fails a run in which one was not.
+   */
+  awaitSentAgain(window: BrowserWindow): Promise<void>;
   readonly result: LockResult;
   /** YouTube's `ended` was reported: the lock is meant to stop every video before its end. */
   everEnded(): boolean;
@@ -161,7 +179,13 @@ export function createLockCheck(context: LockCheckContext): LockCheck {
   let songPlaying = true;
   let songSince = Number.NEGATIVE_INFINITY;
   let ended = false;
-  const result: LockResult = { latencyMs: null, steps: {}, songPaused: null, videoOver: null };
+  const result: LockResult = {
+    latencyMs: null,
+    steps: {},
+    songPaused: null,
+    videoOver: null,
+    unanswered: null,
+  };
 
   const changed = (): void => {
     for (const listener of changeListeners) listener();
@@ -503,6 +527,20 @@ export function createLockCheck(context: LockCheckContext): LockCheck {
     },
     follow: (window, step, from) => follow(window, step, from),
     followTheSong,
+    waitedSince: (from) => waitedSince(observations, from),
+    async awaitSentAgain(window) {
+      const now = (): UnansweredLoads => unansweredLoads(observations, lockReports);
+      const from = Date.now();
+      if (now().pending) note('smoke: wait for the load to be sent again');
+      const longest = Math.max(...SENT_AGAIN_AFTER_MS) + SENT_AGAIN_MARGIN_MS;
+      await waitUntil(() => !now().pending || now().leftWaiting, longest);
+      result.unanswered = now();
+      if (result.unanswered.leftWaiting) {
+        await failUnlessOffScreen(window, 'unanswered-load', from, [
+          'unanswered-load-not-sent-again',
+        ]);
+      }
+    },
     result,
     everEnded: () => ended,
   };

@@ -390,6 +390,22 @@ export type StepVerdict =
   /** One of the others, while a command was slow to play or landed far behind: the network. */
   | 'slow-network';
 
+/** Whether the player waits for something from YouTube, rather than being paused or stopped. */
+export function isWaiting(state: PlayerState | null): boolean {
+  return state === 'buffering' || state === 'unstarted';
+}
+
+/**
+ * Whether a video that did not play since `from` was waiting for YouTube, which says something
+ * about the network and nothing about the app: the player waits still, or it was waiting as the
+ * step began and plays by now. One that stands paused has another reason.
+ */
+export function waitedSince(observations: readonly Observation[], from: number): boolean {
+  const last = observations.at(-1)?.status.state ?? null;
+  const before = observations.findLast(({ status }) => status.sampledAt < from);
+  return isWaiting(last) || (last === 'playing' && isWaiting(before?.status.state ?? null));
+}
+
 export function judgeStep(numbers: StepNumbers, withinMs = IN_STEP_WITHIN_MS): StepVerdict {
   const inTime = numbers.msToInStep !== null && numbers.msToInStep <= withinMs;
   const steady = numbers.drift === null || isInStep(numbers.drift.median);
@@ -406,9 +422,9 @@ export function judgeStep(numbers: StepNumbers, withinMs = IN_STEP_WITHIN_MS): S
  */
 function isSlowNetwork(numbers: StepNumbers): boolean {
   if (numbers.moves.length > MAX_MOVES_FOR_THE_NETWORK) return false;
-  const loading = numbers.lastState === 'buffering' || numbers.lastState === 'unstarted';
+  const waiting = isWaiting(numbers.lastState);
   return numbers.moves.some((move) => {
-    if (move.msToPlaying === null) return loading && numbers.ms - move.sentMs > SLOW_START_MS;
+    if (move.msToPlaying === null) return waiting && numbers.ms - move.sentMs > SLOW_START_MS;
     if (move.msToPlaying > SLOW_START_MS) return true;
     return move.type !== 'play' && move.lagMs !== null && move.lagMs > SLOW_LAG_MS[move.type];
   });
@@ -430,6 +446,72 @@ export function stepOutcome(
     case 'not-playing':
       return { failure: `${verdict}-after-${step}`, environment: null };
   }
+}
+
+// ---- A load that YouTube does not answer -------------------------------------------------------
+
+/**
+ * How long a load may go without an answer before the lock has to send it again: the first time,
+ * the second and the third (D-081). After that it is right to leave it. A slow network explains a
+ * player that waits, and never a lock that leaves it waiting for longer than this.
+ */
+export const SENT_AGAIN_AFTER_MS: readonly number[] = [8_000, 16_000, 32_000];
+
+/** ...and this much more, as the check hears of a waiting player only about once a second. */
+export const SENT_AGAIN_MARGIN_MS = 2_000;
+
+/** The lock's phases in which the video is to play, and so has to be loaded again. */
+const TO_PLAY: ReadonlySet<SyncPhase> = new Set(['before-start', 'loading', 'settling', 'loose']);
+
+export interface UnansweredLoads {
+  /** How many loads the lock sent again for want of an answer. */
+  sentAgain: number;
+  /** A load was left without an answer for longer than the lock may leave it. */
+  leftWaiting: boolean;
+  /** The last load is not answered, and is still to be sent again. */
+  pending: boolean;
+}
+
+/**
+ * The loads of a run that YouTube did not answer: until it has, the player has no length for the
+ * video. Each is timed from the first report that says so, over again when the window went away or
+ * the song was paused.
+ */
+export function unansweredLoads(
+  observations: readonly Observation[],
+  reports: readonly SyncReport[],
+): UnansweredLoads {
+  const moments = [
+    ...reports.map((report) => ({ at: report.at, report })),
+    ...observations.map(({ status }) => ({ at: status.sampledAt, status })),
+  ].sort((a, b) => a.at - b.at);
+  const found: UnansweredLoads = { sentAgain: 0, leftWaiting: false, pending: false };
+  let loadSeq = Number.POSITIVE_INFINITY;
+  let retries = 0;
+  let since: number | null = null;
+  let toPlay = false;
+  for (const moment of moments) {
+    if ('report' in moment) {
+      const { command, phase } = moment.report;
+      toPlay = TO_PLAY.has(phase);
+      if (!toPlay) since = null;
+      if (command?.type !== 'load') continue;
+      const again = command.reason === 'stalled';
+      loadSeq = command.seq;
+      retries = again ? retries + 1 : 0;
+      since = null;
+      if (again) found.sentAgain += 1;
+      continue;
+    }
+    const { status, at } = moment;
+    if (!toPlay || status.seq < loadSeq) continue;
+    since = status.duration === 0 && isWaiting(status.state) ? (since ?? at) : null;
+    const mayWaitMs = SENT_AGAIN_AFTER_MS[retries];
+    if (since === null || mayWaitMs === undefined) continue;
+    if (at - since > mayWaitMs + SENT_AGAIN_MARGIN_MS) found.leftWaiting = true;
+  }
+  found.pending = since !== null && retries < SENT_AGAIN_AFTER_MS.length;
+  return found;
 }
 
 // ---- The song paused ---------------------------------------------------------------------------
