@@ -12,6 +12,7 @@ import { formatOffset } from '../sync/sync-text';
 import type { LibraryFilter } from './library-view';
 
 export const LIBRARY_TEXT = {
+  title: 'Library',
   search: 'Search songs, artists and videos',
   filters: 'Which songs to list',
   loading: 'Reading the library…',

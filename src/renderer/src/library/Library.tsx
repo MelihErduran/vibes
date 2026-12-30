@@ -46,7 +46,7 @@ export function Library() {
       <header className="library-bar">
         <input
           type="search"
-          className="library-search"
+          className="field library-search"
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
@@ -75,19 +75,21 @@ export function Library() {
       </header>
 
       {state.status === 'ready' && listed.length > 0 ? (
-        <ul className="library-list">
-          {listed.map((song) => (
-            <SongRow
-              key={song.trackUri}
-              song={song}
-              isOpen={Object.hasOwn(state.open, song.trackUri)}
-              detail={state.open[song.trackUri] ?? null}
-              open={open}
-              close={close}
-              act={act}
-            />
-          ))}
-        </ul>
+        <div className="library-songs panel">
+          <ul className="library-list scroller">
+            {listed.map((song) => (
+              <SongRow
+                key={song.trackUri}
+                song={song}
+                isOpen={Object.hasOwn(state.open, song.trackUri)}
+                detail={state.open[song.trackUri] ?? null}
+                open={open}
+                close={close}
+                act={act}
+              />
+            ))}
+          </ul>
+        </div>
       ) : (
         <Empty library={library} />
       )}
@@ -106,9 +108,9 @@ export function Library() {
 function Empty({ library: { state, reload } }: { library: LibraryBridge }) {
   if (state.status === 'failed') {
     return (
-      <div className="library-empty" role="status">
+      <div className="library-empty panel" role="status">
         <p data-bad="true">{LIBRARY_TEXT.failed}</p>
-        <button type="button" onClick={reload}>
+        <button type="button" className="text-button" onClick={reload}>
           {LIBRARY_TEXT.retry}
         </button>
       </div>
@@ -121,7 +123,7 @@ function Empty({ library: { state, reload } }: { library: LibraryBridge }) {
         ? LIBRARY_TEXT.empty
         : LIBRARY_TEXT.noneListed;
   return (
-    <div className="library-empty" role="status">
+    <div className="library-empty panel" role="status">
       <p>{text}</p>
     </div>
   );
@@ -262,6 +264,7 @@ function VideoRow({ trackUri, video, busy, run }: VideoRowProps) {
         {actions.use !== null && (
           <button
             type="button"
+            className="text-button text-button-small"
             disabled={busy}
             onClick={() => {
               void run(() => window.vibes.pinInLibrary(trackUri, videoId));
@@ -273,6 +276,7 @@ function VideoRow({ trackUri, video, busy, run }: VideoRowProps) {
         {actions.unpin && (
           <button
             type="button"
+            className="text-button text-button-small"
             disabled={busy}
             onClick={() => {
               void run(() => window.vibes.unpinInLibrary(trackUri));
@@ -283,6 +287,7 @@ function VideoRow({ trackUri, video, busy, run }: VideoRowProps) {
         )}
         <button
           type="button"
+          className="text-button text-button-small"
           disabled={busy}
           onClick={() => {
             const turnedDown = actions.turnDown === 'Wrong video';
@@ -293,6 +298,7 @@ function VideoRow({ trackUri, video, busy, run }: VideoRowProps) {
         </button>
         <button
           type="button"
+          className="text-button text-button-small"
           onClick={() => {
             window.vibes.openOnYouTube(videoId);
           }}
@@ -316,6 +322,7 @@ function VideoRow({ trackUri, video, busy, run }: VideoRowProps) {
           {offset.origin === 'user' && (
             <button
               type="button"
+              className="text-button text-button-small"
               disabled={busy}
               title={SYNC_TEXT.reset.title}
               onClick={() => {
@@ -367,7 +374,7 @@ function PinForm({ trackUri, busy, run }: PinFormProps) {
       }}
     >
       <input
-        className="field-wide"
+        className="field field-wide"
         value={draft}
         onChange={(event) => {
           setDraft(event.target.value);
@@ -382,7 +389,7 @@ function PinForm({ trackUri, busy, run }: PinFormProps) {
         autoCorrect="off"
         autoCapitalize="off"
       />
-      <button type="submit" disabled={busy || draft.trim() === ''}>
+      <button type="submit" className="text-button" disabled={busy || draft.trim() === ''}>
         Pin
       </button>
       {(note !== null || checking) && (

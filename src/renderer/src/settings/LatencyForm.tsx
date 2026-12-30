@@ -55,7 +55,7 @@ export function LatencyForm({ seconds }: LatencyFormProps) {
       <input
         id={id}
         type="number"
-        className="field-number"
+        className="field field-number"
         min={0}
         max={MAX_LATENCY_MS}
         step={1}

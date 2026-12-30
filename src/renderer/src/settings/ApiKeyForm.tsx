@@ -85,7 +85,7 @@ export function ApiKeyForm({ status, refusal }: ApiKeyFormProps) {
         <input
           name="key"
           type="password"
-          className="field-wide"
+          className="field field-wide"
           onChange={() => {
             setNote(null);
           }}
@@ -96,13 +96,14 @@ export function ApiKeyForm({ status, refusal }: ApiKeyFormProps) {
           autoComplete="off"
         />
         {status === 'rejected' && (
-          <button type="button" disabled={busy} onClick={checkAgain}>
+          <button type="button" className="text-button" disabled={busy} onClick={checkAgain}>
             {KEY_GUIDE_TEXT.checkAgain}
           </button>
         )}
         {status !== 'missing' && (
           <button
             type="button"
+            className="text-button"
             disabled={busy}
             onClick={() => {
               window.vibes.clearApiKey();

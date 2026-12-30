@@ -14,6 +14,7 @@ export function KeyGuide() {
             <span>{text}</span>
             <button
               type="button"
+              className="text-button text-button-small"
               onClick={() => {
                 window.vibes.openHelp(topic);
               }}

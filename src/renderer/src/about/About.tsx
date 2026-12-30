@@ -4,8 +4,8 @@
  * about-text.ts.
  */
 import { useEffect, useState } from 'react';
-import { APP_NAME } from '@shared/app-identity';
 import type { AppInfo } from '@shared/ipc';
+import { Logo } from '../icons/Logo';
 import {
   ABOUT_TEXT,
   CREDIT_LINKS,
@@ -29,23 +29,25 @@ export function About() {
   }, []);
 
   return (
-    <main className="settings about">
-      <section>
-        <h1>{APP_NAME}</h1>
-        <p className="field-help">{info === null ? '\u00a0' : versionLine(info)}</p>
+    <main className="settings about scroller">
+      <section className="about-head">
+        <h1>
+          <Logo />
+        </h1>
         <p>{ABOUT_TEXT.tagline}</p>
+        <p className="field-note">{info === null ? '\u00a0' : versionLine(info)}</p>
       </section>
-      <section>
+      <section className="panel">
         <h2>YouTube</h2>
         <p>{ABOUT_TEXT.youtube}</p>
         <Links links={POLICY_LINKS} />
       </section>
-      <section>
+      <section className="panel">
         <h2>Credits</h2>
         <p>{ABOUT_TEXT.credits}</p>
         <Links links={CREDIT_LINKS} />
       </section>
-      <section>
+      <section className="panel">
         <p>{ABOUT_TEXT.notAffiliated}</p>
         <p>{ABOUT_TEXT.license}</p>
         <Links links={PROJECT_LINKS} />

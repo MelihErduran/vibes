@@ -19,6 +19,6 @@ export function createAboutWindow(options: AboutWindowOptions): SideWindow {
     hash: ABOUT_HASH,
     title: `About ${APP_NAME}`,
     width: 440,
-    height: 560,
+    height: 600,
   });
 }

@@ -19,7 +19,7 @@ export function createLibraryWindow(options: LibraryWindowOptions): SideWindow {
     hash: LIBRARY_HASH,
     title: `${APP_NAME} Library`,
     width: 760,
-    height: 640,
-    minimum: { width: 520, height: 360 },
+    height: 680,
+    minimum: { width: 520, height: 400 },
   });
 }

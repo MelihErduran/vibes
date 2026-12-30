@@ -33,7 +33,7 @@ const LEAST_LIGHTNESS = ACCENT_LIGHTNESS;
 const MOST_LIGHTNESS = 0.93;
 /** The lightest a window gets behind its panels. */
 const GLOW_LIGHTNESS = 0.28;
-const GLOW_MAX_CHROMA = 0.09;
+const GLOW_MAX_CHROMA = 0.075;
 
 /** Null for the album art, whose colours are the cover's. */
 export function themeColours({ name, own }: Theme): ThemeColours | null {

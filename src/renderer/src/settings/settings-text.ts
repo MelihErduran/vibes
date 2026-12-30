@@ -2,6 +2,8 @@
 import { HOTKEY_COMMANDS, shortcutText, type Hotkey, type HotkeyCommand } from '@shared/hotkeys';
 import type { HelpTopic } from '@shared/ipc';
 
+export const SETTINGS_TEXT = { title: 'Settings' } as const;
+
 export const HOTKEY_LABELS: Readonly<Record<HotkeyCommand, string>> = {
   'toggle-window': 'Show or hide vibes',
   mini: 'Mini player',

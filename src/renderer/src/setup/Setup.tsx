@@ -6,6 +6,7 @@
  */
 import { useEffect, useState } from 'react';
 import type { SetupStep } from '@shared/app-settings';
+import { Logo } from '../icons/Logo';
 import { describeApiKeyStatus } from '../match/match-text';
 import { useMatch } from '../match/useMatch';
 import { useNowPlaying } from '../now-playing/useNowPlaying';
@@ -33,6 +34,7 @@ export function Setup({ step }: { step: Exclude<SetupStep, 'done'> }) {
   const demo = (
     <button
       type="button"
+      className="text-button"
       onClick={() => {
         window.vibes.startDemo(step);
       }}
@@ -43,7 +45,7 @@ export function Setup({ step }: { step: Exclude<SetupStep, 'done'> }) {
   const finish = (label: string) => (
     <button
       type="button"
-      className="setup-continue"
+      className="text-button text-button-main"
       onClick={() => {
         window.vibes.finishSetupStep(step);
       }}
@@ -53,12 +55,13 @@ export function Setup({ step }: { step: Exclude<SetupStep, 'done'> }) {
   );
 
   return (
-    <div className="setup">
-      <div className="title-bar" />
-      <main className="setup-step" key={step}>
+    <main className="setup scroller">
+      <div className="setup-step panel" key={step}>
         {step === 'welcome' && (
           <>
-            <h1>vibes</h1>
+            <h1>
+              <Logo />
+            </h1>
             <p>{SETUP_TEXT.welcome}</p>
             <p>{SETUP_TEXT.spotify}</p>
             <p>{SETUP_TEXT.terms}</p>
@@ -72,7 +75,9 @@ export function Setup({ step }: { step: Exclude<SetupStep, 'done'> }) {
         )}
         {step === 'terms' && (
           <>
-            <h1>vibes</h1>
+            <h1>
+              <Logo />
+            </h1>
             <p>{SETUP_TEXT.termsChanged}</p>
             <p>{SETUP_TEXT.terms}</p>
             <TermsLinks />
@@ -97,6 +102,7 @@ export function Setup({ step }: { step: Exclude<SetupStep, 'done'> }) {
               {spotify.refused && (
                 <button
                   type="button"
+                  className="text-button"
                   onClick={() => {
                     window.vibes.openHelp('automation-settings');
                   }}
@@ -118,11 +124,13 @@ export function Setup({ step }: { step: Exclude<SetupStep, 'done'> }) {
               <ApiKeyForm status={apiKey} refusal={apiKeyRefusal} />
               <p className="field-help">Key: {describeApiKeyStatus(apiKey)}.</p>
             </div>
-            {finish(apiKey === 'missing' ? SETUP_TEXT.later : 'Done')}
+            <div className="setup-buttons">
+              {finish(apiKey === 'missing' ? SETUP_TEXT.later : 'Done')}
+            </div>
           </>
         )}
-      </main>
-    </div>
+      </div>
+    </main>
   );
 }
 
