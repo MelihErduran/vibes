@@ -50,8 +50,7 @@ function rgb(colour: string): Rgb {
 // ---- What is read and seen in the windows, and on what, from the rules of styles.css ----
 //
 // Not here: a button that is disabled, the debug panel, whose colours are its own, and the strip
-// over a video in full screen (D-077). Nor a pressed icon under the mouse, which is under 3 over a
-// pale cover (D-079, open).
+// over a video in full screen (D-077).
 
 const WHITE: Rgb = [255, 255, 255];
 type Blend = (top: Rgb, share: number, below: Rgb) => Rgb;
@@ -195,6 +194,8 @@ const READ: readonly Shown[] = [
 ];
 
 const PRESSED = ".icon:is([aria-pressed='true'], [aria-expanded='true'])";
+/** Under the mouse: on more of the accent, and so in a lighter one (D-082). */
+const PRESSED_HOVERED = `${PRESSED}:hover`;
 
 /** The contrast of everything that is read, and of every mark, on the lightest spot of a window. */
 function measure(
@@ -220,6 +221,10 @@ function measure(
       ...ROWS.map((row) => contrast(accent, surface(row))),
       // A pressed button: the accent's fill under an icon in the accent, or in its ring.
       contrast(accent, surface([PANEL, PRESSED])),
+      contrast(
+        paint(declared(PRESSED_HOVERED, 'color'), accent).colour,
+        surface([PANEL, PRESSED_HOVERED]),
+      ),
       contrast(accent, surface(['.library-filters'])),
       // The progress line, on its track.
       contrast(accent, surface([PANEL, '.np-progress'])),
@@ -293,6 +298,10 @@ describe('the colours of a theme', () => {
   it('are the graphite ones where the colour cannot be read', () => {
     expect(own('nonsense')).toEqual(fixed('graphite'));
   });
+});
+
+it('gives the dot on a pressed icon under the mouse the colour of the icon', () => {
+  expect(declared(`${PRESSED_HOVERED} .icon-dot`, 'background')).toBe('currentcolor');
 });
 
 describe.each(DISPLAYS)('what stays readable on %s', (_display, over) => {
