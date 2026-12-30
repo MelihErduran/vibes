@@ -14,6 +14,7 @@ import type { NowPlayingSnapshot } from './now-playing';
 import type { HostStatus } from './player-protocol';
 import type { Showing } from './showing';
 import type { SyncReport, SyncSettings } from './sync';
+import type { Theme } from './theme';
 import type { FullVideo, ViewMode, ViewState } from './view';
 
 export const IPC = {
@@ -105,6 +106,8 @@ export const IPC = {
   setYouTubeControls: 'settings:set-youtube-controls',
   /** UI -> main, one way: `(show)`. */
   setDebugPanel: 'settings:set-debug-panel',
+  /** UI -> main, one way: `(theme)`. */
+  setTheme: 'settings:set-theme',
   /** UI -> main, one way: `(command, accelerator | null)`. */
   setHotkey: 'settings:set-hotkey',
   /** UI -> main, one way. */
@@ -343,6 +346,7 @@ export interface VibesBridge {
   setOpenAtLogin(open: boolean): void;
   setYouTubeControls(show: boolean): void;
   setDebugPanel(show: boolean): void;
+  setTheme(theme: Theme): void;
   /** An accelerator by `acceleratorFor` (src/shared/hotkeys.ts), or null for none. */
   setHotkey(command: HotkeyCommand, accelerator: string | null): void;
   /** Every hotkey back to its default. */

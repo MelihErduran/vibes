@@ -9,11 +9,16 @@ import { SETTINGS_HASH, type AppSettings, type SetupStep } from '@shared/app-set
 import type { DemoState } from '@shared/demo';
 import { LIBRARY_HASH } from '@shared/library';
 import { About } from './about/About';
+import { ABOUT_TEXT } from './about/about-text';
 import { App } from './App';
 import { Library } from './library/Library';
+import { LIBRARY_TEXT } from './library/library-text';
 import { Settings } from './settings/Settings';
+import { SETTINGS_TEXT } from './settings/settings-text';
+import { useAppSettings } from './settings/useAppSettings';
 import { Setup } from './setup/Setup';
 import { useBridgeState } from './useBridgeState';
+import { WindowFrame } from './window/WindowFrame';
 
 const get = (): Promise<SetupStep | null> => window.vibes.getSetup();
 const onChange = (listener: (step: SetupStep) => void): (() => void) =>
@@ -23,29 +28,53 @@ const getDemo = (): Promise<DemoState> => window.vibes.getDemo();
 const onDemo = (listener: (state: DemoState) => void): (() => void) =>
   window.vibes.onDemo(listener);
 
-const getSettings = (): Promise<AppSettings> => window.vibes.getAppSettings();
-const onSettings = (listener: (settings: AppSettings) => void): (() => void) =>
-  window.vibes.onAppSettings(listener);
-
 export function Root() {
-  if (location.hash === `#${SETTINGS_HASH}`) return <Settings />;
-  if (location.hash === `#${LIBRARY_HASH}`) return <Library />;
-  if (location.hash === `#${ABOUT_HASH}`) return <About />;
-  return <MainWindow />;
+  const settings = useAppSettings();
+  if (settings === null) return null;
+  const { theme } = settings;
+  switch (location.hash) {
+    case `#${SETTINGS_HASH}`:
+      return (
+        <WindowFrame theme={theme} title={SETTINGS_TEXT.title}>
+          <Settings settings={settings} />
+        </WindowFrame>
+      );
+    case `#${LIBRARY_HASH}`:
+      return (
+        <WindowFrame theme={theme} title={LIBRARY_TEXT.title}>
+          <Library />
+        </WindowFrame>
+      );
+    case `#${ABOUT_HASH}`:
+      return (
+        <WindowFrame theme={theme} title={ABOUT_TEXT.title}>
+          <About />
+        </WindowFrame>
+      );
+    default:
+      return <MainWindow settings={settings} />;
+  }
 }
 
-function MainWindow() {
+function MainWindow({ settings }: { settings: AppSettings }) {
   const step = useBridgeState<SetupStep | null>(null, get, onChange);
-  const settings = useBridgeState<AppSettings | null>(null, getSettings, onSettings);
   const demo = useBridgeState<DemoState | null>(null, getDemo, onDemo);
-  if (step === null || settings === null || demo === null) return null;
-  if (step !== 'done' && !demo.running) return <Setup step={step} />;
-  const { youtubeControls, debugPanel } = settings;
+  if (step === null || demo === null) return null;
+  const { youtubeControls, debugPanel, theme } = settings;
+  if (step !== 'done' && !demo.running) {
+    return (
+      <WindowFrame theme={theme}>
+        <Setup step={step} />
+      </WindowFrame>
+    );
+  }
+  // Only what the player is made with is in the key: a theme changes with the player in place.
   return (
     <App
       key={String(youtubeControls)}
       youtubeControls={youtubeControls}
       debugPanel={debugPanel}
+      theme={theme}
       demo={demo.running ? (step === 'done' ? 'app' : 'setup') : null}
     />
   );

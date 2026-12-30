@@ -19,6 +19,6 @@ export function createSettingsWindow(options: SettingsWindowOptions): SideWindow
     hash: SETTINGS_HASH,
     title: `${APP_NAME} Settings`,
     width: 560,
-    height: 760,
+    height: 800,
   });
 }

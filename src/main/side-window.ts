@@ -1,9 +1,11 @@
 /**
  * A window beside the main one, with the same page, preload and bridge: the page draws what its
  * address asks for (src/renderer/src/Root.tsx). It has no player, so there is still one. Opening
- * it again brings the one there is to the front; closing it closes it.
+ * it again brings the one there is to the front; closing it closes it. The page draws the title
+ * bar's row too, over the window's backdrop, as in the main window (D-078).
  */
 import { BrowserWindow } from 'electron';
+import { WINDOW_BUTTONS } from './window';
 
 export interface SideWindowOptions {
   preload: string;
@@ -43,7 +45,10 @@ export function createSideWindow(options: SideWindowOptions): SideWindow {
         fullscreenable: false,
         show: false,
         title,
-        backgroundColor: '#111114',
+        titleBarStyle: 'hidden',
+        trafficLightPosition: WINDOW_BUTTONS,
+        // The page's own fill without a cover, until it has drawn itself.
+        backgroundColor: '#161618',
         webPreferences: {
           preload,
           contextIsolation: true,
@@ -54,6 +59,10 @@ export function createSideWindow(options: SideWindowOptions): SideWindow {
         },
       });
       window = next;
+      // The page is the same for every window, and so is its title: macOS lists them by this one.
+      next.on('page-title-updated', (event) => {
+        event.preventDefault();
+      });
       next.once('ready-to-show', () => {
         next.show();
       });

@@ -11,6 +11,7 @@ export interface AboutLink {
 }
 
 export const ABOUT_TEXT = {
+  title: 'About vibes',
   tagline: 'Music videos for whatever Spotify is playing.',
   youtube:
     'The videos are YouTube’s, played in YouTube’s own player. By using vibes you agree to ' +

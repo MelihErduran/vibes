@@ -6,5 +6,7 @@ export default defineConfig({
   test: {
     include: ['src/**/*.test.ts'],
     environment: 'node',
+    // Read as text by the test of what stays readable (theme-colours.test.ts); left out by default.
+    css: { include: [/styles\.css/] },
   },
 });

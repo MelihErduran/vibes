@@ -1,6 +1,28 @@
 /** The words of the settings window, and of the key guide it shares with the setup. Pure. */
 import { HOTKEY_COMMANDS, shortcutText, type Hotkey, type HotkeyCommand } from '@shared/hotkeys';
 import type { HelpTopic } from '@shared/ipc';
+import type { ThemeName } from '@shared/theme';
+
+export const SETTINGS_TEXT = { title: 'Settings' } as const;
+
+/** The themes' names and the words around them (D-079). Drafts for Melih to change. */
+export const THEME_LABELS: Readonly<Record<ThemeName, string>> = {
+  'album-art': 'Album art',
+  graphite: 'Graphite',
+  blue: 'Blue',
+  green: 'Green',
+  amber: 'Amber',
+  rose: 'Rose',
+  own: 'Your own',
+};
+
+export const THEME_TEXT = {
+  heading: 'Theme',
+  own: 'Your own colour',
+  help:
+    'Album art takes the colours of the song’s cover. A colour of your own is made lighter ' +
+    'where it has to be, so that everything stays readable.',
+} as const;
 
 export const HOTKEY_LABELS: Readonly<Record<HotkeyCommand, string>> = {
   'toggle-window': 'Show or hide vibes',

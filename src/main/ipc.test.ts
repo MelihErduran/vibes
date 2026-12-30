@@ -9,6 +9,7 @@ import {
 } from '@shared/match';
 import { INITIAL_LYRICS } from '@shared/lyrics';
 import { INITIAL_SHOWING, MAX_LYRICS_SHIFT_SECONDS } from '@shared/showing';
+import { DEFAULT_THEME } from '@shared/theme';
 import { INITIAL_VIEW } from '@shared/view';
 import { INITIAL_SNAPSHOT, type NowPlayingSnapshot } from '@shared/now-playing';
 import {
@@ -288,6 +289,7 @@ describe('registerIpc', () => {
     setOpenAtLogin: vi.fn(),
     setYouTubeControls: vi.fn(),
     setDebugPanel: vi.fn(),
+    setTheme: vi.fn(),
     setHotkey: vi.fn(),
     resetHotkeys: vi.fn(),
     recordHotkey: vi.fn(),
@@ -516,6 +518,7 @@ describe('registerIpc', () => {
       [IPC.setCoverAlways, true],
       [IPC.setYouTubeControls, true],
       [IPC.setDebugPanel, true],
+      [IPC.setTheme, DEFAULT_THEME],
     ];
     for (const [channel, ...args] of messages) {
       call(channel, fromPlayerHost, ...args);
@@ -744,6 +747,14 @@ describe('registerIpc', () => {
     expect(settings.setYouTubeControls).toHaveBeenCalledExactlyOnceWith(true);
     call(IPC.setDebugPanel, fromUi, true);
     expect(settings.setDebugPanel).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it('passes on a theme, and only a whole one', () => {
+    for (const value of [undefined, 'rose', { name: 'rose' }, { name: 'own', own: 'red' }])
+      call(IPC.setTheme, fromUi, value);
+    expectNoAction();
+    call(IPC.setTheme, fromUi, { name: 'own', own: '#102030', more: 1 });
+    expect(settings.setTheme).toHaveBeenCalledExactlyOnceWith({ name: 'own', own: '#102030' });
   });
 
   it('passes on what to show with a song, checked', () => {

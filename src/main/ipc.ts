@@ -37,6 +37,7 @@ import type { NowPlayingSnapshot } from '@shared/now-playing';
 import { isVideoId, isVideoUnplayable, parseHostStatus } from '@shared/player-protocol';
 import { isLyricsShiftSeconds } from '@shared/showing';
 import { isOffsetSeconds, isOutputLatencySeconds, parseSyncReport } from '@shared/sync';
+import { parseTheme } from '@shared/theme';
 import { isFullVideo, isViewMode } from '@shared/view';
 import type { AppSettingsOwner } from './app-settings';
 import type { LibraryOwner } from './library/library';
@@ -448,6 +449,12 @@ export function registerIpc({
   ipcMain.on(IPC.setDebugPanel, (event, show: unknown) => {
     if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
     if (typeof show === 'boolean') settings.setDebugPanel(show);
+  });
+
+  ipcMain.on(IPC.setTheme, (event, value: unknown) => {
+    if (!isTrustedSender(event.senderFrame, uiOrigin)) return;
+    const theme = parseTheme(value);
+    if (theme !== null) settings.setTheme(theme);
   });
 
   ipcMain.on(IPC.setHotkey, (event, command: unknown, accelerator: unknown) => {

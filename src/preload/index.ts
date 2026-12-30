@@ -189,6 +189,9 @@ const bridge: VibesBridge = {
   setDebugPanel: (show) => {
     ipcRenderer.send(IPC.setDebugPanel, show);
   },
+  setTheme: (theme) => {
+    ipcRenderer.send(IPC.setTheme, theme);
+  },
   setHotkey: (command, accelerator) => {
     ipcRenderer.send(IPC.setHotkey, command, accelerator);
   },

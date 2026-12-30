@@ -1,8 +1,8 @@
 /*
- * The window's styles. Dark and restrained, with one neutral palette; visual taste is Melih's
- * call, so nothing here is meant to be final.
+ * The windows' styles. Dark and restrained; visual taste is Melih's call, so nothing here is meant
+ * to be final. The main window first, then the others and the setup (`.window`).
  *
- * Layout: four rows. The player stage takes what is left after the title bar's row, the strip
+ * The main window's layout: four rows. The player stage takes what is left after the title bar's row, the strip
  * and the debug panel, whose heights are fixed while the strip's drawer is closed (layout.ts has
  * the same numbers):
  *
@@ -20,16 +20,6 @@
  */
 :root {
   color-scheme: dark;
-  --bg: #08080a;
-  --panel: #0e0e12;
-  --line: #1c1c23;
-  --text: #c8c8d0;
-  --text-strong: #ececf1;
-  --dim: #6f6f7c;
-  --bad: #ff6b6b;
-  --attention: #d9a95f;
-  --debug-row: 18px;
-  --title-bar-height: 32px;
   --mini-inset: 6px;
   --mini-strip-height: 50px;
   --full-strip-height: 40px;
@@ -37,31 +27,15 @@
   font-size: 12px;
 }
 
-* {
-  box-sizing: border-box;
-}
-
-html,
-body,
-#root {
-  height: 100%;
-  margin: 0;
-}
-
-body {
-  background: var(--bg);
-  color: var(--text);
-  overflow: hidden;
-  -webkit-font-smoothing: antialiased;
-}
-
 /*
- * The main window's own values. The other windows keep to the ones above. The first three come
- * from the song's cover (art/cover-colours.ts); these are for a window without one.
+ * The look of every window, soft glass (D-077, D-078). A window sets its accent and its base from
+ * the song's cover or from the theme (art/useWindowColours.ts); these are for one without either.
  */
-.app {
+:root {
   /* For state only: a pressed button, the progress line, the focus ring. Never for text. */
   --accent: oklch(0.86 0 0);
+  /* What is written on the accent itself. */
+  --on-accent: #101012;
   /* What the window is filled with, under the blurred cover. */
   --base: oklch(0.2 0.004 285);
 
@@ -77,21 +51,44 @@ body {
   /* A title that needs the user to do something, and a note about what went wrong. */
   --warn: #e9b970;
   --wrong: #ffb4ab;
+}
 
-  --debug-height: 0px;
+* {
+  box-sizing: border-box;
+}
 
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--base);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+.app,
+.window {
   position: relative;
   display: grid;
-  grid-template-rows: 40px minmax(230px, 1fr) auto auto;
   height: 100%;
   color: var(--ink);
   font-size: 13px;
   line-height: 18px;
 }
 
-.app :is(button, input):focus-visible {
+:is(button, input, summary):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+}
+
+.app {
+  --debug-height: 0px;
+
+  grid-template-rows: 40px minmax(230px, 1fr) auto auto;
 }
 
 .app[data-mode='normal'] {
@@ -185,8 +182,21 @@ body {
   transition: background-color 1.2s ease-out;
 }
 
-.app > :not(.backdrop) {
+:is(.app, .window) > :not(.backdrop) {
   position: relative;
+}
+
+/*
+ * A theme's light, from the top left and, weaker, from the bottom right (art/theme-colours.ts says
+ * how light it may be). Still, and see-through where the window has a cover instead.
+ */
+.backdrop-glow {
+  position: absolute;
+  inset: 0;
+  mask-image:
+    radial-gradient(ellipse 90% 85% at 12% 0%, #000, transparent),
+    radial-gradient(ellipse 80% 75% at 96% 100%, rgb(0 0 0 / 0.75), transparent);
+  transition: background-color 1.2s ease-out;
 }
 
 /* How much of the cover comes through: once for both covers, or the one below would add to it. */
@@ -245,7 +255,8 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .backdrop {
+  .backdrop,
+  .backdrop-glow {
     transition: none;
   }
 
@@ -514,10 +525,9 @@ body {
 }
 
 /*
- * The drawer: a row for the sync and one for the video, over the song, which stays where it is when
- * they open. The video gives way for them, down to its smallest size; what is too much scrolls. Two
- * things say so: a slim scrollbar, and the rows fade out at the edge that has more of them. The two
- * lengths follow the scrolling, and are 0 where all of it fits.
+ * What scrolls: the drawer, and the pages of the other windows. Two things say that there is more: a
+ * slim scrollbar, and what is in it fades out at the edge that has more. The two lengths follow the
+ * scrolling, and are 0 where all of it fits.
  */
 @property --more-above {
   syntax: '<length>';
@@ -531,14 +541,9 @@ body {
   initial-value: 0px;
 }
 
-.drawer {
+:is(.drawer, .scroller) {
   --edge: 16px;
 
-  display: grid;
-  gap: 10px;
-  max-height: calc(100vh - 364px - var(--debug-height));
-  /* The scrollbar's room is the padding on the right, so the rows are as wide with it as without. */
-  padding: 12px 0 12px 12px;
   overflow: hidden auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
@@ -559,16 +564,16 @@ body {
     calc(100% - var(--edge)) 100%;
 }
 
-.drawer::-webkit-scrollbar {
+:is(.drawer, .scroller)::-webkit-scrollbar {
   width: 12px;
 }
 
-.drawer::-webkit-scrollbar-track {
+:is(.drawer, .scroller)::-webkit-scrollbar-track {
   margin-block: 12px 6px;
 }
 
 /* The middle 4 px of it show, with round ends. */
-.drawer::-webkit-scrollbar-thumb {
+:is(.drawer, .scroller)::-webkit-scrollbar-thumb {
   border: solid transparent;
   border-width: 0 4px;
   border-radius: 6px / 2px;
@@ -585,6 +590,18 @@ body {
   from {
     --more-below: var(--edge);
   }
+}
+
+/*
+ * The drawer: a row for the sync and one for the video, over the song, which stays where it is when
+ * they open. The video gives way for them, down to its smallest size; what is too much scrolls.
+ */
+.drawer {
+  display: grid;
+  gap: 10px;
+  max-height: calc(100vh - 364px - var(--debug-height));
+  /* The scrollbar's room is the padding on the right, so the rows are as wide with it as without. */
+  padding: 12px 0 12px 12px;
 }
 
 .drawer[hidden],
@@ -671,7 +688,9 @@ body {
 }
 
 .stepper input::placeholder,
-.pin::placeholder {
+.pin::placeholder,
+.field::placeholder,
+.library .controls-seconds::placeholder {
   color: var(--ink-2);
 }
 
@@ -680,7 +699,7 @@ body {
   background: rgb(255 255 255 / 0.06);
 }
 
-:is(.stepper input, .pin)[aria-invalid='true'] {
+:is(.stepper input, .pin, .field, .library .controls-seconds)[aria-invalid='true'] {
   box-shadow: inset 0 0 0 1px var(--wrong);
 }
 
@@ -718,6 +737,12 @@ body {
 .pin {
   flex: 0 1 250px;
   min-width: 210px;
+}
+
+/* A field to type in, in every window. */
+.pin,
+.field,
+.library .controls-seconds {
   height: 30px;
   padding: 0 12px;
   border: 0;
@@ -838,7 +863,8 @@ body {
   color: var(--warn);
 }
 
-.np-tag {
+.np-tag,
+.library-tag {
   flex: none;
   padding: 0 7px;
   border-radius: 6px;
@@ -915,13 +941,19 @@ body {
   transition: background 120ms;
 }
 
+.text-button-small {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 8px;
+}
+
 .text-button:hover {
   background: var(--lift-more);
 }
 
 .text-button-main {
   background: var(--accent);
-  color: #101012;
+  color: var(--on-accent);
   font-weight: 600;
 }
 
@@ -1264,14 +1296,21 @@ body {
   width: min(640px, 86cqw, 100cqh - 24px);
 }
 
-/* Debug panel: two fixed-height rows. What does not fit scrolls sideways instead of wrapping. */
+/*
+ * Debug panel: two fixed-height rows, plain and dark. What does not fit scrolls sideways instead of
+ * wrapping.
+ */
 .debug {
+  --debug-row: 18px;
+  --line: #1c1c23;
+  --dim: #6f6f7c;
+
   display: grid;
   gap: 4px;
   margin: 0 -12px;
   padding: 6px 14px;
   border-top: 1px solid var(--line);
-  background: var(--panel);
+  background: #0e0e12;
   font-family: ui-monospace, 'SF Mono', Menlo, monospace;
   font-size: 11px;
   line-height: var(--debug-row);
@@ -1316,37 +1355,70 @@ body {
 }
 
 .debug dd[data-bad='true'] {
-  color: var(--bad);
+  color: #ff6b6b;
 }
 
 /*
- * The settings window and the first-run setup: ordinary forms, larger than the rows under the
- * player. They share the fields' look.
+ * The windows beside the main one, and the first-run setup in its place (window/WindowFrame.tsx,
+ * D-078): the main window's look. A row stands in for the title bar, and under it the page scrolls.
  */
-.settings,
-.setup {
-  height: 100%;
-  overflow-y: auto;
-  background: var(--panel);
-  font-size: 13px;
-  line-height: 20px;
+.window {
+  grid-template-rows: 40px minmax(0, 1fr);
 }
 
+.window > .title-bar {
+  display: grid;
+  place-content: center;
+  font-weight: 600;
+}
+
+/* A sheet of glass, as the strip and the lyrics are. */
+.panel {
+  border-radius: 16px;
+  background: var(--glass);
+  box-shadow: var(--glass-edge);
+}
+
+.panel p {
+  margin: 0;
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: rgb(255 255 255 / 0.5);
+  text-underline-offset: 3px;
+}
+
+.link:hover {
+  text-decoration-color: currentcolor;
+}
+
+.logo {
+  display: block;
+  height: 34px;
+  fill: currentcolor;
+}
+
+/* The settings, and the About window, which has the same sheets. The scrollbar has the right edge. */
 .settings {
-  padding: 4px 24px 20px;
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  padding: 0 0 12px 12px;
 }
 
-.settings section {
-  padding: 14px 0;
-}
-
-.settings section + section {
-  border-top: 1px solid var(--line);
+.settings > .panel {
+  padding: 14px 16px 16px;
 }
 
 .settings h2 {
   margin: 0 0 8px;
-  color: var(--text-strong);
   font-size: 13px;
   font-weight: 600;
 }
@@ -1355,61 +1427,172 @@ body {
   display: flex;
   gap: 8px;
   align-items: center;
-  min-height: 26px;
+  min-height: 28px;
   margin: 0;
 }
 
-.settings button:not(.link),
-.setup button:not(.link),
-.settings input:not([type='checkbox']),
-.setup input {
-  height: 26px;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
+.field-row input[type='checkbox'] {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--accent);
 }
 
-.settings button:not(.link):hover,
-.setup button:not(.link):hover,
-.settings :is(button, input):focus-visible,
-.setup :is(button, input):focus-visible {
-  border-color: var(--dim);
-  outline: none;
+/* Under a switch, in line with its words. */
+.field-row:has(input[type='checkbox']) + .field-help {
+  margin: 0 0 6px 22px;
 }
 
-.settings .link,
-.setup .link {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--text);
-  font: inherit;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+.panel > .field-help:last-child {
+  margin-bottom: 0;
 }
 
-.settings .link:focus-visible,
-.setup .link:focus-visible {
-  color: var(--text-strong);
-  outline: 1px solid var(--dim);
+.field-wide {
+  flex: 0 1 32ch;
+  min-width: 0;
+}
+
+.field-number {
+  width: 9ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.field-number::-webkit-inner-spin-button,
+.field-number::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
+}
+
+.field-note,
+.field-help,
+.field-status {
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.panel .field-help {
+  margin-top: 6px;
+  line-height: 17px;
+}
+
+.field-status {
+  margin-left: 8px;
+}
+
+.field-note[data-bad='true'],
+.field-help[data-bad='true'],
+.field-status[data-status='rejected'] {
+  color: var(--wrong);
 }
 
 .settings-footer {
   display: flex;
   gap: 16px;
+  padding: 2px 16px 4px;
   font-size: 12px;
 }
 
-/* The About window: the settings' look, with its name larger and its links in a row. */
+/*
+ * A theme is a small window in its own colours, with the progress line in its accent. The radio
+ * button itself is out of sight, and the ring around the tile stands for it.
+ */
+.themes {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0 12px;
+}
+
+.theme {
+  display: grid;
+  gap: 7px;
+  justify-items: center;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 15px;
+  white-space: nowrap;
+}
+
+.theme:hover,
+.theme:has(:checked) {
+  color: var(--ink);
+}
+
+.theme input {
+  position: absolute;
+  appearance: none;
+  outline: none;
+}
+
+.theme-tile {
+  --line: var(--accent);
+
+  position: relative;
+  width: 100%;
+  height: 42px;
+  border-radius: 9px;
+  background: radial-gradient(ellipse 110% 120% at 10% 0%, var(--glow), transparent), var(--base);
+}
+
+/* Any song's colours. */
+.theme-tile[data-theme='album-art'] {
+  --line: rgb(255 255 255 / 0.85);
+
+  background: linear-gradient(115deg, #5b1f2e, #553a08 36%, #0b4a2c 66%, #123a68);
+}
+
+.theme-tile::after {
+  position: absolute;
+  right: 9px;
+  bottom: 9px;
+  left: 9px;
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--line) 62%, rgb(255 255 255 / 0.18) 62%);
+  content: '';
+}
+
+.theme :checked + .theme-tile {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.theme :focus-visible + .theme-tile {
+  box-shadow: 0 0 0 7px color-mix(in oklab, var(--accent) 34%, transparent);
+}
+
+.field-colour {
+  width: 44px;
+  height: 28px;
+  padding: 3px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--well);
+}
+
+.field-colour::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.field-colour::-webkit-color-swatch {
+  border: 0;
+  border-radius: 6px;
+}
+
+/* The About window: the logo on the backdrop, over the sheets, and links in a row. */
+.about-head {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  padding: 14px 0 12px;
+  text-align: center;
+}
+
 .about h1 {
-  margin: 0;
-  color: var(--text-strong);
-  font-size: 20px;
-  font-weight: 600;
-  line-height: 28px;
+  margin: 0 0 10px;
 }
 
 .about p {
@@ -1425,58 +1608,14 @@ body {
   list-style: none;
 }
 
-.field-wide {
-  flex: 0 1 32ch;
-  min-width: 0;
-}
-
-.field-number {
-  width: 8ch;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.field-number::-webkit-inner-spin-button,
-.field-number::-webkit-outer-spin-button {
-  margin: 0;
-  appearance: none;
-}
-
-.field-number[aria-invalid='true'] {
-  border-color: var(--bad);
-}
-
-.field-note,
-.field-help,
-.field-status {
-  color: var(--dim);
-  font-size: 12px;
-  font-weight: 400;
-}
-
-.field-help {
-  margin: 4px 0 0;
-  line-height: 17px;
-}
-
-.field-status {
-  margin-left: 8px;
-}
-
-.field-note[data-bad='true'],
-.field-help[data-bad='true'],
-.field-status[data-status='rejected'] {
-  color: var(--bad);
-}
-
 /*
  * The way to a YouTube key (D-069): numbered steps, each with the button that opens its page in
  * a column of its own. The numbers are a counter, because a grid item has no list marker.
  */
 .key-guide ol {
   display: grid;
-  gap: 6px;
-  margin: 0 0 6px;
+  gap: 8px;
+  margin: 0 0 10px;
   padding: 0;
   list-style: none;
   counter-reset: key-step;
@@ -1484,7 +1623,7 @@ body {
 
 .key-guide li {
   display: grid;
-  grid-template-columns: 1.4em minmax(0, 1fr) auto;
+  grid-template-columns: 1em minmax(0, 1fr) auto;
   gap: 10px;
   align-items: baseline;
   counter-increment: key-step;
@@ -1492,31 +1631,24 @@ body {
 
 .key-guide li::before {
   content: counter(key-step) '.';
-  color: var(--dim);
-}
-
-.settings .key-guide button:not(.link),
-.setup .key-guide button:not(.link) {
-  height: 22px;
-  padding: 0 8px;
-  font-size: 12px;
-  vertical-align: baseline;
+  color: var(--ink-2);
 }
 
 .key-guide-fold {
-  margin-top: 8px;
+  margin-top: 10px;
 }
 
 .key-guide-fold summary {
-  margin-bottom: 6px;
-  color: var(--text);
+  width: fit-content;
+  margin-bottom: 8px;
+  border-radius: 3px;
   font-size: 12px;
   cursor: default;
 }
 
 .hotkeys {
   display: grid;
-  gap: 4px;
+  gap: 6px;
   margin: 0;
 }
 
@@ -1530,20 +1662,21 @@ body {
   margin: 0;
 }
 
-.settings .hotkey {
+.hotkey {
   min-width: 120px;
   font-variant-numeric: tabular-nums;
 }
 
-.settings .hotkey[data-recording='true'] {
-  border-color: var(--attention);
-  color: var(--attention);
+.hotkey[data-recording='true'] {
+  background: var(--well);
+  box-shadow: inset 0 0 0 1.5px var(--warn);
+  color: var(--warn);
 }
 
+/* The setup: one sheet in the middle of the window, which scrolls where the window is too low. */
 .setup {
   display: grid;
-  grid-template-rows: var(--title-bar-height) minmax(0, 1fr);
-  background: var(--bg);
+  padding: 0 0 12px 12px;
   font-size: 15px;
   line-height: 23px;
 }
@@ -1551,68 +1684,54 @@ body {
 .setup-step {
   display: grid;
   gap: 16px;
-  align-content: center;
-  justify-self: center;
-  width: min(440px, 100% - 48px);
-  padding-bottom: var(--title-bar-height);
+  width: min(520px, 100%);
+  margin: auto;
+  padding: 32px 36px;
   animation: setup-in 0.3s ease-out;
 }
 
 .setup h1 {
   margin: 0;
-  color: var(--text-strong);
   font-size: 24px;
   font-weight: 600;
   line-height: 32px;
 }
 
-.setup p {
-  margin: 0;
-}
-
-.setup-status p:first-child {
-  color: var(--text-strong);
+.setup .logo {
+  height: 40px;
+  margin-bottom: 4px;
 }
 
 .setup-status[data-state='bad'] p:first-child {
-  color: var(--bad);
+  color: var(--wrong);
 }
 
 .setup-status[data-state='waiting'] p:first-child {
-  color: var(--attention);
+  color: var(--warn);
+}
+
+.setup-status p:last-child {
+  color: var(--ink-2);
 }
 
 .setup-buttons {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-}
-
-/* As specific as the fields' shared look above, and after it. */
-.setup button.setup-continue:not(.link) {
-  justify-self: start;
-  height: 32px;
   margin-top: 4px;
-  padding: 0 18px;
-  border-color: transparent;
-  background: var(--text-strong);
-  color: var(--bg);
-  font-weight: 600;
+  font-size: 13px;
 }
 
-.setup button.setup-continue:is(:hover, :focus-visible) {
-  background: #fff;
-}
-
-.setup .setup-buttons button:not(.link) {
-  height: 32px;
-  margin-top: 4px;
+.setup-buttons .text-button {
+  height: 34px;
+  padding: 0 16px;
 }
 
 .setup-key {
   display: grid;
   gap: 10px;
   font-size: 13px;
-  line-height: 20px;
+  line-height: 18px;
 }
 
 /* What the user agrees to: smaller, beside each other, under the sentence that names them. */
@@ -1620,8 +1739,11 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 16px;
-  margin-top: -8px;
   font-size: 13px;
+}
+
+.setup .setup-links {
+  margin-top: -8px;
 }
 
 @keyframes setup-in {
@@ -1638,17 +1760,14 @@ body {
 }
 
 /*
- * The library window (D-066): a bar to search and narrow, the list, and a line under it. The
- * fields look as the settings' do. A row is 37 px with its line, and one out of view is not laid
- * out, so a list of thousands scrolls as a short one does.
+ * The library window (D-066): a bar to search and narrow, the list on its sheet, and a line under
+ * it. A row is 37 px with its line, and one out of view is not laid out, so a list of thousands
+ * scrolls as a short one does.
  */
 .library {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  height: 100%;
-  background: var(--panel);
-  font-size: 13px;
-  line-height: 20px;
+  padding: 0 12px;
 }
 
 .library-bar {
@@ -1656,8 +1775,7 @@ body {
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--line);
+  padding-bottom: 12px;
 }
 
 .library-search {
@@ -1665,57 +1783,52 @@ body {
   min-width: 0;
 }
 
+/* The filters are one control, like the stepper of the drawer. */
 .library-filters {
   display: flex;
   flex: none;
-  gap: 4px;
+  height: 30px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--well);
 }
 
-.library button:not(.library-row),
-.library input:not([type='checkbox']) {
-  height: 26px;
+.library-filters button {
   padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  background: var(--bg);
-  color: var(--text);
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--ink-2);
   font: inherit;
+  white-space: nowrap;
 }
 
-.library button:not(.library-row):hover,
-.library :is(button:not(.library-row), input):focus-visible {
-  border-color: var(--dim);
-  outline: none;
-}
-
-/* After the hover rule, so that a disabled button does not light up. */
-.library button:not(.library-row):disabled {
-  border-color: var(--line);
-  color: var(--dim);
-}
-
-.library input::placeholder {
-  color: var(--dim);
-}
-
-.library input[aria-invalid='true'] {
-  border-color: var(--bad);
+.library-filters button:hover {
+  background: var(--lift);
+  color: var(--ink);
 }
 
 .library-filters button[aria-pressed='true'] {
-  border-color: var(--dim);
-  background: var(--line);
-  color: var(--text-strong);
+  background: color-mix(in oklab, var(--accent) 20%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  color: var(--ink);
 }
 
 .library-count {
-  color: var(--dim);
   font-variant-numeric: tabular-nums;
 }
 
-.library-list,
-.library-source {
-  margin: 0 0 2px;
+/* The list scrolls inside its sheet, and fades out there: a mask on the sheet would take it along. */
+.library-songs {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.library-list {
+  height: 100%;
+  margin: 0;
+  padding: 6px 0 6px 6px;
+  list-style: none;
 }
 
 .library-videos {
@@ -1724,14 +1837,27 @@ body {
   list-style: none;
 }
 
-.library-list {
-  overflow-y: auto;
-}
-
 .library-song {
-  border-bottom: 1px solid var(--line);
+  position: relative;
+  padding-bottom: 1px;
+  border-radius: 10px;
   content-visibility: auto;
   contain-intrinsic-size: auto 37px;
+}
+
+.library-song:not(:last-child)::after {
+  position: absolute;
+  right: 10px;
+  bottom: 0;
+  left: 10px;
+  height: 1px;
+  background: rgb(255 255 255 / 0.08);
+  content: '';
+}
+
+/* Sunk into the sheet, not raised: what is in it has fills of its own, and light on light is hard to read. */
+.library-song[data-open='true'] {
+  background: rgb(0 0 0 / 0.1);
 }
 
 /* Name, artist, and what vibes has for the song. */
@@ -1742,22 +1868,21 @@ body {
   align-items: center;
   width: 100%;
   height: 36px;
-  padding: 0 16px;
+  padding: 0 10px;
   border: 0;
+  border-radius: 10px;
   background: none;
-  color: var(--text);
+  color: var(--ink);
   font: inherit;
   text-align: left;
 }
 
-.library-row:hover,
-.library-song[data-open='true'] > .library-row {
-  background: rgb(255 255 255 / 0.03);
+.library-row:hover {
+  background: rgb(255 255 255 / 0.05);
 }
 
 .library-row:focus-visible {
-  outline: 1px solid var(--dim);
-  outline-offset: -1px;
+  outline-offset: -2px;
 }
 
 .library-row > span,
@@ -1772,60 +1897,51 @@ body {
   display: flex;
   gap: 8px;
   align-items: center;
-  color: var(--text-strong);
-}
-
-/* "playing", in the strip's tag style. */
-.library-tag {
-  flex: none;
-  padding: 0 5px;
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  color: var(--dim);
-  font-size: 10px;
-  line-height: 14px;
+  font-weight: 500;
 }
 
 .library-status {
-  color: var(--dim);
+  color: var(--ink-2);
   text-align: right;
 }
 
 .library-status[data-tone='plain'] {
-  color: var(--text);
+  color: var(--ink);
 }
 
+/* Lighter than elsewhere: a row under the mouse is the lightest thing there is to read on. */
 .library-status[data-tone='missing'] {
-  color: var(--attention);
+  color: color-mix(in oklab, var(--warn) 66%, white);
+}
+
+/* For the same reason, and it has a fill of its own on top of that. */
+.library-tag {
+  color: var(--ink);
 }
 
 /* A song's videos and choices, under its row. */
 .library-panel {
   display: grid;
   gap: 10px;
-  padding: 2px 16px 14px 28px;
-}
-
-.library-panel p {
-  margin: 0;
+  padding: 2px 10px 14px;
 }
 
 .library-video {
   display: grid;
-  gap: 6px;
-  padding: 8px 0;
+  gap: 8px;
+  padding: 10px 0;
+}
+
+.library-video:first-child {
+  padding-top: 0;
 }
 
 .library-video + .library-video {
-  border-top: 1px solid var(--line);
+  border-top: 1px solid rgb(255 255 255 / 0.08);
 }
 
 .library-video-text {
   display: grid;
-}
-
-.library-video-name {
-  color: var(--text-strong);
 }
 
 /* A video that does not show with the song steps back. */
@@ -1835,11 +1951,11 @@ body {
     [data-standing='ruled-out']
   )
   .library-video-name {
-  color: var(--dim);
+  color: var(--ink-2);
 }
 
 .library-video-facts {
-  color: var(--dim);
+  color: var(--ink-2);
   font-size: 12px;
 }
 
@@ -1852,20 +1968,19 @@ body {
 
 .library-offset {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   align-items: center;
   margin-left: auto;
 }
 
 .library .controls-seconds {
   width: 11ch;
-  color: var(--text-strong);
+  height: 26px;
   font-variant-numeric: tabular-nums;
 }
 
-.library .controls-seconds:disabled,
 .library .controls-label {
-  color: var(--dim);
+  color: var(--ink-2);
 }
 
 .library .field-wide {
@@ -1879,27 +1994,25 @@ body {
   place-content: center;
   justify-items: center;
   padding: 24px;
-  color: var(--dim);
+  color: var(--ink-2);
   text-align: center;
 }
 
 .library-empty p {
   max-width: 46ch;
-  margin: 0;
 }
 
 .library-empty [data-bad='true'] {
-  color: var(--bad);
+  color: var(--wrong);
 }
 
 .library-foot {
   display: flex;
   gap: 12px;
   justify-content: space-between;
-  padding: 6px 16px;
-  border-top: 1px solid var(--line);
-  color: var(--dim);
-  font-size: 11px;
+  padding: 8px 16px 10px;
+  color: var(--ink-2);
+  font-size: 12px;
   line-height: 16px;
   white-space: nowrap;
   overflow: hidden;

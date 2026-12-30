@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AppSettings } from '@shared/app-settings';
+import { DEFAULT_THEME } from '@shared/theme';
 import { createAppSettings } from './app-settings';
 import type { HotkeysOwner } from './hotkeys';
 import type { JsonValue } from './store/store';
@@ -54,5 +55,37 @@ describe('the debug panel', () => {
     expect(onChange.mock.lastCall?.[0]).toMatchObject({ debugPanel: true, youtubeControls: false });
     expect(setSetting).toHaveBeenCalledExactlyOnceWith('debug-panel', true);
     expect(rig(true, vi.fn(), 'debug-panel').owner.current().debugPanel).toBe(true);
+  });
+});
+
+describe('the theme', () => {
+  it('is the album art until another is chosen, and then kept', () => {
+    const { owner, onChange, setSetting } = rig(null, vi.fn(), 'theme');
+    expect(owner.current().theme).toEqual(DEFAULT_THEME);
+    owner.setTheme({ ...DEFAULT_THEME });
+    expect(onChange).not.toHaveBeenCalled();
+
+    const rose = { ...DEFAULT_THEME, name: 'rose' } as const;
+    owner.setTheme(rose);
+    expect(onChange.mock.lastCall?.[0].theme).toEqual(rose);
+    expect(setSetting).toHaveBeenCalledExactlyOnceWith('theme', rose);
+    expect(rig(rose, vi.fn(), 'theme').owner.current().theme).toEqual(rose);
+  });
+
+  it('is the album art again when what is stored is not a theme, or cannot be read', () => {
+    for (const stored of ['rose', { name: 'light', own: '#fff' }, { name: 'own', own: 'red' }])
+      expect(rig(stored, vi.fn(), 'theme').owner.current().theme).toEqual(DEFAULT_THEME);
+    const owner = createAppSettings({
+      login: { get: () => null, set: vi.fn() },
+      hotkeys: { current: () => ({}) } as unknown as HotkeysOwner,
+      store: {
+        getSetting: () => {
+          throw new Error('disk error');
+        },
+        setSetting: vi.fn(),
+      },
+      onChange: vi.fn(),
+    });
+    expect(owner.current().theme).toEqual(DEFAULT_THEME);
   });
 });

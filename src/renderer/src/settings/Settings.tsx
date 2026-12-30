@@ -9,29 +9,33 @@ import { describeApiKeyStatus, describeSearchesLeft } from '../match/match-text'
 import { useShowing } from '../showing/useShowing';
 import { SYNC_TEXT } from '../sync/sync-text';
 import { useSyncSettings } from '../sync/useSyncSettings';
-import { useBridgeState } from '../useBridgeState';
 import { ApiKeyForm } from './ApiKeyForm';
 import { HotkeyField } from './HotkeyField';
 import { KeyGuide } from './KeyGuide';
 import { LatencyForm } from './LatencyForm';
-import { HOTKEY_LABELS, HOTKEY_ORDER, KEY_GUIDE_TEXT, OPEN_AT_LOGIN_IN_DEV } from './settings-text';
+import {
+  HOTKEY_LABELS,
+  HOTKEY_ORDER,
+  KEY_GUIDE_TEXT,
+  OPEN_AT_LOGIN_IN_DEV,
+  THEME_TEXT,
+} from './settings-text';
+import { ThemePicker } from './ThemePicker';
 
-const get = (): Promise<AppSettings | null> => window.vibes.getAppSettings();
-const onChange = (listener: (settings: AppSettings) => void): (() => void) =>
-  window.vibes.onAppSettings(listener);
-
-export function Settings() {
-  const settings = useBridgeState<AppSettings | null>(null, get, onChange);
+export function Settings({ settings }: { settings: AppSettings }) {
   const { apiKey, apiKeyRefusal, quota } = useMatch();
   const sync = useSyncSettings();
   const view = useView();
   const showing = useShowing(null, null);
-  if (settings === null) return null;
-  const { openAtLogin, hotkeys, youtubeControls, debugPanel } = settings;
+  const { openAtLogin, hotkeys, youtubeControls, debugPanel, theme } = settings;
 
   return (
-    <main className="settings">
-      <section>
+    <main className="settings scroller">
+      <section className="panel">
+        <h2>{THEME_TEXT.heading}</h2>
+        <ThemePicker theme={theme} />
+      </section>
+      <section className="panel">
         <h2>General</h2>
         <label className="field-row">
           <input
@@ -87,7 +91,7 @@ export function Settings() {
           <span className="field-note">The clock, the sync and the match in numbers</span>
         </label>
       </section>
-      <section>
+      <section className="panel">
         <h2>Every song</h2>
         <label className="field-row">
           <input
@@ -114,7 +118,7 @@ export function Settings() {
           No video is looked up for a song that shows its cover.
         </p>
       </section>
-      <section>
+      <section className="panel">
         <h2>YouTube’s player</h2>
         <label className="field-row">
           <input
@@ -132,7 +136,7 @@ export function Settings() {
           video stays silent and goes on following Spotify, whatever is pressed there.
         </p>
       </section>
-      <section>
+      <section className="panel">
         <h2>
           YouTube API key
           <span className="field-status" data-status={apiKey}>
@@ -151,12 +155,12 @@ export function Settings() {
           <KeyGuide />
         </details>
       </section>
-      <section>
+      <section className="panel">
         <h2>Sound</h2>
         <LatencyForm seconds={sync.settings.outputLatencySeconds} />
         <p className="field-help">{SYNC_TEXT.latency.title}</p>
       </section>
-      <section>
+      <section className="panel">
         <h2>Shortcuts</h2>
         <dl className="hotkeys">
           {HOTKEY_ORDER.map((command) => (
@@ -181,7 +185,7 @@ export function Settings() {
           </button>
         </p>
       </section>
-      <section className="settings-footer">
+      <footer className="settings-footer">
         <button
           type="button"
           className="link"
@@ -200,7 +204,7 @@ export function Settings() {
         >
           Privacy policy and terms of use
         </button>
-      </section>
+      </footer>
     </main>
   );
 }

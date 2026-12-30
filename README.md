@@ -1,12 +1,19 @@
-# vibes
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="build/icons/vibes-logo-white.svg">
+    <img src="build/icons/vibes-logo-black.svg" alt="vibes" height="56">
+  </picture>
+</h1>
 
 vibes is a macOS desktop app that shows the official YouTube music video for whatever the Spotify desktop app is playing. The video is muted and kept in time with the song, and the sound always comes from Spotify. A song without an official video gets a live or studio clip, or its album cover, and synced lyrics are shown when LRCLIB has them.
 
-![A new song starts in Spotify on the left, and vibes on the right switches to its music video](docs/images/vibes.gif)
+![vibes shows a music video with synced lyrics beside it. The song changes twice, and each time the video and the window's colours change with it](docs/images/vibes.gif)
 
-In full screen, with the lyrics beside the video and then beside the album cover:
+In full screen, the video first alone, then with the lyrics beside it, and then the album cover in its place:
 
-![vibes in full screen: a music video with synced lyrics next to it, then the album cover with the same lyrics](docs/images/vibes-full-screen.gif)
+![vibes in full screen: a music video, then the same video with synced lyrics beside it, then the album cover with the same lyrics](docs/images/vibes-full-screen.gif)
+
+Both show the [demo](#demo), which plays two songs without Spotify and without sound.
 
 ## How it works
 
@@ -36,7 +43,7 @@ It is an Electron app in TypeScript and React. The parts that decide things (son
 
 **Library.** A second window lists every song vibes has kept something for. There you can choose another of a song's videos, pin one by its link, turn one down or allow it again, set a video's offset, and choose the cover instead, for any song and not only the one playing ([D-066](docs/DECISIONS.md)).
 
-**The window.** Its colours come from the song's cover: the app reads the picture's pixels and takes a base colour and an accent from them, in limits that keep the text readable on any cover ([`cover-colours.ts`](src/renderer/src/art/cover-colours.ts), [D-077](docs/DECISIONS.md)). "Show the debug panel" in Settings adds two rows with the clock, the sync and the match in numbers.
+**The window.** Its colours come from the song's cover: the app reads the picture's pixels and takes a base colour and an accent from them, in limits that keep the text readable on any cover ([`cover-colours.ts`](src/renderer/src/art/cover-colours.ts), [D-077](docs/DECISIONS.md)). Settings has five fixed themes instead, and a field for a colour of your own, which is made lighter where it has to be. A test holds the text on the panels, in each of these and in any colour of your own, to the contrast that WCAG AA asks for, also in a row that is open or under the mouse ([`theme-colours.ts`](src/renderer/src/art/theme-colours.ts), D-079). The Library, Settings and About take the same colours. "Show the debug panel" in Settings adds two rows with the clock, the sync and the match in numbers.
 
 **The player.** YouTube's script runs on a page of its own, on another origin than the interface, and the two exchange [validated messages](src/shared/player-protocol.ts). YouTube's code can therefore reach neither the interface nor the app's main process (D-005). Only the official embedded player is used, it is always muted, and it pauses when it cannot be seen. Nothing covers it, with one exception that YouTube's rules do not allow: in full screen, where the video leaves no black bar under it, a small strip with the song's name lies over its foot for a few seconds ([D-074](docs/DECISIONS.md)). Nothing crops it either, unless you turn on "Fill the display with the video in full screen", which cuts off its left and right edges on a display taller than 16:9, such as a MacBook's. YouTube's rules do not allow that either, and it is off by default (D-075).
 

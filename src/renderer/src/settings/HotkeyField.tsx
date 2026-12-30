@@ -37,7 +37,7 @@ export function HotkeyField({ command, hotkey }: HotkeyFieldProps) {
     <div className="field-row">
       <button
         type="button"
-        className="hotkey"
+        className="text-button hotkey"
         data-recording={recording}
         aria-label={`Shortcut for ${label}`}
         onClick={(event) => {

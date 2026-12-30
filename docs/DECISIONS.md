@@ -1174,3 +1174,50 @@ Melih approved a mockup and its values on 2026-12-28. Only the main window has t
 - **YouTube's logo is free now,** which D-074 says the strip covers: seen at 1280, 1440 and 1920 px. "More videos" is free from 1440 px up. At 1280 the plate covers its words.
 
 **What it costs in the normal window:** the strip gets narrower when Lyrics is pressed, so its buttons move, by 327 px in a window of 1280. That follows from the second choice.
+
+## D-078 · 2026-12-29 · The other windows and the setup: the main window's soft glass
+
+Settings, the Library, About and every step of the first-run setup now look like the main window (D-077), at Melih's word on 2026-12-29. The glass values in `styles.css` belong to every window, and the ones they replace are gone. The debug panel keeps its plain dark look.
+
+- **One frame for all four** (`window/WindowFrame.tsx`): the backdrop, a row of 40 px in place of the title bar with macOS's own buttons in it, and the page on panels of glass. The three windows are 40 px higher than before, for that row. macOS still lists each window by its own name.
+- **They follow the song that is playing,** as the main window does. The setup's first screens stay on the neutral greys, because no song is read before the terms are accepted.
+- **In the Library an open row is sunk into the sheet,** a little darker than the rows around it. A lighter one made what is in it hard to read (D-079).
+- **The accent is for state here too:** a chosen filter, a ticked box, the theme in use, the focus ring. Links and buttons are white, so that nothing to read is in a colour that changes with the song.
+- **The logo with the name** (D-076) is on the setup's first screen, the `terms` step, the About window and at the top of the README, there in black or white by the reader's GitHub theme. In the app it is drawn from the paths of Melih's file, and a test compares the two. The Content Credentials are taken out of these SVGs as well.
+- **`TERMS_VERSION` and the CSP stay as they are.** Each window loads the song's cover from Spotify's image server, which `PRIVACY.md` names, and sends nothing the main window does not send.
+- **The main window did not change:** the styles and the places of everything in the normal window, with the drawer open and in the mini player were compared with those from before, and are the same.
+
+**Not seen:** macOS's window buttons on the three windows. The pictures were taken from the page, which does not include them.
+
+## D-079 · 2026-12-29 · Themes: the album art, five fixed ones, and a colour of one's own
+
+Melih's decisions on 2026-12-29: the album art stays the default. Beside it are a neutral graphite and four colours, and a field for any colour, whose lightness the app adjusts. There is no light theme. The theme colours every window, and is chosen at the top of Settings.
+
+- **A theme is one colour,** and the accent, the window's base and a soft light behind the panels are made from it by one rule (`art/theme-colours.ts`, pure). The four colours are hues of equal lightness and strength in OKLCH, so none is louder than another: blue 252, green 158, amber 75 and rose 8 degrees. Their accent is as light as the one a cover gives (D-077).
+- **With a theme the cover is not behind the window,** because it would clash with the theme's colours. It shows everywhere else it did. "Album art" works exactly as before.
+- **One's own colour keeps its hue.** Its accent is made lighter up to .81 where it is darker than that, and stays as picked where it is lighter, up to .93. Without that, a dark blue would vanish on its own pressed button. A colour that a display cannot show at that lightness gives up some of its strength, not its hue.
+- **What stays readable is tested, not judged by eye:** `theme-colours.test.ts` reads the colours and the fills from the rules of `styles.css`, stacks them as the windows do, and works out the contrast on the lightest spot of a window. It does so for every fixed theme, 228 colours of one's own, and ten covers of one plain colour. Text has at least 4.5, and marks of state at least 3.
+- **Its first version missed the stacked fills.** A review measured the Library's "playing" tag at 4.2 in an open row and 3.8 with the mouse on it, over a white cover. "No video found" was as low, and on some displays a refusal and a button under the mouse in an open row were at 4.1 and 4.2. An open row is now sunk into the sheet instead of raised, the tag is in the full white, and the amber of "No video found" is lighter in the Library than elsewhere. In the app's pixels, over white and beige covers and in every theme, the lowest is now 4.8: "No video found" in a row under the mouse.
+- **The display counts too.** Chromium mixes see-through colours in the display's own colour space. On a display with a gamma of 1.961, white glass over a dark window came out up to 6 levels of 255 lighter than on one with sRGB's curve, and the contrast lower. The test works out both.
+- **Two things in the main window are still below that over a pale cover,** and were before the themes. They are left as they are, because "Album art" was to look the same there: the strip's tag ("local file", "demo, no sound"), 4.3 on the second kind of display (4.6 on the first), and a pressed icon under the mouse, about 2.9. The test leaves out disabled buttons, the debug panel, whose colours are its own, and the strip over a video in full screen (D-077).
+- **Kept as a setting,** `theme` in the store, with the colour picked last beside the name, so that it is still there after another theme. A value this version does not know falls back to the album art. No migration.
+- **The player stays** when the theme changes: only YouTube's controls are in the app's key (D-051). In the running demo, with all four windows open, every tile changed all of them within 120 ms, and the video played on in the same frame without a load, a pause or a seek. The choice was there after a restart.
+- **Nothing new is read or sent,** so `TERMS_VERSION` stays as it is: `PRIVACY.md` says that settings are kept on the Mac.
+
+**Open, for Melih:** the themes' names and the words around them (`settings-text.ts`), and the colours themselves (`THEMES` in `theme-colours.ts`). Amber is close to the colour of a message that needs attention. The colour field opens macOS's or Chromium's own picker, which was not tried by hand.
+
+## D-080 · 2026-12-29 · The README's animations: from demo mode, taken from the page
+
+Melih's decision on 2026-12-29: demo mode and vibes only, without Spotify's window. The two files keep their names and are no larger than the ones they replace: `docs/images/vibes.gif` (6.96 MB, 14.6 s) and `docs/images/vibes-full-screen.gif` (3.2 MB, 8.7 s), both 900 px wide at 10 frames a second.
+
+**How to make them again.** Nothing of this is in the repository, because it needs an encoder that vibes does not.
+
+- **The app:** the built one (`npm run build`), `VIBES_DEMO=1`, and Electron's `--user-data-dir` on a new folder whose store has only the terms and the setup accepted, so that nothing of the user's can show. Leave `VIBES_RESOLVER` alone: `off` turns the lyrics off too. `--remote-debugging-port` lets a script press the buttons and take the pictures.
+- **The pictures:** `Page.startScreencast` of the DevTools protocol, which gives the page with the video in it and needs no permission for screen recording. macOS's window buttons and the mouse pointer are not in it. The window has to be in view, or the video pauses.
+- **The first scene,** a window of 1080x670: PureSnow's song with its lyrics from 0:29.4, "Next song", Drake's for 4.6 s without lyrics, "Next song", PureSnow's again. Drake's lyrics stay closed, because they begin with words that do not belong in a README.
+- **The second scene,** 1440x900: PureSnow's song from 0:23, right after 0.6 s where its video itself is black. Then "Lyrics", and "Cover". 2.3 s are left out of the middle, for the size of the file.
+- **The encoder:** gifski 1.7.1, at quality 73 and 69. Encoded in one piece, traces of the lyrics stayed on the plain backdrop after a change of layout. So each stretch between two changes is encoded alone, which starts it with a whole picture, and the pieces are joined.
+
+**Not a real full screen:** the Mac was in use, so the second scene is the full-screen view in a window of 1440x900, a MacBook's shape, instead of a Space of its own. The page draws the same in both.
+
+The captions in the video are YouTube's own.

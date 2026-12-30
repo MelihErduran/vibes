@@ -2,7 +2,7 @@
 
 Where vibes stands, what is planned, what is still open, and which checks need a person at the screen. Read it at the start of a session and update it whenever work stops: at the end of a milestone, or midway if a session ends early. The milestones come from `docs/BRIEF.md`; "D-0xx" is an entry in `docs/DECISIONS.md`.
 
-Last updated: 2026-12-28.
+Last updated: 2026-12-29.
 
 ## Status
 
@@ -16,10 +16,11 @@ Last updated: 2026-12-28.
 | Onboarding: terms, About, the key guide (D-068, D-069)      | done, its words still drafts                     |
 | M8: demo mode (D-070)                                       | done                                             |
 | The main window's new look, soft glass (D-077)              | built, Melih has not tried it yet                |
+| Other windows, logo, themes, animations (D-078 to D-080)    | a pull request, for Melih to try and merge       |
 | M6: Spotify login                                           | blocked on a policy decision (D-017)             |
 | M9: other platforms                                         | the source is public (D-065), the rest is open   |
 
-**What last passed, on 2026-12-28, with the new look (D-077):** `npm run check`, `npm run smoke -- preview --full` on a 1920x1080 display, and `npm run smoke -- packaged` on a fresh build. In full screen the player's rectangle is the same with the strip shown and gone, and the video plays on while it makes room for a strip that stays and while it fills a 16:10 page (D-074, D-075). The player does not take the mouse there, and does in the normal window. The smoke check plays its own song, not the demo. Three small nudges go by speed, with no seek. Somebody who uses the Mac during `--full` can make macOS leave the full-screen Space; the check then says that it could not judge.
+**What last passed, on 2026-12-29, with the themes (D-079):** `npm run check`, and `npm run smoke -- packaged` on a fresh build. On 2026-12-28, with the main window's new look (D-077), also `npm run smoke -- preview --full` on a 1920x1080 display; nothing about full screen has changed since but its colours. In full screen the player's rectangle is the same with the strip shown and gone, and the video plays on while it makes room for a strip that stays and while it fills a 16:10 page (D-074, D-075). The player does not take the mouse there, and does in the normal window. The smoke check plays its own song, not the demo. Three small nudges go by speed, with no seek. Somebody who uses the Mac during `--full` can make macOS leave the full-screen Space; the check then says that it could not judge.
 
 **Not passed since D-064 changed the sync engine:** `npm run live -- --lock` and `npm run live -- --plays`. The first was tried on 2026-12-16 and proved nothing: something other than the test paused Spotify 4 to 5 s after each of its three plays. The app sends Spotify nothing (D-020). The cause was not looked into, by Melih's decision, and the second was not run. If the sync ever seems off with the real Spotify, start with these two.
 
@@ -28,7 +29,6 @@ Last updated: 2026-12-28.
 ### Next
 
 - **The picture for shared links** has the new logo (D-076), but GitHub shows the copy it was given: Melih uploads `docs/images/social-preview.png` again in the repository's settings.
-- **The README's animations,** recorded again with `VIBES_DEMO=1` (D-070), when Melih says so. The two there are from 2026-12-16 and show the old look: no soft glass (D-077), and no "Video from YouTube" under the player.
 - **A release people can install** (D-067, `docs/RELEASE.md`): signed and notarized, installed with Homebrew, everyone with their own key. Its first three steps are done (D-068, D-069, D-070, D-072): the terms accepted in the setup, YouTube named as the source, an About window, version 0.1.0, a changelog, a security contact, a bug-report form, a guided key step with a check at once, and the demo as a new user's first screen. With Melih: the application for YouTube's compliance audit, the only way found to ask it the policy questions (D-073), and the Apple Developer Program. Before the first release: the two live checks that have not passed since D-064 (above), and another look at the strip over the player (D-074) and the setting that crops it (D-075), which also comes before the application.
 
 ### Later
@@ -66,6 +66,8 @@ Last updated: 2026-12-28.
 
 - "Cover", the settings' sections, the lyrics' field in the drawer, and how long the strip stays in full screen (`STRIP_MS` in `src/renderer/src/layout/strip-presence.ts`).
 - "Fill the display with the video in full screen" and the two lines under it, in the settings' General section (D-075, `src/renderer/src/settings/Settings.tsx`).
+- The themes (D-079): their names "Album art", "Graphite", "Blue", "Green", "Amber", "Rose" and "Your own", "Your own colour" and the two lines under it (`THEME_LABELS` and `THEME_TEXT` in `src/renderer/src/settings/settings-text.ts`), and the colours themselves (`THEMES` in `src/renderer/src/art/theme-colours.ts`).
+- The titles that the other windows now draw themselves (D-078): "Settings", "Library" and "About vibes", in the text file of each.
 - The buttons' words, now in their tooltips (`src/renderer/src/layout/ViewButtons.tsx`).
 - Everything else in `src/renderer/src/sync/sync-text.ts` (D-044) and `src/renderer/src/match/match-text.ts` (D-037), beside the words that D-077 settles, and the debug panel's fields (D-025).
 - The Library (D-066): every word in `src/renderer/src/library/library-text.ts`, the ⌘L shortcut, the three columns of a row and the look of an open one (`styles.css`).
@@ -123,6 +125,7 @@ D-058 refers to these by number.
 - **Demo mode** shows "Wrong video" and the pin field, which do nothing for a demo song (D-070).
 - **The Library** cannot remove a song, look one up again while it is not playing, or act on several songs at once (D-066). A song whose stored videos have expired shows what is left of them until it plays again.
 
+- **Contrast in the main window over a pale cover** (D-079): the strip's small tag has 4.3 instead of 4.5 on some displays, and a pressed icon under the mouse about 2.9 instead of 3.
 - **The strip's buttons move** when Lyrics is pressed in the normal window, because the strip gets narrower (D-077). In a window under about 730 px with the lyrics open, the song's clock gives way to the buttons, and in the demo its name.
 - **"More videos"** in YouTube's player is partly under the strip in full screen on a 16:9 display narrower than 1440 px, for the first 4 s of a video (D-077).
 - **No real song has shown a loose clip yet.** None of the ten fixtures has one; the behaviour is tested against the simulated player only (D-049).
@@ -173,11 +176,12 @@ First switch on "Show the debug panel" in Settings > General. In it, "on screen"
    - The Library shows no demo song afterwards.
 7. **A podcast episode and a local file.** An episode should show "A podcast episode is playing". A local file should show its name and artist with a "local file" tag. Ads have unit tests only: they need a Spotify account that gets them.
 
-8. **The new look** (D-077), with a real mouse, in the packaged app: the tooltips of the icon buttons, a real song's cover and lyrics (it was looked at with the demo's two covers and invented lyrics), and full screen on a MacBook and on a 16:9 display.
+8. **The new look** (D-077, D-078), with a real mouse, in the packaged app: the tooltips of the icon buttons, a real song's cover and lyrics (it was looked at with the demo's two covers and invented lyrics), and full screen on a MacBook and on a 16:9 display. In Settings, the Library and About, macOS's window buttons at the top left, which the pictures taken of the pages do not include.
+9. **Themes** (D-079): the colour field's own picker, opened and dragged by hand while a video plays, and each theme beside a real song's cover.
 
 ## Starting a session
 
-Everything is on `main`. Start the next piece on a branch of its own, and merge it when Melih approves (D-039).
+Everything is on `main`, but for the themes and the other windows' look (D-078, D-079), which are on `glass-windows-and-themes` until its pull request is merged. Start the next piece on a branch of its own, and merge it when Melih approves (D-039).
 
 ```sh
 npm install      # only if node_modules is missing
