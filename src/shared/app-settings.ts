@@ -3,6 +3,7 @@
  * latency (src/shared/sync.ts), and where the first-run setup stands. Owned by the main process.
  */
 import { parseHotkeys, type Hotkeys } from './hotkeys';
+import { parseTheme, type Theme } from './theme';
 
 export interface AppSettings {
   /** Null where it cannot be set: in development macOS would open Electron, not vibes. */
@@ -12,15 +13,20 @@ export interface AppSettings {
   youtubeControls: boolean;
   /** Show the clock, the player and the match in numbers, under the strip of the normal window. */
   debugPanel: boolean;
+  /** What colours every window. */
+  theme: Theme;
 }
 
 export function parseAppSettings(value: unknown): AppSettings | null {
   if (typeof value !== 'object' || value === null) return null;
-  const { openAtLogin, hotkeys, youtubeControls, debugPanel } = value as Record<string, unknown>;
+  const fields = value as Record<string, unknown>;
+  const { openAtLogin, hotkeys, youtubeControls, debugPanel } = fields;
   const parsed = parseHotkeys(hotkeys);
   if (parsed === null || (openAtLogin !== null && typeof openAtLogin !== 'boolean')) return null;
   if (typeof youtubeControls !== 'boolean' || typeof debugPanel !== 'boolean') return null;
-  return { openAtLogin, hotkeys: parsed, youtubeControls, debugPanel };
+  const theme = parseTheme(fields.theme);
+  if (theme === null) return null;
+  return { openAtLogin, hotkeys: parsed, youtubeControls, debugPanel, theme };
 }
 
 /**
