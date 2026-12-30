@@ -3,6 +3,9 @@
  * the album art that drifts slowly, so the space around the video (or the cover, when there is no
  * video) takes the song's colours. It is quiet: no spot in it is brighter than the panels.
  *
+ * With a theme (src/shared/theme.ts) there is no cover here, and a soft light in the theme's colour
+ * takes its place.
+ *
  * It is the bottom layer of the whole window and everything else is drawn on top of it, the
  * player included: nothing here can ever cover the player (a YouTube requirement).
  *
@@ -19,6 +22,8 @@ export interface BackdropProps {
    * pale cover is dimmed from the first moment it shows.
    */
   cover: CoverTint;
+  /** The colour of the theme's light, or null without a theme. */
+  glow: string | null;
 }
 
 interface Layer {
@@ -26,7 +31,7 @@ interface Layer {
   dimBy: number;
 }
 
-export function Backdrop({ cover }: BackdropProps) {
+export function Backdrop({ cover, glow }: BackdropProps) {
   // The cover before this one stays underneath while the new one fades in over it, and goes after
   // that (styles.css). Songs of one album share a cover: no fade at all.
   const [layers, setLayers] = useState<readonly Layer[]>([]);
@@ -41,6 +46,7 @@ export function Backdrop({ cover }: BackdropProps) {
 
   return (
     <div className="backdrop" aria-hidden="true">
+      <div className="backdrop-glow" style={{ backgroundColor: glow ?? 'transparent' }} />
       <div className="backdrop-cover">
         {layers.map((layer) => (
           <img

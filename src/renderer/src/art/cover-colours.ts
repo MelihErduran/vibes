@@ -6,6 +6,7 @@
  * a fixed lightness and take only their hue, and some of their colour, from the cover, and a pale
  * cover is dimmed until it is as dark as the others.
  */
+import { degrees, luminance, toOklch, type Rgb } from './colour';
 
 export interface CoverColours {
   /** For state: a pressed button, the progress line. A CSS colour. */
@@ -34,40 +35,13 @@ const GREY_CHROMA = 0.03;
 /** Below this much colour over the whole cover, it has none to take an accent from. */
 const COLOURFUL = 0.004;
 
-const ACCENT_LIGHTNESS = 0.81;
+export const ACCENT_LIGHTNESS = 0.81;
 const ACCENT_CHROMA = { min: 0.07, max: 0.125 } as const;
-const BASE_LIGHTNESS = 0.225;
-const BASE_MAX_CHROMA = 0.035;
+export const BASE_LIGHTNESS = 0.225;
+export const BASE_MAX_CHROMA = 0.035;
 /** How bright the brightest patch may be once dimmed, as an sRGB value from 0 to 1. */
 const BRIGHTEST = 0.36;
 const DISPLAY_GAMMA = 2.2;
-
-/** A channel of sRGB, 0 to 255, as light, 0 to 1. */
-function linear(channel: number): number {
-  const value = channel / 255;
-  return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-}
-
-/** WCAG's relative luminance, 0 to 1. */
-function luminance(r: number, g: number, b: number): number {
-  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
-}
-
-/** Chroma, and the hue in degrees, of an sRGB colour in OKLCH. */
-function chromaAndHue(r: number, g: number, b: number): { chroma: number; hue: number } {
-  const [x, y, z] = [linear(r), linear(g), linear(b)];
-  const long = Math.cbrt(0.4122 * x + 0.5363 * y + 0.0514 * z);
-  const medium = Math.cbrt(0.2119 * x + 0.6807 * y + 0.1074 * z);
-  const short = Math.cbrt(0.0883 * x + 0.2817 * y + 0.63 * z);
-  const greenRed = 1.978 * long - 2.4286 * medium + 0.4506 * short;
-  const blueYellow = 0.0259 * long + 0.7828 * medium - 0.8087 * short;
-  return { chroma: Math.hypot(greenRed, blueYellow), hue: degrees(blueYellow, greenRed) };
-}
-
-/** The angle of a direction, 0 to 360. */
-function degrees(y: number, x: number): number {
-  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
-}
 
 const within = (value: number, { min, max }: { min: number; max: number }): number =>
   Math.min(max, Math.max(min, value));
@@ -90,15 +64,16 @@ export function coverColours(pixels: Uint8ClampedArray): CoverColours {
 
   for (let index = 0; index < count; index += 1) {
     const [r = 0, g = 0, b = 0] = pixels.subarray(index * 4, index * 4 + 3);
+    const colour: Rgb = [r, g, b];
     mean.r += r / count;
     mean.g += g / count;
     mean.b += b / count;
 
     const row = Math.floor(Math.floor(index / size) / patchSize);
     const patch = row * PATCHES + Math.floor((index % size) / patchSize);
-    patches[patch] = (patches[patch] ?? 0) + luminance(r, g, b) / patchSize ** 2;
+    patches[patch] = (patches[patch] ?? 0) + luminance(colour) / patchSize ** 2;
 
-    const { chroma, hue } = chromaAndHue(r, g, b);
+    const { chroma, hue } = toOklch(colour);
     const bin = bins[Math.floor((hue / 360) * HUE_BINS) % HUE_BINS];
     if (chroma <= GREY_CHROMA || bin === undefined) continue;
     const angle = (hue * Math.PI) / 180;
@@ -111,7 +86,7 @@ export function coverColours(pixels: Uint8ClampedArray): CoverColours {
   const top = bins.reduce((best, bin) => (bin.weight > best.weight ? bin : best));
   const colourful = top.weight / count > COLOURFUL;
   const accentChroma = within((top.chroma / top.weight) * 1.15, ACCENT_CHROMA);
-  const base = chromaAndHue(mean.r, mean.g, mean.b);
+  const base = toOklch([mean.r, mean.g, mean.b]);
   const baseChroma = Math.min(BASE_MAX_CHROMA, base.chroma);
   const brightest = Math.max(0.01, ...patches) ** (1 / DISPLAY_GAMMA);
   return {

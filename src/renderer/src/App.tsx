@@ -1,5 +1,5 @@
 /**
- * The window, over a blurred copy of the album art. From the top: the title bar's row, the player
+ * The window, over a blurred copy of the album art, or the theme's colours. From the top: the title bar's row, the player
  * stage with room for the cover and the lyrics at its sides (layout.ts), the now-playing strip with
  * a drawer for the controls of the video and its sync, and the debug panel if the settings ask for
  * it. Each has its own place in a grid, so nothing is drawn over the player (CLAUDE.md, YouTube
@@ -16,8 +16,9 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { AppInfo } from '@shared/ipc';
 import type { Match } from '@shared/match';
+import type { Theme } from '@shared/theme';
 import { Backdrop } from './art/Backdrop';
-import { useCoverColours } from './art/useCoverColours';
+import { useWindowColours } from './art/useWindowColours';
 import { DebugPanel } from './DebugPanel';
 import { DemoButtons } from './demo/DemoButtons';
 import { DEMO_TEXT } from './demo/demo-text';
@@ -59,6 +60,7 @@ interface AppProps {
   youtubeControls: boolean;
   /** The normal window ends with the debug panel. */
   debugPanel: boolean;
+  theme: Theme;
   /**
    * The demo plays (D-070): begun during the setup, which goes on when it ends, or after it.
    * Null when it does not.
@@ -66,7 +68,7 @@ interface AppProps {
   demo: 'setup' | 'app' | null;
 }
 
-export function App({ youtubeControls, debugPanel, demo }: AppProps) {
+export function App({ youtubeControls, debugPanel, theme, demo }: AppProps) {
   const host = usePlayerHost(youtubeControls);
   const { status, error, onStatus } = host;
   const visibility = usePlayerVisibility();
@@ -127,7 +129,7 @@ export function App({ youtubeControls, debugPanel, demo }: AppProps) {
   }, [reportUnplayable, error, match.match]);
 
   const artworkUrl = song?.track.artworkUrl;
-  const tint = useCoverColours(artworkUrl ?? null);
+  const colours = useWindowColours(artworkUrl ?? null, theme);
   const { outputLatencySeconds } = syncSettings.settings;
 
   const view = useView();
@@ -227,8 +229,8 @@ export function App({ youtubeControls, debugPanel, demo }: AppProps) {
 
   // The lyrics' panel is as high as the stage and the strip, and the strip ends beside it.
   const style = {
-    '--accent': tint.colours.accent,
-    '--base': tint.colours.base,
+    '--accent': colours.accent,
+    '--base': colours.base,
     gridTemplateColumns: `minmax(0, 1fr) ${String(layout.lyricsShown ? layout.right : 0)}px`,
   } as CSSProperties;
 
@@ -241,7 +243,7 @@ export function App({ youtubeControls, debugPanel, demo }: AppProps) {
       data-pointer={full ? presence : undefined}
       style={style}
     >
-      <Backdrop cover={tint} />
+      <Backdrop cover={colours.cover} glow={colours.glow} />
       {view.mode === 'normal' && <TitleBar />}
       <div
         className="middle"

@@ -40,12 +40,14 @@ function MainWindow() {
   const demo = useBridgeState<DemoState | null>(null, getDemo, onDemo);
   if (step === null || settings === null || demo === null) return null;
   if (step !== 'done' && !demo.running) return <Setup step={step} />;
-  const { youtubeControls, debugPanel } = settings;
+  const { youtubeControls, debugPanel, theme } = settings;
+  // Only what the player is made with is in the key: a theme changes with the player in place.
   return (
     <App
       key={String(youtubeControls)}
       youtubeControls={youtubeControls}
       debugPanel={debugPanel}
+      theme={theme}
       demo={demo.running ? (step === 'done' ? 'app' : 'setup') : null}
     />
   );

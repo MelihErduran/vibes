@@ -44,6 +44,8 @@
 :root {
   /* For state only: a pressed button, the progress line, the focus ring. Never for text. */
   --accent: oklch(0.86 0 0);
+  /* What is written on the accent itself. */
+  --on-accent: #101012;
   /* What the window is filled with, under the blurred cover. */
   --base: oklch(0.2 0.004 285);
 
@@ -191,6 +193,19 @@ body {
   position: relative;
 }
 
+/*
+ * A theme's light, from the top left and, weaker, from the bottom right (art/theme-colours.ts says
+ * how light it may be). Still, and see-through where the window has a cover instead.
+ */
+.backdrop-glow {
+  position: absolute;
+  inset: 0;
+  mask-image:
+    radial-gradient(ellipse 90% 85% at 12% 0%, #000, transparent),
+    radial-gradient(ellipse 80% 75% at 96% 100%, rgb(0 0 0 / 0.75), transparent);
+  transition: background-color 1.2s ease-out;
+}
+
 /* How much of the cover comes through: once for both covers, or the one below would add to it. */
 .backdrop-cover {
   position: absolute;
@@ -247,7 +262,8 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .backdrop {
+  .backdrop,
+  .backdrop-glow {
     transition: none;
   }
 
@@ -923,7 +939,7 @@ body {
 
 .text-button-main {
   background: var(--accent);
-  color: #101012;
+  color: var(--on-accent);
   font-weight: 600;
 }
 
