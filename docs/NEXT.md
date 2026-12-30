@@ -16,7 +16,7 @@ Last updated: 2026-12-29.
 | Onboarding: terms, About, the key guide (D-068, D-069)      | done, its words still drafts                     |
 | M8: demo mode (D-070)                                       | done                                             |
 | The main window's new look, soft glass (D-077)              | built, Melih has not tried it yet                |
-| The other windows' look, the logo, themes (D-078, D-079)    | a pull request, for Melih to try and merge       |
+| Other windows, logo, themes, animations (D-078 to D-080)    | a pull request, for Melih to try and merge       |
 | M6: Spotify login                                           | blocked on a policy decision (D-017)             |
 | M9: other platforms                                         | the source is public (D-065), the rest is open   |
 

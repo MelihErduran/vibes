@@ -7,11 +7,13 @@
 
 vibes is a macOS desktop app that shows the official YouTube music video for whatever the Spotify desktop app is playing. The video is muted and kept in time with the song, and the sound always comes from Spotify. A song without an official video gets a live or studio clip, or its album cover, and synced lyrics are shown when LRCLIB has them.
 
-![A new song starts in Spotify on the left, and vibes on the right switches to its music video](docs/images/vibes.gif)
+![vibes shows a music video with synced lyrics beside it. The song changes twice, and each time the video and the window's colours change with it](docs/images/vibes.gif)
 
-In full screen, with the lyrics beside the video and then beside the album cover:
+In full screen, the video first alone, then with the lyrics beside it, and then the album cover in its place:
 
-![vibes in full screen: a music video with synced lyrics next to it, then the album cover with the same lyrics](docs/images/vibes-full-screen.gif)
+![vibes in full screen: a music video, then the same video with synced lyrics beside it, then the album cover with the same lyrics](docs/images/vibes-full-screen.gif)
+
+Both show the [demo](#demo), which plays two songs without Spotify and without sound.
 
 ## How it works
 
