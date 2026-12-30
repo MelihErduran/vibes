@@ -53,6 +53,7 @@ export function observe(state: SyncState, input: SyncInput, view: View): SyncSta
   s = noteTarget(s, view);
   s = noteSongEvent(s, input.nowPlaying, view);
   s = noteStatus(s, input.status, view.now);
+  s = noteAnswer(s, input, view);
   s = noteEnd(s, view);
   return { ...s, lastStepAt };
 }
@@ -87,6 +88,8 @@ function noteSleep(s: SyncState, now: number): SyncState {
     settleUntil: Math.max(s.settleUntil, quietUntil),
     samples: [],
     lastPlaying: null,
+    // Nothing could be answered meanwhile.
+    unanswered: s.unanswered && { ...s.unanswered, since: now },
   };
 }
 
@@ -111,6 +114,7 @@ function noteTarget(s: SyncState, view: View): SyncState {
       subject: freshSubject(target),
       nudge: null,
       samples: [],
+      unanswered: null,
       jumpPending: s.jumpPending || sameVideo,
     };
   }
@@ -186,6 +190,24 @@ function noteStatus(s: SyncState, status: HostStatus | null, now: number): SyncS
   if (status.state !== 'playing') return { ...next, samples: [], lastPlaying: null };
   if (!believed) return next;
   return takeSample(next, { at: status.sampledAt, videoTime: status.videoTime });
+}
+
+/**
+ * Whether YouTube has answered the last load: until it has, the player gives no length for the
+ * video (ANSWER_WAIT_MS). That is waited for only while the video should be playing. With the
+ * window away or the song paused nothing may be loaded, and afterwards the wait starts over, its
+ * retries too: somebody was there, and may be trying whether it helps.
+ */
+function noteAnswer(s: SyncState, input: SyncInput, view: View): SyncState {
+  const { loaded, told } = s;
+  const { status } = input;
+  const wanted = input.onScreen && view.song?.anchor.playing === true && !input.failed;
+  if (loaded === null || told?.kind !== 'play' || !wanted) return { ...s, unanswered: null };
+  // What the player said before the load, or before a sleep, says nothing about it.
+  if (status === null || status.seq < loaded.seq) return s;
+  if (Math.abs(status.sampledAt - view.now) > STATUS_SKEW_MS) return s;
+  if (status.duration > 0 || status.state === 'playing') return { ...s, unanswered: null };
+  return s.unanswered === null ? { ...s, unanswered: { since: view.now, retries: 0 } } : s;
 }
 
 /** Whether a report shows the player on the video it was last told to load. */

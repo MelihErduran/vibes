@@ -26,6 +26,9 @@
  *    small nudge or drift, it plays at another speed for a moment instead of a seek, because
  *    YouTube shows the title for 4 s after every seek (D-062, D-064).
  *
+ * A load that YouTube never answers leaves the player buffering for good. It is sent again, a few
+ * times and further and further apart, and rules 5 and 6 say from where (ANSWER_WAIT_MS, D-081).
+ *
  * Every command is remembered with its number, and a report is judged only once it is known to
  * come after the command (see sync-observe.ts), so the same input twice never sends a command
  * twice. Pauses and stops the player does not obey are sent again once a second (RESEND_MS).
@@ -65,6 +68,7 @@ import {
   type View,
 } from './sync-state';
 import {
+  ANSWER_WAIT_MS,
   DRIFT_TOLERANCE_MS,
   DRIFT_WINDOW,
   END_MARGIN_S,
@@ -75,6 +79,7 @@ import {
   HOLD_MIN_S,
   MAX_ANCHOR_LEAD_MS,
   MAX_LEARNABLE_RESIDUAL_MS,
+  MAX_LOAD_RETRIES,
   MAX_SPEED_SHIFT_MS,
   MISMATCH_GRACE_MS,
   NUDGE_DEBOUNCE_MS,
@@ -271,10 +276,24 @@ function decide(s: SyncState, input: SyncInput, view: View, reading: DriftReadin
   if (subject.over && !target.loose) return halt(s, input.status, now, 'stop', 'over', 'over');
   if (!input.onScreen) return halt(s, input.status, now, 'pause', 'off-screen', 'off-screen');
 
-  const loaded = s.loaded?.videoId === target.videoId ? s.loaded : null;
-  const context: Context = { s, input, view, target, subject, loaded, quiet: now < s.quietUntil };
-  if (target.loose) return whileLoose(context, song.anchor.playing);
-  return song.anchor.playing ? whilePlaying(context, reading) : whilePaused(context);
+  const retryAt = retryDueAt(s);
+  const retry = retryAt !== null && now >= retryAt;
+  const loaded = !retry && s.loaded?.videoId === target.videoId ? s.loaded : null;
+  const quiet = now < s.quietUntil;
+  const context: Context = { s, input, view, target, subject, loaded, retry, quiet };
+  const { playing } = song.anchor;
+  const plan = target.loose
+    ? whileLoose(context, playing)
+    : playing
+      ? whilePlaying(context, reading)
+      : whilePaused(context);
+  return retry ? plan : { ...plan, wakeAtMs: earliest(plan.wakeAtMs, retryAt) };
+}
+
+/** When the last load is to be sent again if it is still not answered; null when it is not to be. */
+function retryDueAt({ unanswered }: SyncState): number | null {
+  if (unanswered === null || unanswered.retries >= MAX_LOAD_RETRIES) return null;
+  return unanswered.since + ANSWER_WAIT_MS * 2 ** unanswered.retries;
 }
 
 /** What the rules for a song that has a video, on screen, work from. */
@@ -284,8 +303,10 @@ interface Context {
   view: View;
   target: SyncTarget;
   subject: Subject;
-  /** The video the player has, if it is the target's. */
+  /** The video the player has, if it is the target's, and not one to be loaded again. */
   loaded: Loaded | null;
+  /** YouTube never answered the last load: it is as good as none, and sent again (D-081). */
+  retry: boolean;
   /** The Mac has just woken: nothing moves the video yet (WAKE_GRACE_MS). */
   quiet: boolean;
 }
@@ -349,7 +370,7 @@ function whilePlaying(c: Context, reading: DriftReading | null): Plan {
     const lagMs = loadLagMs(s.lags, !s.warm);
     const learnMs = s.warm && now >= s.settleUntil ? lagMs : null;
     const start = clampToVideo(videoTime + lagMs / 1000, end);
-    return act('loading', order(load(target.videoId, start), 'load', { learnMs }));
+    return act('loading', order(load(target.videoId, start), loadReason(c), { learnMs }));
   }
   if (s.told?.kind !== 'play') return resume(c, videoTime);
 
@@ -406,7 +427,7 @@ function whileLoose(c: Context, songPlaying: boolean): Plan {
   }
   if (c.quiet) return { ...still('settling'), wakeAtMs: s.quietUntil };
   // A clip that ended after all (its length was not known) is loaded again: a fresh start.
-  if (loaded === null) return act('loading', order(load(target.videoId, 0), 'load'));
+  if (loaded === null) return act('loading', order(load(target.videoId, 0), loadReason(c)));
   if (subject.over) return act('loading', order(load(target.videoId, 0), 'loop'));
   if (s.told?.kind !== 'play') return act('loose', order({ type: 'play' }, resumeReason(s.told)));
   if (isUnobeyedPlay(s, loaded, input.status, now)) {
@@ -467,7 +488,9 @@ function hold(c: Context, videoTime: number, held: Held): Plan {
   const now = view.now;
   const startAt = stillToCome(now, held.frame - held.leadS - videoTime);
   const waiting: Plan = { phase: 'before-start', order: null, driftMs: null, wakeAtMs: startAt };
-  if (loaded === null) return { ...waiting, order: order(load(target.videoId, 0), 'before-start') };
+  if (loaded === null) {
+    return { ...waiting, order: order(load(target.videoId, 0), loadReason(c, 'before-start')) };
+  }
   if (!loaded.seenPlaying) {
     if (s.told?.kind === 'play') return waiting;
     return { ...waiting, order: order({ type: 'play' }, 'before-start') };
@@ -496,6 +519,10 @@ function resume(c: Context, videoTime: number): Plan {
   const tolerance = RESYNC_TOLERANCE_MS + anchorLeadMs;
   const resync = report === null || Math.abs(report.videoTime - videoTime) * 1000 > tolerance;
   return act('settling', order({ type: 'play' }, resumeReason(s.told), { resync }));
+}
+
+function loadReason({ retry }: Context, otherwise: SyncReason = 'load'): SyncReason {
+  return retry ? 'stalled' : otherwise;
 }
 
 function resumeReason(told: Told | null): SyncReason {
@@ -671,6 +698,8 @@ function record(s: SyncState, chosen: Order, view: View): SyncState {
         told: told('play'),
         loaded: { videoId: command.videoId, seq, at: now, switched: false, seenPlaying: false },
         lastVideoId: command.videoId,
+        unanswered:
+          reason === 'stalled' ? { since: now, retries: (s.unanswered?.retries ?? 0) + 1 } : null,
         move: move('load'),
         warm: true,
         oneSpeed: false,

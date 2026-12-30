@@ -86,6 +86,13 @@ function randomStatus(random: Random, now: number, state: SyncState, input: Sync
   };
 }
 
+/** What the player says for as long as YouTube has not answered the last load (D-081). */
+function silentStatus(random: Random, now: number, state: SyncState): HostStatus {
+  const playerState = pick(random, ['unstarted', 'buffering'] as const);
+  const { seq } = state;
+  return { seq, state: playerState, videoTime: 0, duration: 0, muted: true, sampledAt: now };
+}
+
 function nextTime(random: Random, now: number): number {
   const roll = random();
   if (roll < 0.2) return now;
@@ -94,8 +101,15 @@ function nextTime(random: Random, now: number): number {
   return now + 60_000 + random() * 600_000; // the Mac slept
 }
 
-/** One random change to the input, sometimes several. */
-function nextInput(random: Random, input: SyncInput, state: SyncState): SyncInput {
+/**
+ * One random change to the input, sometimes several. A `silent` player only waits for YouTube, and
+ * mostly nothing else happens meanwhile, or no wait would ever be long enough.
+ */
+function nextInput(random: Random, input: SyncInput, state: SyncState, silent: boolean): SyncInput {
+  if (silent && chance(random, 0.97)) {
+    const nowMs = input.nowMs + 250;
+    return { ...input, nowMs, status: silentStatus(random, nowMs, state) };
+  }
   const nowMs = nextTime(random, input.nowMs);
   const next: SyncInput = { ...input, nowMs };
   if (chance(random, 0.03)) next.ready = !input.ready;
@@ -120,6 +134,10 @@ function songUri(input: SyncInput): string | null {
   return playback.status === 'track' ? playback.track.uri : null;
 }
 
+function isSongPlaying({ nowPlaying: { playback } }: SyncInput): boolean {
+  return playback.status === 'track' && playback.anchor.playing;
+}
+
 function isMoving(status: HostStatus | null): boolean {
   return status?.state === 'playing' || status?.state === 'buffering';
 }
@@ -134,10 +152,12 @@ function secondsOf(command: HostCommand): number | null {
 interface Run {
   steps: number;
   commands: number;
+  /** Loads sent again because nothing answered the last. */
+  retries: number;
 }
 
 /** Runs one random sequence, checking every rule on every step. */
-function runSequence(seed: number, length: number): Run {
+function runSequence(seed: number, length: number, silent = false): Run {
   const random = seeded(seed);
   let input: SyncInput = {
     nowMs: T0,
@@ -153,9 +173,10 @@ function runSequence(seed: number, length: number): Run {
   let lastCommandAt = Number.NEGATIVE_INFINITY;
   let loadedVideo: string | null = null;
   let commands = 0;
+  let retries = 0;
 
   for (let i = 0; i < length; i++) {
-    input = nextInput(random, input, state);
+    input = nextInput(random, input, state, silent);
     const step = stepSync(state, input);
     const where = `seed ${seed}, step ${i}`;
     checkStep(input, state, step, { lastCommandAt, loadedVideo }, where);
@@ -164,12 +185,13 @@ function runSequence(seed: number, length: number): Run {
     const sent = step.command?.command;
     if (sent) {
       commands += 1;
+      if (step.command?.reason === 'stalled') retries += 1;
       lastCommandAt = input.nowMs;
       if (sent.type === 'load') loadedVideo = sent.videoId;
       if (sent.type === 'stop') loadedVideo = null;
     }
   }
-  return { steps: length, commands };
+  return { steps: length, commands, retries };
 }
 
 function checkStep(
@@ -197,6 +219,9 @@ function checkStep(
   if (!startsPlayback(command)) return;
 
   expect(input.onScreen, `${where}: ${command.type} off screen`).toBe(true);
+  if (numbered.reason === 'stalled') {
+    expect(isSongPlaying(input), `${where}: loaded again with the song paused`).toBe(true);
+  }
   expect(input.target?.trackUri, `${where}: ${command.type} for another song`).toBe(songUri(input));
   if (input.failed && input.target?.videoId === memory.loadedVideo) {
     throw new Error(`${where}: ${command.type} for a video that failed`);
@@ -240,5 +265,11 @@ describe('on random input', () => {
 
   it('keeps them through long runs too', () => {
     for (let seed = 1000; seed < 1010; seed++) runSequence(seed, 5_000);
+  });
+
+  it('keeps them with a player that YouTube never answers', () => {
+    let retries = 0;
+    for (let seed = 2000; seed < 2050; seed++) retries += runSequence(seed, 5_000, true).retries;
+    expect(retries).toBeGreaterThan(50);
   });
 });

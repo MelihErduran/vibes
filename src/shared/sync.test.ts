@@ -212,6 +212,7 @@ describe('parseSyncReport', () => {
       'song-seeked',
       'offset-changed',
       'drift',
+      'stalled',
       'unexpected-state',
     ] as const;
     for (const reason of reasons) {

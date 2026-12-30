@@ -26,6 +26,7 @@ import {
   SimSpotify,
   read,
   seeded,
+  type LoadFate,
   type PlayerQuirks,
 } from './testing';
 
@@ -217,6 +218,12 @@ export class World {
     return this;
   }
 
+  /** What the connection does to the next loads, in order (D-081). */
+  loadsWill(...fates: LoadFate[]): this {
+    this.player.fates.push(...fates);
+    return this;
+  }
+
   private disturb(): this {
     this.disturbedAt = Math.max(this.disturbedAt, this.now);
     return this;
@@ -298,7 +305,7 @@ export class World {
     this.limit('offScreen', moving && !this.onScreen);
     this.limit('songPaused', moving && !this.spotify.anchor.playing);
     this.limit('noVideo', moving && !songMatches);
-    if (this.player.inAd()) this.disturbedAt = this.now;
+    if (this.player.inAd() || this.player.isLoading()) this.disturbedAt = this.now;
 
     const target = this.target;
     if (

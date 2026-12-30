@@ -8,7 +8,8 @@
  * the time it reports, and when; the `buffering` with a frozen time after every seek, play and
  * load; reports that still show the old state for up to 20 ms; a spurious `paused` after every
  * load; a load followed by a pause before it plays leaving the player black; `ended` up to
- * 0.08 s early; whole-second durations until the video plays. Spotify behaves as D-027 says
+ * 0.08 s early; whole-second durations until the video plays; a load that is never answered, or
+ * whose video is slow to come (D-081). Spotify behaves as D-027 says
  * (SIM_SPOTIFY): the anchor runs ahead after a play, seek or track change, a pause is noticed
  * 285 ms late, and so on.
  *
@@ -159,6 +160,13 @@ export interface PlayerQuirks {
   oneSpeed: boolean;
 }
 
+/**
+ * What the connection does to a load (D-081). `lost`: YouTube's answer to what the video is never
+ * comes, and the player says `buffering` without a length until it is loaded again. A number: the
+ * answer comes at once, and the video itself only after that many ms more.
+ */
+export type LoadFate = 'lost' | number;
+
 export const DEFAULT_QUIRKS: PlayerQuirks = {
   pausesWhenHidden: true,
   stallAfterSeekMs: null,
@@ -176,6 +184,8 @@ export class SimPlayer {
   videoId: string | null = null;
   endScreens = 0;
   seeksPastEnd = 0;
+  /** What becomes of the next loads, in order; those after them go well. */
+  fates: LoadFate[] = [];
 
   private exists = false;
   private building = false;
@@ -186,6 +196,8 @@ export class SimPlayer {
   private blindUntil = 0;
   private generation = 0;
   private loading: { start: number; play: boolean } | null = null;
+  /** The last load was never answered: nothing but another load does anything. */
+  private lost = false;
   private black: { start: number } | null = null;
   private pausedSeek = false;
   /** Told to play from paused, and not playing yet: a seek now is a seek while playing (M3). */
@@ -223,6 +235,11 @@ export class SimPlayer {
   moving(now: number): boolean {
     if (this.ad !== null) return this.state === 'playing';
     return this.picture.rate > 0 && now >= this.stillUntil;
+  }
+
+  /** A load has not got as far as playing yet. */
+  isLoading(): boolean {
+    return this.loading !== null || this.lost;
   }
 
   /** An ad is playing in front of the video. */
@@ -321,6 +338,7 @@ export class SimPlayer {
     }
     this.playedOnce = false;
     this.black = null;
+    this.lost = false;
     this.pausedSeek = false;
     this.endEarlyS = draw(this.random, SIM_PLAYER.endedEarlyS);
     this.loading = { start, play };
@@ -336,6 +354,15 @@ export class SimPlayer {
     this.later(now + draw(this.random, SIM_PLAYER.spuriousPausedMs), () => {
       this.setState('paused', this.scheduledNow);
     });
+    const fate = this.fates.shift() ?? 0;
+    if (fate === 'lost') {
+      this.loading = null;
+      this.lost = true;
+      this.later(now + 60, () => {
+        this.setState('buffering', this.scheduledNow);
+      });
+      return;
+    }
     for (const [after, state] of [
       [30, 'unstarted'],
       [60, 'buffering'],
@@ -348,8 +375,8 @@ export class SimPlayer {
       });
     }
     this.transientEnd(start, now);
-    const playingAt = now + draw(this.random, SIM_PLAYER.loadPlayingMs);
-    const lag = draw(this.random, SIM_PLAYER.loadLagMs);
+    const playingAt = now + draw(this.random, SIM_PLAYER.loadPlayingMs) + fate;
+    const lag = draw(this.random, SIM_PLAYER.loadLagMs) + fate;
     this.later(playingAt, () => {
       const loading = this.loading;
       this.loading = null;
@@ -389,6 +416,7 @@ export class SimPlayer {
   }
 
   private play(now: number): void {
+    if (this.lost) return;
     if (this.loading) {
       this.loading.play = true;
       return;
@@ -436,6 +464,10 @@ export class SimPlayer {
   }
 
   private pause(now: number): void {
+    if (this.lost) {
+      this.setState('unstarted', now);
+      return;
+    }
     if (this.loading) {
       this.loading.play = false;
       return;
@@ -454,6 +486,10 @@ export class SimPlayer {
 
   private seek(seconds: number, now: number): void {
     if (this.videoId === null || this.ad !== null) return;
+    if (this.lost) {
+      this.setState('unstarted', now);
+      return;
+    }
     let target = seconds;
     if (target >= this.duration()) {
       this.seeksPastEnd += 1;
@@ -528,6 +564,7 @@ export class SimPlayer {
     this.pending = null;
     this.loading = null;
     this.black = null;
+    this.lost = false;
     this.ad = null;
     this.blindUntil = now + draw(this.random, SIM_PLAYER.blindMs);
     this.later(now + 10, () => {
@@ -601,7 +638,7 @@ export class SimPlayer {
   }
 
   private reportedDuration(): number {
-    if (this.videoId === null || this.black) return 0;
+    if (this.videoId === null || this.black || this.lost) return 0;
     if (this.quirks.wrongDurationS !== null) return this.quirks.wrongDurationS;
     const duration = this.duration();
     const whole = this.videoId === this.firstVideo || !this.playedOnce;

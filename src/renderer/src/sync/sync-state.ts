@@ -55,6 +55,13 @@ export interface Move {
   readonly judged: boolean;
 }
 
+/** A load that YouTube has not answered yet, while the video should be playing (D-081). */
+export interface Unanswered {
+  readonly since: number;
+  /** How many times the video has been loaded again for it. */
+  readonly retries: number;
+}
+
 /** The video shown for the song: the target, as far as the engine has followed it. */
 export interface Subject {
   readonly trackUri: string;
@@ -85,6 +92,8 @@ export interface SyncState {
    * one `SyncInput.failed` is about.
    */
   readonly lastVideoId: string | null;
+  /** Null once the last load is answered, and while the video is not to play anyway. */
+  readonly unanswered: Unanswered | null;
   readonly move: Move | null;
   /** Reports of the playing video since the last move took effect, oldest first. */
   readonly samples: readonly Sample[];
@@ -131,6 +140,7 @@ export const initialSyncState: SyncState = {
   told: null,
   loaded: null,
   lastVideoId: null,
+  unanswered: null,
   move: null,
   samples: [],
   lastPlaying: null,
