@@ -1494,6 +1494,93 @@ body {
   font-size: 12px;
 }
 
+/*
+ * A theme is a small window in its own colours, with the progress line in its accent. The radio
+ * button itself is out of sight, and the ring around the tile stands for it.
+ */
+.themes {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0 12px;
+}
+
+.theme {
+  display: grid;
+  gap: 7px;
+  justify-items: center;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 15px;
+  white-space: nowrap;
+}
+
+.theme:hover,
+.theme:has(:checked) {
+  color: var(--ink);
+}
+
+.theme input {
+  position: absolute;
+  appearance: none;
+  outline: none;
+}
+
+.theme-tile {
+  --line: var(--accent);
+
+  position: relative;
+  width: 100%;
+  height: 42px;
+  border-radius: 9px;
+  background: radial-gradient(ellipse 110% 120% at 10% 0%, var(--glow), transparent), var(--base);
+}
+
+/* Any song's colours. */
+.theme-tile[data-theme='album-art'] {
+  --line: rgb(255 255 255 / 0.85);
+
+  background: linear-gradient(115deg, #5b1f2e, #553a08 36%, #0b4a2c 66%, #123a68);
+}
+
+.theme-tile::after {
+  position: absolute;
+  right: 9px;
+  bottom: 9px;
+  left: 9px;
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--line) 62%, rgb(255 255 255 / 0.18) 62%);
+  content: '';
+}
+
+.theme :checked + .theme-tile {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.theme :focus-visible + .theme-tile {
+  box-shadow: 0 0 0 7px color-mix(in oklab, var(--accent) 34%, transparent);
+}
+
+.field-colour {
+  width: 44px;
+  height: 28px;
+  padding: 3px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--well);
+}
+
+.field-colour::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.field-colour::-webkit-color-swatch {
+  border: 0;
+  border-radius: 6px;
+}
+
 /* The About window: the logo on the backdrop, over the sheets, and links in a row. */
 .about-head {
   display: grid;

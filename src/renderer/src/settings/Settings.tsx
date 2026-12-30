@@ -13,17 +13,28 @@ import { ApiKeyForm } from './ApiKeyForm';
 import { HotkeyField } from './HotkeyField';
 import { KeyGuide } from './KeyGuide';
 import { LatencyForm } from './LatencyForm';
-import { HOTKEY_LABELS, HOTKEY_ORDER, KEY_GUIDE_TEXT, OPEN_AT_LOGIN_IN_DEV } from './settings-text';
+import {
+  HOTKEY_LABELS,
+  HOTKEY_ORDER,
+  KEY_GUIDE_TEXT,
+  OPEN_AT_LOGIN_IN_DEV,
+  THEME_TEXT,
+} from './settings-text';
+import { ThemePicker } from './ThemePicker';
 
 export function Settings({ settings }: { settings: AppSettings }) {
   const { apiKey, apiKeyRefusal, quota } = useMatch();
   const sync = useSyncSettings();
   const view = useView();
   const showing = useShowing(null, null);
-  const { openAtLogin, hotkeys, youtubeControls, debugPanel } = settings;
+  const { openAtLogin, hotkeys, youtubeControls, debugPanel, theme } = settings;
 
   return (
     <main className="settings scroller">
+      <section className="panel">
+        <h2>{THEME_TEXT.heading}</h2>
+        <ThemePicker theme={theme} />
+      </section>
       <section className="panel">
         <h2>General</h2>
         <label className="field-row">
