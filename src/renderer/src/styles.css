@@ -37,6 +37,30 @@
   font-size: 12px;
 }
 
+/*
+ * The look of every window, soft glass (D-077). A window sets the first two for itself, from the
+ * song's cover (art/cover-colours.ts); these are for one without a cover.
+ */
+:root {
+  /* For state only: a pressed button, the progress line, the focus ring. Never for text. */
+  --accent: oklch(0.86 0 0);
+  /* What the window is filled with, under the blurred cover. */
+  --base: oklch(0.2 0.004 285);
+
+  --ink: rgb(255 255 255 / 0.96);
+  --ink-2: rgb(255 255 255 / 0.74);
+  /* A panel: a see-through fill, and no blur of its own, as what is behind it is blurred. */
+  --glass: linear-gradient(rgb(255 255 255 / 0.12), rgb(255 255 255 / 0.095));
+  --glass-edge: inset 0 0.5px 0 rgb(255 255 255 / 0.2), 0 10px 30px rgb(0 0 0 / 0.16);
+  /* A field, a button, and a button under the mouse. */
+  --well: rgb(0 0 0 / 0.24);
+  --lift: rgb(255 255 255 / 0.1);
+  --lift-more: rgb(255 255 255 / 0.17);
+  /* A title that needs the user to do something, and a note about what went wrong. */
+  --warn: #e9b970;
+  --wrong: #ffb4ab;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -55,29 +79,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/*
- * The main window's own values. The other windows keep to the ones above. The first three come
- * from the song's cover (art/cover-colours.ts); these are for a window without one.
- */
 .app {
-  /* For state only: a pressed button, the progress line, the focus ring. Never for text. */
-  --accent: oklch(0.86 0 0);
-  /* What the window is filled with, under the blurred cover. */
-  --base: oklch(0.2 0.004 285);
-
-  --ink: rgb(255 255 255 / 0.96);
-  --ink-2: rgb(255 255 255 / 0.74);
-  /* A panel: a see-through fill, and no blur of its own, as what is behind it is blurred. */
-  --glass: linear-gradient(rgb(255 255 255 / 0.12), rgb(255 255 255 / 0.095));
-  --glass-edge: inset 0 0.5px 0 rgb(255 255 255 / 0.2), 0 10px 30px rgb(0 0 0 / 0.16);
-  /* A field, a button, and a button under the mouse. */
-  --well: rgb(0 0 0 / 0.24);
-  --lift: rgb(255 255 255 / 0.1);
-  --lift-more: rgb(255 255 255 / 0.17);
-  /* A title that needs the user to do something, and a note about what went wrong. */
-  --warn: #e9b970;
-  --wrong: #ffb4ab;
-
   --debug-height: 0px;
 
   position: relative;
