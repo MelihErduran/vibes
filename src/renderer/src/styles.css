@@ -689,7 +689,8 @@ body {
 
 .stepper input::placeholder,
 .pin::placeholder,
-.field::placeholder {
+.field::placeholder,
+.library .controls-seconds::placeholder {
   color: var(--ink-2);
 }
 
@@ -1854,8 +1855,9 @@ body {
   content: '';
 }
 
+/* Sunk into the sheet, not raised: what is in it has fills of its own, and light on light is hard to read. */
 .library-song[data-open='true'] {
-  background: rgb(255 255 255 / 0.05);
+  background: rgb(0 0 0 / 0.1);
 }
 
 /* Name, artist, and what vibes has for the song. */
@@ -1907,8 +1909,14 @@ body {
   color: var(--ink);
 }
 
+/* Lighter than elsewhere: a row under the mouse is the lightest thing there is to read on. */
 .library-status[data-tone='missing'] {
-  color: var(--warn);
+  color: color-mix(in oklab, var(--warn) 66%, white);
+}
+
+/* For the same reason, and it has a fill of its own on top of that. */
+.library-tag {
+  color: var(--ink);
 }
 
 /* A song's videos and choices, under its row. */

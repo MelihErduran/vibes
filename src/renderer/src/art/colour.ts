@@ -16,13 +16,13 @@ export interface Oklch {
 }
 
 /** A channel of sRGB, 0 to 255, as light, 0 to 1. */
-function linear(channel: number): number {
+export function linear(channel: number): number {
   const value = channel / 255;
   return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
 }
 
 /** The way back from `linear`. */
-function encoded(light: number): number {
+export function encoded(light: number): number {
   return 255 * (light <= 0.0031308 ? light * 12.92 : 1.055 * light ** (1 / 2.4) - 0.055);
 }
 
